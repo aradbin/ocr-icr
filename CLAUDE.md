@@ -70,4 +70,13 @@ ambiguous or its license is not allowlisted, an entry in `licenses/policy.toml`.
 committed must be synthetic and listed in a `PROVENANCE.toml` (ADR 0011).
 
 Feature modules import each other only via `ocricr.<module>.api`; `ocricr.core` imports nothing else
-from `ocricr`. No `print()`: use the structured logger (from Phase 0a step 3).
+from `ocricr`.
+
+Kernel conventions (ADR 0012):
+- Log with `ocricr.core.log.get_logger(__name__).info("dotted.event", key=value)`. Field values must
+  be safe values (`ocricr.core.safe`): IDs, enums, small numbers, `SafeStr`. Never plain `str`, never
+  exception messages. No `print()`.
+- Use the typed IDs in `ocricr.core.ids`, never raw UUIDs or strings.
+- Tenant-scoped code runs inside `tenant_scope()`; storage and queue calls take a `TenantId`.
+- Job payloads carry references (IDs), never document content.
+- New storage or queue backends must pass the contract tests in `backend/tests/core/`.

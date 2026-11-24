@@ -15,7 +15,15 @@ never shipped), `build` (needed to build artifacts, not shipped).
 
 ## Runtime dependencies
 
-None yet.
+| Package | License | Scope | Pulled in by | Status |
+|---|---|---|---|---|
+| annotated-types | MIT | runtime | pydantic | allowed |
+| pydantic | MIT | runtime | direct (ADR 0012) | allowed |
+| pydantic_core | MIT | runtime | pydantic | allowed |
+| pydantic-settings | MIT | runtime | direct (ADR 0012) | allowed |
+| python-dotenv | BSD-3-Clause | runtime | pydantic-settings | allowed |
+| typing-inspection | MIT | runtime | pydantic | allowed |
+| typing_extensions | PSF-2.0 | runtime | pydantic, pydantic_core | **pending** (ADR 0003: proposal to allow PSF-2.0) |
 
 ## Python development and build dependencies
 
@@ -53,7 +61,6 @@ changed between versions.
 | PyYAML | MIT | dev | pre-commit | allowed |
 | rich | MIT | dev | import-linter | allowed |
 | ruff | MIT | dev | direct | allowed |
-| typing_extensions | PSF-2.0 | dev (runtime once Pydantic is added) | mypy | **pending** (ADR 0003: proposal to allow PSF-2.0) |
 | virtualenv | MIT | dev | pre-commit | allowed |
 
 ## Tools and CI actions

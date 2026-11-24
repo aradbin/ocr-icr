@@ -41,5 +41,5 @@ reference = "ADR 0003: proposal to allow PSF-2.0"
 
 [packages.typing-extensions]
 status = "pending"
-scope = "dev"
+scope = "runtime"
 reference = "ADR 0003: proposal to allow PSF-2.0"
