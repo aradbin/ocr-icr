@@ -63,6 +63,7 @@ make check     # format check, lint, mypy --strict, import contracts, tests, lic
 make scan      # gitleaks (full history) and OSV-Scanner; downloads pinned binaries to .tools/
 make fmt       # auto-format and auto-fix lint
 uv run synthgen generate --form forms/demo-aof --count 20 --seed 1 --out out/synth  # synthetic data
+uv run evalharness run --dataset out/synth/manifest.json --predictions <dir> --forms forms --out out/report
 uv add --package ocricr <pkg>   # runtime dependency: record it in docs/licenses.md first
 uv add --dev <pkg>              # development tool: same rule
 ```

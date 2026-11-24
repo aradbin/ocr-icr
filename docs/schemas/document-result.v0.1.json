@@ -881,6 +881,10 @@
           "title": "Confidence",
           "type": "number"
         },
+        "normalized": {
+          "$ref": "#/$defs/FieldValue",
+          "default": null
+        },
         "source": {
           "$ref": "#/$defs/ComponentRef"
         },
