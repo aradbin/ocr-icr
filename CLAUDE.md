@@ -68,6 +68,9 @@ make fmt       # auto-format and auto-fix lint
 uv run synthgen generate --form forms/demo-aof --count 20 --seed 1 --out out/synth  # synthetic data
 uv run evalharness run --dataset out/synth/manifest.json --predictions <dir> --forms forms --out out/report
 uv run labeling export|serve|agreement|build ...   # golden-set labeling (ADR 0007, docs/data/labeling-guide.md)
+make migrate   # Alembic upgrade as the migration role (OCRICR_DATABASE__* settings)
+make migration-sql             # full migration SQL for a DBA to review, no connection needed
+OCRICR_TEST_PG=postgresql+pg8000://<superuser>@localhost/postgres uv run pytest backend/tests/db
 uv add --package ocricr <pkg>   # runtime dependency: record it in docs/licenses.md first
 uv add --dev <pkg>              # development tool: same rule
 ```
@@ -87,6 +90,12 @@ Kernel conventions (ADR 0012):
 - Tenant-scoped code runs inside `tenant_scope()`; storage and queue calls take a `TenantId`.
 - Job payloads carry references (IDs), never document content.
 - New storage or queue backends must pass the contract tests in `backend/tests/core/`.
+
+Database (ADR 0020): SQLAlchemy Core, no ORM. Each module defines its tables in its own `tables`
+module, prefixed with the module name. Migrations in `backend/migrations/` spell out their DDL, name
+constraints with `op.f()` and always have a downgrade. Tenant-scoped tables get `tenant_id` plus
+`tenant_isolation_sql` (forced RLS) and are used only via `tenant_transaction()` inside `tenant_scope()`.
+Never log or return database exception messages: PostgreSQL quotes values in them.
 
 Schemas (ADR 0006): Form Definition, document result and dataset manifest live in
 `ocricr.core.schemas`. After changing one, run `make schemas` to refresh `docs/schemas/` (CI checks

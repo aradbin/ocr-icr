@@ -1,5 +1,5 @@
 # Developer shortcuts. CI runs the same commands (.github/workflows/ci.yml).
-.PHONY: sync fmt lint types imports test gates scan schemas check
+.PHONY: sync fmt lint types imports test gates scan schemas check migrate migration-sql
 
 sync:
 	uv sync --locked --all-groups
@@ -35,3 +35,11 @@ scan:
 	.tools/bin/osv-scanner scan source --lockfile uv.lock
 
 check: lint types imports test gates
+
+# Database (ADR 0020). Connection from OCRICR_DATABASE__* settings; runs as the migration role.
+migrate:
+	uv run --frozen alembic -c backend/alembic.ini upgrade head
+
+# SQL of all migrations for a bank DBA to review and run (no database connection needed).
+migration-sql:
+	uv run --frozen alembic -c backend/alembic.ini upgrade head --sql

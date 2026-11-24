@@ -30,14 +30,23 @@ decision; see the linked question), `rejected`.
 
 | Package | License | Scope | Pulled in by | Status |
 |---|---|---|---|---|
+| alembic | MIT | runtime | direct (migrations, ADR 0020) | allowed |
 | annotated-types | MIT | runtime | pydantic | allowed |
+| asn1crypto | MIT | runtime | scramp ← pg8000 | allowed |
+| Mako | MIT | runtime | alembic (migration templates) | allowed |
+| MarkupSafe | BSD-3-Clause | runtime | Mako | allowed |
+| pg8000 | BSD-3-Clause | runtime | direct (PostgreSQL driver, ADR 0020) | allowed |
 | pydantic | MIT | runtime | direct (ADR 0012) | allowed |
+| python-dateutil | BSD-3-Clause (4.0; earlier versions Apache-2.0 OR BSD-3-Clause) | runtime | pg8000 | allowed |
 | pydantic_core | MIT | runtime | pydantic | allowed |
 | pydantic-settings | MIT | runtime | direct (ADR 0012) | allowed |
 | python-dotenv | BSD-3-Clause | runtime | pydantic-settings | allowed |
 | PyYAML | MIT | runtime | direct (Form Definitions, ADR 0006) | allowed |
+| scramp | **MIT-0** (MIT No Attribution) | runtime | pg8000 (SCRAM authentication) | **pending**: not on the allowlist; asked 2026-11-24 |
+| SQLAlchemy | MIT | runtime | direct (database access, ADR 0020) | allowed |
 | typing-inspection | MIT | runtime | pydantic | allowed |
 | typing_extensions | PSF-2.0 | runtime | pydantic, pydantic_core | allowed |
+| tzdata | Apache-2.0 | runtime | python-dateutil | allowed |
 
 ## Python development and build dependencies
 
@@ -88,6 +97,7 @@ changed between versions.
 | Tool | License | Scope | Status |
 |---|---|---|---|
 | CPython 3.13 | PSF-2.0 | runtime | allowed |
+| PostgreSQL 18 (target), 19 (also tested) | PostgreSQL | runtime (database server; CI service containers) | allowed |
 | uv | MIT OR Apache-2.0 | dev, build | allowed |
 | actions/checkout | MIT | dev (CI) | allowed |
 | actions/upload-artifact | MIT | dev (CI) | allowed |
