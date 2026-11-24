@@ -33,6 +33,24 @@ if [[ ! -x "${bin}/weed" ]] || ! "${bin}/weed" version 2>/dev/null | grep -q " $
   install -m 0755 "${tmp}/weed" "${bin}/weed"
 fi
 
+print_env() {
+  echo "export OCRICR_TEST_S3=http://127.0.0.1:${PORT}"
+  echo "export OCRICR_TEST_S3_ACCESS_KEY=${ACCESS}"
+  echo "export OCRICR_TEST_S3_SECRET_KEY=${SECRET}"
+}
+
+is_up() {
+  local code
+  code="$(curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:${PORT}/" || true)"
+  [[ "${code}" =~ ^(200|400|403)$ ]]
+}
+
+# Reuse a server that is already running: never wipe the data directory from under it.
+if is_up; then
+  print_env
+  exit 0
+fi
+
 rm -rf "${data}" && mkdir -p "${data}"
 cat > "${data}/s3.json" <<JSON
 {"identities": [{"name": "test", "credentials": [{"accessKey": "${ACCESS}", "secretKey": "${SECRET}"}],
@@ -43,11 +61,8 @@ nohup "${bin}/weed" server -dir="${data}" -ip=127.0.0.1 -master.volumeSizeLimitM
   > "${data}/weed.log" 2>&1 &
 
 for _ in $(seq 1 60); do
-  code="$(curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:${PORT}/" || true)"
-  if [[ "${code}" =~ ^(200|400|403)$ ]]; then
-    echo "export OCRICR_TEST_S3=http://127.0.0.1:${PORT}"
-    echo "export OCRICR_TEST_S3_ACCESS_KEY=${ACCESS}"
-    echo "export OCRICR_TEST_S3_SECRET_KEY=${SECRET}"
+  if is_up; then
+    print_env
     exit 0
   fi
   sleep 1
