@@ -75,6 +75,7 @@ changed between versions.
 | sortedcontainers | Apache-2.0 | dev | hypothesis | allowed |
 | ruff | MIT | dev | direct | allowed |
 | types-PyYAML | Apache-2.0 | dev | direct (mypy stubs) | allowed |
+| uniseg | MIT | dev | evalharness (Unicode 15.1 grapheme clusters for CER/WER, incl. Bangla conjuncts) | allowed |
 | virtualenv | MIT | dev | pre-commit | allowed |
 
 ## Tools and CI actions

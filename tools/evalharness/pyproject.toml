@@ -1,0 +1,22 @@
+[project]
+name = "evalharness"
+version = "0.1.0"
+description = "Evaluation harness: accuracy, automation and calibration reports (never shipped)"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "ocricr",
+  "uniseg>=0.10.1,<0.11",
+]
+
+[project.scripts]
+evalharness = "evalharness.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/evalharness"]
+
+[tool.uv.sources]
+ocricr = { workspace = true }

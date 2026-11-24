@@ -83,6 +83,9 @@ class FieldLocation(StrictModel):
 
 class ValueCandidate(StrictModel):
     value: FieldValue
+    """As read from the image."""
+    normalized: FieldValue = None
+    """After the field's normalizers; what would be exported if this candidate is accepted."""
     confidence: Probability
     """Calibrated probability that this value is exactly right."""
     source: ComponentRef
