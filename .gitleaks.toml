@@ -1,0 +1,7 @@
+# Secret scanning configuration (gitleaks). Extends the default rule set.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Lockfiles contain package hashes, not secrets"
+paths = ['''uv\.lock$''']

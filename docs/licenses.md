@@ -1,8 +1,8 @@
 # License register
 
 Every dependency, model, dataset, font and external tool is recorded here before it is adopted
-(BUILD_PLAN §1 rule 5). From Phase 0a step 2 onwards, CI checks the Python lockfile against this register
-and `licenses/policy.toml`.
+(BUILD_PLAN §1 rule 5). CI (`tools/ci/check_licenses.py`, ADR 0011) checks every installed Python package
+against this register and `licenses/policy.toml`: a package missing from the tables below fails the build.
 
 **Default allowlist:** Apache-2.0, MIT, BSD (2- and 3-clause), PostgreSQL, OFL-1.1 (fonts).
 Anything else needs explicit human approval, recorded in the *Approval* column with the date.
@@ -63,13 +63,20 @@ changed between versions.
 | CPython 3.13 | PSF-2.0 | runtime | **pending** (same PSF-2.0 proposal; the interpreter itself is unavoidable) |
 | uv | MIT OR Apache-2.0 | dev, build | allowed |
 | actions/checkout | MIT | dev (CI) | allowed |
+| actions/upload-artifact | MIT | dev (CI) | allowed |
 | astral-sh/setup-uv | MIT | dev (CI) | allowed |
+| Dependabot (GitHub service) | n/a (hosted service) | dev (CI) | allowed |
+| gitleaks 8.30.1 | MIT | dev (CI) | allowed |
+| OSV-Scanner 2.7.1 | Apache-2.0 | dev (CI) | allowed |
 
 ## Not adopted (license reasons)
 
 | Candidate | License | Reason |
 |---|---|---|
 | hypothesis | MPL-2.0 | Waiting for Phase 0 plan §2 item 3 |
+| Semgrep CE | LGPL-2.1 engine; separate rules license | Waiting for Phase 0 plan §2 item 3 (ADR 0011) |
+| trufflehog | AGPL-3.0 | Copyleft; gitleaks chosen (ADR 0011) |
+| Renovate (self-hosted) | AGPL-3.0 | Copyleft; Dependabot chosen (ADR 0011) |
 | MinIO | AGPL-3.0; community binaries discontinued | BUILD_PLAN §2.2 |
 | Redis ≥ 7.4 | RSAL / SSPL / AGPL | BUILD_PLAN §2.2 |
 | HashiCorp Vault | BUSL-1.1 (source-available) | Not open source |

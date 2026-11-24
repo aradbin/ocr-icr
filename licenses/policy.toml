@@ -1,0 +1,45 @@
+# License policy enforced by tools/ci/check_licenses.py (BUILD_PLAN §1 rule 5).
+# Human-readable register: docs/licenses.md. Every installed package must appear there too.
+
+[policy]
+# Default allowlist (BUILD_PLAN §1 rule 5). Changing this list needs human approval.
+allowed = [
+  "Apache-2.0",
+  "MIT",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "PostgreSQL",
+  "OFL-1.1",
+]
+# SPDX license exceptions accepted after "WITH" when the base license is allowed.
+allowed_exceptions = ["LLVM-exception"]
+# Workspace packages (our own code) are not checked.
+ignore = ["ocricr", "ocr-icr-workspace"]
+
+# Per-package decisions.
+#   license:   SPDX expression to use when package metadata is missing or ambiguous
+#              (verify against the LICENSE file and say so in `note`).
+#   status:    "approved" (human approved; give date in `reference`), "pending" (allowed in the
+#              lockfile but reported on every run until decided), "rejected" (always fails).
+#   scope:     "runtime", "dev" or "build".
+#   reference: where the decision is recorded.
+
+[packages.nodeenv]
+license = "BSD-3-Clause"
+note = "Metadata says only 'BSD'; LICENSE file contains the 3-clause text (checked 2026-11-24)."
+scope = "dev"
+
+[packages.pathspec]
+status = "pending"
+scope = "dev"
+reference = "Phase 0 plan §2 item 3; ADR 0003"
+
+[packages.distlib]
+status = "pending"
+scope = "dev"
+reference = "ADR 0003: proposal to allow PSF-2.0"
+
+[packages.typing-extensions]
+status = "pending"
+scope = "dev"
+reference = "ADR 0003: proposal to allow PSF-2.0"
