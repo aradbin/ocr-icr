@@ -81,3 +81,8 @@ Kernel conventions (ADR 0012):
 - Tenant-scoped code runs inside `tenant_scope()`; storage and queue calls take a `TenantId`.
 - Job payloads carry references (IDs), never document content.
 - New storage or queue backends must pass the contract tests in `backend/tests/core/`.
+
+Schemas (ADR 0006): Form Definition, document result and dataset manifest live in
+`ocricr.core.schemas`. After changing one, run `make schemas` to refresh `docs/schemas/` (CI checks
+it). Never edit the compatibility fixtures in `backend/tests/fixtures/schemas/` to make a change pass.
+Coordinates in Form Definitions are millimetres from the template page's top-left corner, y down.

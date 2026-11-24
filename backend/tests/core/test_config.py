@@ -46,4 +46,4 @@ def test_unknown_and_invalid_values_rejected(monkeypatch: pytest.MonkeyPatch) ->
 def test_settings_are_immutable() -> None:
     settings = load_settings()
     with pytest.raises(ValidationError):
-        settings.environment = Environment.DEV
+        settings.environment = Environment.DEV  # type: ignore[misc]

@@ -1,0 +1,814 @@
+{
+  "$defs": {
+    "AccuracyTargets": {
+      "additionalProperties": false,
+      "description": "Required accuracy of auto-accepted values by criticality (BUILD_PLAN §2.6, provisional).",
+      "properties": {
+        "critical": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Critical",
+          "type": "number"
+        },
+        "standard": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Standard",
+          "type": "number"
+        }
+      },
+      "required": [
+        "critical",
+        "standard"
+      ],
+      "title": "AccuracyTargets",
+      "type": "object"
+    },
+    "Anchor": {
+      "additionalProperties": false,
+      "description": "A fixed printed mark used to register scans to the template.",
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "corner_mark",
+            "qr_code",
+            "printed_text",
+            "line"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "region": {
+          "$ref": "#/$defs/Rect"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "region"
+      ],
+      "title": "Anchor",
+      "type": "object"
+    },
+    "CharBoxesSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "boxes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Rect"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Boxes"
+        },
+        "count": {
+          "maximum": 64,
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "type": {
+          "const": "char_boxes",
+          "default": "char_boxes",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "count"
+      ],
+      "title": "CharBoxesSpec",
+      "type": "object"
+    },
+    "Charset": {
+      "enum": [
+        "digits",
+        "latin_upper",
+        "latin_upper_digits",
+        "latin_text",
+        "any"
+      ],
+      "title": "Charset",
+      "type": "string"
+    },
+    "CheckboxSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "checkbox",
+          "default": "checkbox",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "CheckboxSpec",
+      "type": "object"
+    },
+    "Criticality": {
+      "enum": [
+        "critical",
+        "standard"
+      ],
+      "title": "Criticality",
+      "type": "string"
+    },
+    "CrossFieldRule": {
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "type": "string"
+          },
+          "minItems": 2,
+          "title": "Fields",
+          "type": "array"
+        },
+        "id": {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "validator": {
+          "$ref": "#/$defs/PluginRef"
+        }
+      },
+      "required": [
+        "id",
+        "validator",
+        "fields"
+      ],
+      "title": "CrossFieldRule",
+      "type": "object"
+    },
+    "DateSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "box_count": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 6,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Box Count"
+        },
+        "calendar": {
+          "const": "gregorian",
+          "default": "gregorian",
+          "title": "Calendar",
+          "type": "string"
+        },
+        "layout": {
+          "enum": [
+            "char_boxes",
+            "text"
+          ],
+          "title": "Layout",
+          "type": "string"
+        },
+        "order": {
+          "const": "dmy",
+          "default": "dmy",
+          "title": "Order",
+          "type": "string"
+        },
+        "type": {
+          "const": "date",
+          "default": "date",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "layout"
+      ],
+      "title": "DateSpec",
+      "type": "object"
+    },
+    "FieldDef": {
+      "additionalProperties": false,
+      "properties": {
+        "accuracy_target": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Accuracy Target"
+        },
+        "charset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Charset"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "criticality": {
+          "$ref": "#/$defs/Criticality",
+          "default": "standard"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Group"
+        },
+        "label": {
+          "$ref": "#/$defs/LocalizedText"
+        },
+        "name": {
+          "pattern": "^[a-z][a-z0-9_]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "normalizers": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PluginRef"
+          },
+          "title": "Normalizers",
+          "type": "array"
+        },
+        "page": {
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "pii": {
+          "$ref": "#/$defs/PiiClass"
+        },
+        "region": {
+          "$ref": "#/$defs/Rect"
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "script": {
+          "$ref": "#/$defs/Script"
+        },
+        "spec": {
+          "$ref": "#/$defs/FieldSpec"
+        },
+        "validators": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PluginRef"
+          },
+          "title": "Validators",
+          "type": "array"
+        },
+        "verification": {
+          "$ref": "#/$defs/VerificationMode",
+          "default": "auto"
+        }
+      },
+      "required": [
+        "name",
+        "label",
+        "page",
+        "region",
+        "spec",
+        "script",
+        "pii"
+      ],
+      "title": "FieldDef",
+      "type": "object"
+    },
+    "FieldSpec": {
+      "discriminator": {
+        "mapping": {
+          "char_boxes": "#/$defs/CharBoxesSpec",
+          "checkbox": "#/$defs/CheckboxSpec",
+          "date": "#/$defs/DateSpec",
+          "photo": "#/$defs/PresenceSpec",
+          "radio_group": "#/$defs/RadioGroupSpec",
+          "signature": "#/$defs/PresenceSpec",
+          "text_line": "#/$defs/TextLineSpec"
+        },
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/CharBoxesSpec"
+        },
+        {
+          "$ref": "#/$defs/TextLineSpec"
+        },
+        {
+          "$ref": "#/$defs/CheckboxSpec"
+        },
+        {
+          "$ref": "#/$defs/RadioGroupSpec"
+        },
+        {
+          "$ref": "#/$defs/DateSpec"
+        },
+        {
+          "$ref": "#/$defs/PresenceSpec"
+        }
+      ]
+    },
+    "Identification": {
+      "additionalProperties": false,
+      "description": "Hints for recognizing this form version: QR code first, then printed title text.",
+      "properties": {
+        "qr_payload": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Qr Payload"
+        },
+        "title_text": {
+          "default": [],
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Title Text",
+          "type": "array"
+        }
+      },
+      "title": "Identification",
+      "type": "object"
+    },
+    "JsonScalar": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "LocalizedText": {
+      "additionalProperties": false,
+      "description": "Display text. English is required; Bangla is optional until the Bangla UI (Phase 6).",
+      "properties": {
+        "bn": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bn"
+        },
+        "en": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "En",
+          "type": "string"
+        }
+      },
+      "required": [
+        "en"
+      ],
+      "title": "LocalizedText",
+      "type": "object"
+    },
+    "PageDef": {
+      "additionalProperties": false,
+      "properties": {
+        "anchors": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Anchor"
+          },
+          "title": "Anchors",
+          "type": "array"
+        },
+        "number": {
+          "minimum": 1,
+          "title": "Number",
+          "type": "integer"
+        },
+        "required": {
+          "default": true,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "size_mm": {
+          "$ref": "#/$defs/PageSize"
+        },
+        "template": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TemplateImage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "number",
+        "size_mm"
+      ],
+      "title": "PageDef",
+      "type": "object"
+    },
+    "PageSize": {
+      "additionalProperties": false,
+      "properties": {
+        "height": {
+          "exclusiveMinimum": 0.0,
+          "maximum": 2000.0,
+          "title": "Height",
+          "type": "number"
+        },
+        "width": {
+          "exclusiveMinimum": 0.0,
+          "maximum": 2000.0,
+          "title": "Width",
+          "type": "number"
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ],
+      "title": "PageSize",
+      "type": "object"
+    },
+    "PiiClass": {
+      "description": "Data classification driving masking, retention and export rules (BUILD_PLAN §5.2).",
+      "enum": [
+        "none",
+        "personal",
+        "contact",
+        "government_id",
+        "financial",
+        "biometric"
+      ],
+      "title": "PiiClass",
+      "type": "string"
+    },
+    "PluginRef": {
+      "additionalProperties": false,
+      "description": "Reference to a normalizer or validator plugin with parameters.",
+      "properties": {
+        "name": {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "params": {
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/JsonScalar"
+                },
+                {
+                  "items": {
+                    "$ref": "#/$defs/JsonScalar"
+                  },
+                  "type": "array"
+                }
+              ]
+            }
+          },
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "title": "Params",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "PluginRef",
+      "type": "object"
+    },
+    "PresenceSpec": {
+      "additionalProperties": false,
+      "description": "Signature or photo: the MVP crops, stores and detects presence; it does not read them.",
+      "properties": {
+        "type": {
+          "enum": [
+            "signature",
+            "photo"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "PresenceSpec",
+      "type": "object"
+    },
+    "RadioGroupSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "options": {
+          "items": {
+            "$ref": "#/$defs/RadioOption"
+          },
+          "maxItems": 32,
+          "minItems": 2,
+          "title": "Options",
+          "type": "array"
+        },
+        "type": {
+          "const": "radio_group",
+          "default": "radio_group",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "options"
+      ],
+      "title": "RadioGroupSpec",
+      "type": "object"
+    },
+    "RadioOption": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/LocalizedText"
+        },
+        "region": {
+          "$ref": "#/$defs/Rect"
+        },
+        "value": {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "label",
+        "region"
+      ],
+      "title": "RadioOption",
+      "type": "object"
+    },
+    "Rect": {
+      "additionalProperties": false,
+      "description": "Axis-aligned rectangle in millimetres, origin at the template page's top-left, y down.",
+      "properties": {
+        "height": {
+          "exclusiveMinimum": 0.0,
+          "maximum": 2000.0,
+          "title": "Height",
+          "type": "number"
+        },
+        "width": {
+          "exclusiveMinimum": 0.0,
+          "maximum": 2000.0,
+          "title": "Width",
+          "type": "number"
+        },
+        "x": {
+          "maximum": 2000.0,
+          "minimum": 0.0,
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "maximum": 2000.0,
+          "minimum": 0.0,
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "title": "Rect",
+      "type": "object"
+    },
+    "Script": {
+      "enum": [
+        "latin",
+        "bengali",
+        "mixed",
+        "none"
+      ],
+      "title": "Script",
+      "type": "string"
+    },
+    "TemplateImage": {
+      "additionalProperties": false,
+      "description": "Reference rendering of a blank page, relative to the Form Definition file.",
+      "properties": {
+        "dpi": {
+          "maximum": 1200,
+          "minimum": 150,
+          "title": "Dpi",
+          "type": "integer"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "dpi"
+      ],
+      "title": "TemplateImage",
+      "type": "object"
+    },
+    "TextLineSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "max_length": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Length"
+        },
+        "type": {
+          "const": "text_line",
+          "default": "text_line",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "TextLineSpec",
+      "type": "object"
+    },
+    "VerificationMode": {
+      "enum": [
+        "auto",
+        "always_review",
+        "double_review"
+      ],
+      "title": "VerificationMode",
+      "type": "string"
+    }
+  },
+  "$id": "urn:ocricr:schema:form-definition:0.1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "accuracy_targets": {
+      "$ref": "#/$defs/AccuracyTargets"
+    },
+    "cross_field_rules": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/CrossFieldRule"
+      },
+      "title": "Cross Field Rules",
+      "type": "array"
+    },
+    "document_type": {
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+      "title": "Document Type",
+      "type": "string"
+    },
+    "fields": {
+      "items": {
+        "$ref": "#/$defs/FieldDef"
+      },
+      "maxItems": 1000,
+      "minItems": 1,
+      "title": "Fields",
+      "type": "array"
+    },
+    "form_id": {
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+      "title": "Form Id",
+      "type": "string"
+    },
+    "identification": {
+      "$ref": "#/$defs/Identification"
+    },
+    "pages": {
+      "items": {
+        "$ref": "#/$defs/PageDef"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "title": "Pages",
+      "type": "array"
+    },
+    "qa_sample_rate": {
+      "default": 0.02,
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Qa Sample Rate",
+      "type": "number"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "title": {
+      "$ref": "#/$defs/LocalizedText"
+    },
+    "version": {
+      "maxLength": 32,
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "form_id",
+    "version",
+    "title",
+    "document_type",
+    "identification",
+    "accuracy_targets",
+    "pages",
+    "fields"
+  ],
+  "title": "FormDefinition",
+  "type": "object"
+}

@@ -44,6 +44,8 @@ jobs:
         run: uv run --frozen python tools/ci/check_licenses.py
       - name: Synthetic-only media gate
         run: uv run --frozen python tools/ci/check_media_provenance.py
+      - name: JSON Schemas up to date
+        run: uv run --frozen python tools/ci/export_schemas.py --check
 
   security:
     name: Security (secrets, vulnerabilities, SBOM)

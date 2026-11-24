@@ -14,6 +14,8 @@ dev = [
   "pytest-cov>=7.1.0,<8",
   "import-linter>=2.17,<3",
   "pre-commit>=4.7.0,<5",
+  "hypothesis>=6.170.17,<7",
+  "types-pyyaml>=6.0.12.20261122",
 ]
 
 [tool.uv]
@@ -59,6 +61,12 @@ files = ["backend/src", "backend/tests", "tools/ci"]
 explicit_package_bases = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
+plugins = ["pydantic.mypy"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
