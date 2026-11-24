@@ -9,6 +9,9 @@ from sqlalchemy import (
     Column,
     DateTime,
     Index,
+    Integer,
+    LargeBinary,
+    PrimaryKeyConstraint,
     SmallInteger,
     String,
     Table,
@@ -69,4 +72,19 @@ core_jobs = Table(
         RLS_EXEMPT: "workers claim jobs across tenants before entering a tenant scope; payloads "
         "hold references only (T13)"
     },
+)
+
+core_data_keys = Table(
+    "core_data_keys",
+    metadata,
+    Column("tenant_id", TypedId(TenantId), nullable=False),
+    Column("purpose", String(32), nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("kek_id", String(64), nullable=False),
+    Column("wrapped_key", LargeBinary, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    PrimaryKeyConstraint("tenant_id", "purpose", "version"),
+    CheckConstraint("purpose IN ('objects', 'field_values')", name="purpose"),
+    CheckConstraint("version >= 1", name="version"),
+    comment="Wrapped data-encryption keys (ADR 0021). Insert-only for the application role.",
 )

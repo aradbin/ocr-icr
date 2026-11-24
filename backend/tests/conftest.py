@@ -1,4 +1,4 @@
-"""PostgreSQL fixtures (ADR 0020).
+"""PostgreSQL and S3 fixtures (ADRs 0004, 0020).
 
 Needs ``OCRICR_TEST_PG``: an SQLAlchemy URL of a role that may create databases and roles, e.g.
 ``postgresql+pg8000://postgres@localhost:5432/postgres``. Without it these tests are skipped,
@@ -22,8 +22,9 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import Engine, create_engine, text
 
-from ocricr.core.config import DatabaseSettings, Environment
+from ocricr.core.config import DatabaseSettings, Environment, S3Settings
 from ocricr.core.db import make_engine
+from ocricr.core.s3store import make_s3_client
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
@@ -138,3 +139,47 @@ def owner_engine(migrated: PgDatabase) -> Iterator[Engine]:
     engine = migrated.engine(migration=True)
     yield engine
     engine.dispose()
+
+
+# ---------------------------------------------------------------- S3 (SeaweedFS in CI, ADR 0004)
+
+
+@dataclass(frozen=True)
+class S3Target:
+    settings: S3Settings
+
+
+@pytest.fixture(scope="session")
+def s3_target(tmp_path_factory: pytest.TempPathFactory) -> Iterator[S3Target]:
+    """A fresh bucket on the S3 server named by ``OCRICR_TEST_S3`` (endpoint URL).
+
+    Credentials come from ``OCRICR_TEST_S3_ACCESS_KEY`` and ``OCRICR_TEST_S3_SECRET_KEY``. Skipped
+    without them, unless ``OCRICR_TEST_S3_REQUIRED=1`` (set in CI).
+    """
+    endpoint = os.environ.get("OCRICR_TEST_S3")
+    access = os.environ.get("OCRICR_TEST_S3_ACCESS_KEY")
+    secret = os.environ.get("OCRICR_TEST_S3_SECRET_KEY")
+    if not (endpoint and access and secret):
+        if os.environ.get("OCRICR_TEST_S3_REQUIRED") == "1":
+            pytest.fail("OCRICR_TEST_S3* are not set but S3 tests are required")
+        pytest.skip("OCRICR_TEST_S3 not set: S3 tests skipped")
+    secret_dir = tmp_path_factory.mktemp("s3secrets")
+    (secret_dir / "access").write_text(access + "\n", encoding="utf-8")
+    (secret_dir / "secret").write_text(secret + "\n", encoding="utf-8")
+    settings = S3Settings(
+        endpoint_url=endpoint,
+        bucket=f"ocricr-test-{secrets.token_hex(4)}",
+        access_key_file=secret_dir / "access",
+        secret_key_file=secret_dir / "secret",
+        part_size_mb=5,
+    )
+    client = make_s3_client(settings, Environment.TEST)
+    client.create_bucket(Bucket=settings.bucket)
+    try:
+        yield S3Target(settings)
+    finally:
+        paginator = client.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=settings.bucket):
+            for item in page.get("Contents", []):
+                client.delete_object(Bucket=settings.bucket, Key=item["Key"])
+        client.delete_bucket(Bucket=settings.bucket)

@@ -33,20 +33,29 @@ decision; see the linked question), `rejected`.
 | alembic | MIT | runtime | direct (migrations, ADR 0020) | allowed |
 | annotated-types | MIT | runtime | pydantic | allowed |
 | asn1crypto | MIT | runtime | scramp ← pg8000 | allowed |
+| boto3 | Apache-2.0 | runtime | direct (S3 storage client, ADR 0004 addendum) | allowed |
+| botocore | Apache-2.0; vendors `cacert.pem` (Mozilla CA bundle, MPL-2.0 data, never trusted at runtime) | runtime | boto3 | allowed; CA bundle approved 2026-11-24 (ADR 0019) |
+| cffi | **MIT-0** (MIT No Attribution, since 2.0) | runtime | cryptography | **pending**: not on the allowlist; asked 2026-11-24 |
+| cryptography | Apache-2.0 OR BSD-3-Clause; wheels bundle OpenSSL (Apache-2.0) | runtime | direct (envelope encryption, ADR 0021) | allowed |
+| jmespath | MIT | runtime | botocore | allowed |
 | Mako | MIT | runtime | alembic (migration templates) | allowed |
 | MarkupSafe | BSD-3-Clause | runtime | Mako | allowed |
 | pg8000 | BSD-3-Clause | runtime | direct (PostgreSQL driver, ADR 0020) | allowed |
+| pycparser | BSD-3-Clause | runtime | cffi | allowed |
 | pydantic | MIT | runtime | direct (ADR 0012) | allowed |
-| python-dateutil | BSD-3-Clause (4.0; earlier versions Apache-2.0 OR BSD-3-Clause) | runtime | pg8000 | allowed |
+| python-dateutil | Apache-2.0 OR BSD-3-Clause (2.9; botocore needs < 3.0) | runtime | pg8000, botocore | allowed |
 | pydantic_core | MIT | runtime | pydantic | allowed |
 | pydantic-settings | MIT | runtime | direct (ADR 0012) | allowed |
 | python-dotenv | BSD-3-Clause | runtime | pydantic-settings | allowed |
 | PyYAML | MIT | runtime | direct (Form Definitions, ADR 0006) | allowed |
+| s3transfer | Apache-2.0 | runtime | boto3 | allowed |
 | scramp | **MIT-0** (MIT No Attribution) | runtime | pg8000 (SCRAM authentication) | **pending**: not on the allowlist; asked 2026-11-24 |
 | SQLAlchemy | MIT | runtime | direct (database access, ADR 0020) | allowed |
+| six | MIT | runtime | python-dateutil | allowed |
 | typing-inspection | MIT | runtime | pydantic | allowed |
 | typing_extensions | PSF-2.0 | runtime | pydantic, pydantic_core | allowed |
 | tzdata | Apache-2.0 | runtime | python-dateutil | allowed |
+| urllib3 | MIT | runtime | botocore | allowed |
 
 ## Python development and build dependencies
 
@@ -98,6 +107,7 @@ changed between versions.
 |---|---|---|---|
 | CPython 3.13 | PSF-2.0 | runtime | allowed |
 | PostgreSQL 18 (target), 19 (also tested) | PostgreSQL | runtime (database server; CI service containers) | allowed |
+| SeaweedFS 4.55 (open-source edition; the separate enterprise edition is not used) | Apache-2.0 | runtime at Tier M/L where the bank has no S3 (ADR 0004); dev (CI test server) | allowed |
 | uv | MIT OR Apache-2.0 | dev, build | allowed |
 | actions/checkout | MIT | dev (CI) | allowed |
 | actions/upload-artifact | MIT | dev (CI) | allowed |

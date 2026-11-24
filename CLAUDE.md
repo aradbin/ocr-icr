@@ -71,6 +71,7 @@ uv run labeling export|serve|agreement|build ...   # golden-set labeling (ADR 00
 make migrate   # Alembic upgrade as the migration role (OCRICR_DATABASE__* settings)
 make migration-sql             # full migration SQL for a DBA to review, no connection needed
 OCRICR_TEST_PG=postgresql+pg8000://<superuser>@localhost/postgres uv run pytest backend/tests/db
+eval "$(scripts/start-test-s3.sh)"   # local SeaweedFS for the S3 storage tests (ADR 0004)
 uv add --package ocricr <pkg>   # runtime dependency: record it in docs/licenses.md first
 uv add --dev <pkg>              # development tool: same rule
 ```
@@ -90,6 +91,8 @@ Kernel conventions (ADR 0012):
 - Tenant-scoped code runs inside `tenant_scope()`; storage and queue calls take a `TenantId`.
 - Job payloads carry references (IDs), never document content.
 - New storage or queue backends must pass the contract tests in `backend/tests/core/`.
+- Personal data at rest goes through `EncryptedObjectStore` (objects) or `ValueCipher` (database
+  values), ADR 0021. Secrets are read from files (`ocricr.core.secrets`), never env variables.
 
 Database (ADR 0020): SQLAlchemy Core, no ORM. Each module defines its tables in its own `tables`
 module, prefixed with the module name. Migrations in `backend/migrations/` spell out their DDL, name
