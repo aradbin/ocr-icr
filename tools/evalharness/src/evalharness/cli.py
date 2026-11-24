@@ -3,6 +3,8 @@
     evalharness baseline --kind oracle|null|noisy --dataset out/synth/manifest.json --out preds/
     evalharness run --dataset out/synth/manifest.json --predictions preds/ --forms forms \\
         --out reports/run1 [--split test] [--system NAME]
+    evalharness diff --base reports/run1/report.json --candidate reports/run2/report.json \\
+        --out reports/diff   (exit code 1 if a critical field regressed)
 """
 
 from __future__ import annotations
@@ -14,7 +16,9 @@ from pathlib import Path
 
 from evalharness.baselines import KINDS, write_predictions
 from evalharness.data import load_evaluation, load_forms
-from evalharness.metrics import build_report
+from evalharness.diff import diff, render_diff
+from evalharness.html import render_html
+from evalharness.metrics import Report, build_report
 from evalharness.summary import render
 from ocricr.core.schemas.dataset import Split
 
@@ -35,8 +39,21 @@ def _run(args: argparse.Namespace) -> int:
     (args.out / "report.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
     text = render(report)
     (args.out / "summary.md").write_text(text, encoding="utf-8")
+    (args.out / "report.html").write_text(render_html(report), encoding="utf-8")
     sys.stdout.write(text)
     return 0
+
+
+def _diff(args: argparse.Namespace) -> int:
+    base = Report.model_validate_json(args.base.read_text(encoding="utf-8"))
+    candidate = Report.model_validate_json(args.candidate.read_text(encoding="utf-8"))
+    result = diff(base, candidate)
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / "diff.json").write_text(result.model_dump_json(indent=2), encoding="utf-8")
+    text = render_diff(result)
+    (args.out / "diff.md").write_text(text, encoding="utf-8")
+    sys.stdout.write(text)
+    return 1 if result.regressions else 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -61,6 +78,13 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--system", help="name shown in the report (default: predictions dir name)")
     run.add_argument("--no-timestamp", action="store_true", help="reproducible output")
     run.set_defaults(handler=_run)
+    compare = sub.add_parser("diff", help="compare two reports; exit 1 on a critical regression")
+    compare.add_argument(
+        "--base", type=Path, required=True, help="report.json of the current system"
+    )
+    compare.add_argument("--candidate", type=Path, required=True, help="report.json to compare")
+    compare.add_argument("--out", type=Path, required=True)
+    compare.set_defaults(handler=_diff)
     return parser
 
 

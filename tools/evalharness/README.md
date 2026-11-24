@@ -9,8 +9,12 @@ uv run evalharness baseline --kind noisy --dataset out/synth/manifest.json --out
 # evaluate any system's predictions (<item_id>.json in the canonical result schema)
 uv run evalharness run --dataset out/synth/manifest.json --predictions out/preds-noisy \
     --forms forms --out out/report-noisy [--split test] [--system NAME] [--no-timestamp]
+# compare two runs; exit code 1 if a critical field regressed (promotion gate)
+uv run evalharness diff --base out/report-a/report.json --candidate out/report-b/report.json --out out/diff
 ```
 
-Output: `report.json` (machine-readable) and `summary.md` (also printed). Every rate has an exact
+Output: `report.json` (machine-readable), `summary.md` (also printed) and `report.html`: a
+self-contained page with targets, reliability and accuracy-vs-automation charts, breakdowns and
+timings. It works offline, in light and dark themes, with no field values. Every rate has an exact
 95% interval; a target is **met** only when the interval's lower bound clears it. Reports contain no
 field values.

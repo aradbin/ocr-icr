@@ -10,8 +10,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from evalharness import calibration as cal
 from evalharness.data import Evaluation, FieldRecord
-from evalharness.stats import clopper_pearson
+from evalharness.stats import clopper_pearson, percentile
 from evalharness.textmetrics import char_errors, word_errors
 from ocricr.core.schemas.formdef import FieldType
 
@@ -63,6 +64,57 @@ class TargetCheck(Model):
     """'met' only if the interval's lower bound clears the target."""
 
 
+class ReliabilityBin(Model):
+    low: float
+    high: float
+    count: int
+    mean_confidence: float
+    accuracy: float
+
+
+class CurvePoint(Model):
+    threshold: float
+    coverage: float
+    accuracy: float
+
+
+class OperatingPoint(Model):
+    """Lowest threshold whose accepted fields meet the target by the interval's lower bound."""
+
+    target: float
+    threshold: float | None
+    coverage: float | None
+    accepted_accuracy: Rate | None
+
+
+class Calibration(Model):
+    scored_fields: int
+    """Fields with a prediction and a confidence; others are excluded here."""
+    ece: float | None
+    aurc: float | None
+    reliability: list[ReliabilityBin]
+    risk_coverage: list[CurvePoint]
+    operating_point: OperatingPoint | None
+
+
+class StageTiming(Model):
+    runs: int
+    p50_s: float
+    p95_s: float
+    total_s: float
+
+
+class Timings(Model):
+    """From the predictions' stage records; measured on whatever machine produced them."""
+
+    documents: int
+    pages: int
+    document_p50_s: float
+    document_p95_s: float
+    pages_per_hour_single_worker: float
+    stages: dict[str, StageTiming]
+
+
 class DatasetInfo(Model):
     dataset_id: str
     version: str
@@ -88,6 +140,9 @@ class Report(Model):
     """Share of documents with every field auto-accepted (straight-through processing)."""
     stp_by_document_case: dict[str, Rate]
     targets: list[TargetCheck]
+    calibration: dict[str, Calibration]
+    """'all' and per criticality level."""
+    timings: Timings | None
     warnings: list[str]
 
 
@@ -162,6 +217,62 @@ def target_checks(records: list[FieldRecord]) -> list[TargetCheck]:
     return checks
 
 
+def calibration_for(records: list[FieldRecord], target: float | None) -> Calibration:
+    points = cal.scored(records)
+    operating = None
+    if target is not None:
+        found = cal.threshold_for_target(points, target, CONFIDENCE)
+        operating = OperatingPoint(
+            target=target,
+            threshold=found[0] if found else None,
+            coverage=found[1] if found else None,
+            accepted_accuracy=Rate.of(found[2], found[3]) if found else None,
+        )
+    return Calibration(
+        scored_fields=len(points),
+        ece=cal.expected_calibration_error(points),
+        aurc=cal.aurc(points),
+        reliability=[
+            ReliabilityBin(low=lo, high=hi, count=n, mean_confidence=c, accuracy=a)
+            for lo, hi, n, c, a in cal.reliability(points)
+        ],
+        risk_coverage=[
+            CurvePoint(threshold=t, coverage=c, accuracy=a) for t, c, a in cal.risk_coverage(points)
+        ],
+        operating_point=operating,
+    )
+
+
+def _calibration(records: list[FieldRecord]) -> dict[str, Calibration]:
+    out = {"all": calibration_for(records, None)}
+    levels: dict[str, list[FieldRecord]] = defaultdict(list)
+    for r in records:
+        levels[r.field.criticality.value].append(r)
+    for level, rs in sorted(levels.items()):
+        out[level] = calibration_for(rs, rs[0].form.accuracy_target(rs[0].field))
+    return out
+
+
+def _timings(evaluation: Evaluation) -> Timings | None:
+    docs = evaluation.document_seconds
+    if not docs:
+        return None
+    total = sum(docs)
+    return Timings(
+        documents=len(docs),
+        pages=evaluation.pages,
+        document_p50_s=percentile(docs, 50),
+        document_p95_s=percentile(docs, 95),
+        pages_per_hour_single_worker=evaluation.pages / total * 3600 if total > 0 else 0.0,
+        stages={
+            name: StageTiming(
+                runs=len(v), p50_s=percentile(v, 50), p95_s=percentile(v, 95), total_s=sum(v)
+            )
+            for name, v in sorted(evaluation.stage_seconds.items())
+        },
+    )
+
+
 def build_report(evaluation: Evaluation, system: str, created_at: datetime | None = None) -> Report:
     records = evaluation.records
     manifest = evaluation.manifest
@@ -199,5 +310,7 @@ def build_report(evaluation: Evaluation, system: str, created_at: datetime | Non
         stp=Rate.of(sum(stp_docs), len(stp_docs)),
         stp_by_document_case={k: Rate.of(sum(v), len(v)) for k, v in sorted(by_case.items())},
         targets=target_checks(records),
+        calibration=_calibration(records),
+        timings=_timings(evaluation),
         warnings=warnings,
     )

@@ -59,3 +59,21 @@ they are not accuracy claims.
   baselines take normalized values from the ground truth or report raw values.
 - Step 10 adds calibration (ECE, reliability, risk-coverage), timings, an HTML report and a diff mode
   on top of the same records.
+
+## Addendum (step 10): calibration, timings, HTML report, diff
+
+- **Calibration:** ECE over 10 equal-width confidence bins (count-weighted |accuracy − mean
+  confidence|), with a reliability curve. Computed for all fields and per criticality, over fields
+  that have both a prediction and a confidence (the count is reported).
+- **Risk-coverage:** accuracy of accepted fields as the confidence threshold falls, plus AURC.
+  The **operating point** per criticality is the lowest threshold whose accepted fields meet the
+  accuracy target **by the interval's lower bound**. It previews how Phase 2 derives thresholds from
+  targets; on synthetic data it is illustrative only.
+- **Timings:** from the predictions' `stages` records: p50/p95 per stage and per document, and pages
+  per hour for one worker. They count against the budgets only when measured on the reference hardware.
+- **HTML report:** one self-contained file with no external resources, so it opens offline in the
+  bank. Aggregates only, light and dark themes, a table behind every chart.
+- **Diff and regression rule** (for the Phase 4 promotion gate): a **regression** is a drop in
+  accuracy or auto-accepted accuracy, for the critical level or a critical field, where the candidate's
+  interval lies entirely below the base's. Smaller drops are reported as "lower, not significant".
+  `evalharness diff` exits with code 1 on any regression.
