@@ -1,0 +1,72 @@
+"""Tables owned by ``ocricr.core`` (ADR 0020). Other modules define theirs in their ``tables``."""
+
+from __future__ import annotations
+
+from typing import Final
+
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    DateTime,
+    Index,
+    SmallInteger,
+    String,
+    Table,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+
+from ocricr.core.db import TypedId, metadata
+from ocricr.core.ids import JobId, TenantId
+
+core_tenants = Table(
+    "core_tenants",
+    metadata,
+    Column("id", TypedId(TenantId), primary_key=True),
+    Column("code", String(64), nullable=False, unique=True),
+    Column("display_name", String(200), nullable=False),
+    Column("status", String(16), nullable=False, server_default="active"),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    CheckConstraint("status IN ('active', 'suspended')", name="status"),
+    CheckConstraint("code ~ '^[a-z0-9][a-z0-9-]{1,62}$'", name="code_format"),
+    comment="Tenant registry. Not tenant-scoped: the application role may only read it.",
+)
+
+RLS_EXEMPT: Final = "rls_exempt"
+"""``Table.info`` key: why a table with ``tenant_id`` is not confined by row-level security."""
+
+core_jobs = Table(
+    "core_jobs",
+    metadata,
+    Column("id", TypedId(JobId), primary_key=True),
+    Column("tenant_id", TypedId(TenantId), nullable=False),
+    Column("kind", String(100), nullable=False),
+    Column("idempotency_key", String(200), nullable=False),
+    Column("payload", JSONB, nullable=False),
+    Column("max_attempts", SmallInteger, nullable=False),
+    Column("state", String(16), nullable=False),
+    Column("attempts", SmallInteger, nullable=False),
+    Column("available_at", DateTime(timezone=True), nullable=False),
+    Column("enqueued_at", DateTime(timezone=True), nullable=False),
+    Column("lease_token", String(64)),
+    Column("lease_expires_at", DateTime(timezone=True)),
+    Column("last_reason", String(128)),
+    Column("finished_at", DateTime(timezone=True)),
+    CheckConstraint("state IN ('queued', 'running', 'succeeded', 'dead')", name="state"),
+    CheckConstraint("attempts >= 0 AND attempts <= max_attempts", name="attempts"),
+    Index("uq_core_jobs_tenant_key", "tenant_id", "idempotency_key", unique=True),
+    Index(
+        "ix_core_jobs_claim",
+        "kind",
+        "available_at",
+        "enqueued_at",
+        postgresql_where=text("state IN ('queued', 'running')"),
+    ),
+    Index("ix_core_jobs_dead", "tenant_id", postgresql_where=text("state = 'dead'")),
+    comment="Job queue (ADR 0005). References only, never document content.",
+    info={
+        RLS_EXEMPT: "workers claim jobs across tenants before entering a tenant scope; payloads "
+        "hold references only (T13)"
+    },
+)

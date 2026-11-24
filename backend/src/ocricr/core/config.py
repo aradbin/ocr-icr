@@ -11,7 +11,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -36,6 +36,29 @@ class StorageSettings(BaseModel):
     filesystem_root: Path = Path("/var/lib/ocricr/objects")
 
 
+class DatabaseSettings(BaseModel):
+    """PostgreSQL connection (ADR 0020). Passwords come from mounted secret files (ADR 0009)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    host: str = "localhost"
+    port: int = Field(default=5432, ge=1, le=65535)
+    name: str = "ocricr"
+    user: str = "ocricr_app"
+    """Login role of the application. Must not be a superuser, own tables or bypass RLS."""
+    password_file: Path | None = None
+    """File holding the password, e.g. ``/run/secrets/db_password``. Never an env variable."""
+    migration_user: str = "ocricr_migrator"
+    """Login role that owns the schema and runs migrations."""
+    migration_password_file: Path | None = None
+    tls: Literal["require", "disable"] = "require"
+    """``require`` verifies the server certificate and host name against ``ca_file``."""
+    ca_file: Path | None = None
+    """CA bundle of the bank's PKI; the server certificate is verified against it only."""
+    statement_timeout_ms: int = Field(default=30_000, ge=100)
+    pool_size: int = Field(default=5, ge=1, le=100)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="OCRICR_",
@@ -49,6 +72,7 @@ class Settings(BaseSettings):
     """Defaults to production so that a missing setting never relaxes safety checks."""
     logging: LoggingSettings = LoggingSettings()
     storage: StorageSettings = StorageSettings()
+    database: DatabaseSettings = DatabaseSettings()
 
     @property
     def log_strict(self) -> bool:

@@ -1,0 +1,59 @@
+"""Migrations are reversible and match the table definitions (ADR 0020, CLAUDE.md)."""
+
+from __future__ import annotations
+
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from sqlalchemy import Engine, inspect, text
+
+import ocricr.core.tables  # noqa: F401  (registers core tables)
+from ocricr.core.db import metadata
+
+from ..conftest import PgDatabase, alembic_config, migrate
+
+
+def test_single_linear_history() -> None:
+    script = ScriptDirectory.from_config(alembic_config())
+    assert len(script.get_heads()) == 1
+    for revision in script.walk_revisions():
+        assert revision.module.downgrade.__code__.co_code != (lambda: None).__code__.co_code, (
+            f"migration {revision.revision} has an empty downgrade"
+        )
+
+
+def test_upgrade_downgrade_upgrade(migrated: PgDatabase, owner_engine: Engine) -> None:
+    migrate(owner_engine, "base", down=True)
+    tables = set(inspect(owner_engine).get_table_names()) - {"alembic_version"}
+    assert tables == set()
+    migrate(owner_engine, "head")
+    assert {"core_tenants"} <= set(inspect(owner_engine).get_table_names())
+
+
+def test_tables_match_migrations(migrated: PgDatabase, owner_engine: Engine) -> None:
+    with owner_engine.connect() as conn:
+        context = MigrationContext.configure(conn, opts={"compare_type": True})
+        diff = compare_metadata(context, metadata)
+    assert diff == []
+
+
+def test_constraints_match_definitions(migrated: PgDatabase, owner_engine: Engine) -> None:
+    """Autogenerate ignores check constraints; this compares every constraint name and definition.
+
+    The table definitions are created in a scratch schema and compared with what migrations built.
+    """
+    query = text(
+        "SELECT c.relname, k.conname, pg_get_constraintdef(k.oid) FROM pg_constraint k "
+        "JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = :schema AND c.relname <> 'alembic_version'"
+    )
+    with owner_engine.begin() as conn:
+        conn.execute(text("CREATE SCHEMA drift_check"))
+        try:
+            metadata.create_all(conn.execution_options(schema_translate_map={None: "drift_check"}))
+            expected = {tuple(r) for r in conn.execute(query, {"schema": "drift_check"})}
+            actual = {tuple(r) for r in conn.execute(query, {"schema": "public"})}
+        finally:
+            conn.execute(text("DROP SCHEMA drift_check CASCADE"))
+    assert expected
+    assert actual == expected

@@ -20,6 +20,18 @@ jobs:
     name: Python (lint, types, boundaries, tests)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci-only-not-secret # throwaway service container, no data
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s
+          --health-retries 30
+    env:
+      OCRICR_TEST_PG: postgresql+pg8000://postgres:ci-only-not-secret@localhost:5432/postgres
+      OCRICR_TEST_PG_REQUIRED: "1" # database tests must run in CI, never skip
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,6 +60,38 @@ jobs:
         run: uv run --frozen python tools/ci/check_media_provenance.py
       - name: JSON Schemas up to date
         run: uv run --frozen python tools/ci/export_schemas.py --check
+
+  database-compat:
+    name: Database (PostgreSQL ${{ matrix.postgres }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        postgres: ["19"] # 18 runs in the Python job (ADR 0020)
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_PASSWORD: ci-only-not-secret # throwaway service container, no data
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s
+          --health-retries 30
+    env:
+      OCRICR_TEST_PG: postgresql+pg8000://postgres:ci-only-not-secret@localhost:5432/postgres
+      OCRICR_TEST_PG_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - name: Install (locked)
+        run: uv sync --locked --all-groups
+      - name: Database tests
+        run: uv run --frozen pytest backend/tests/db
 
   security:
     name: Security (secrets, vulnerabilities, SBOM)

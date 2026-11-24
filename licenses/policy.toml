@@ -66,3 +66,9 @@ scope = "dev"
 license = "BSD-3-Clause"
 note = "Classifier says only 'BSD License'; LICENSE file contains the 3-clause text (checked 2026-11-24)."
 scope = "dev"
+
+[packages.scramp]
+license = "MIT-0"
+status = "pending"
+scope = "runtime"
+reference = "ADR 0020: MIT No Attribution, more permissive than MIT; awaiting human approval"
