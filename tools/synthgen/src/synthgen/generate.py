@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image
 
 from ocricr.core.ids import DocumentId, EntityId, PageId, TenantId
-from ocricr.core.schemas.common import SCHEMA_MAJOR_MINOR
+from ocricr.core.schemas.common import SCHEMA_MAJOR_MINOR, Rect
 from ocricr.core.schemas.dataset import (
     DatasetItem,
     DatasetManifest,
@@ -22,7 +22,7 @@ from ocricr.core.schemas.dataset import (
     FileRef,
     Split,
 )
-from ocricr.core.schemas.formdef import Charset, FieldDef
+from ocricr.core.schemas.formdef import Charset, CheckboxSpec, FieldDef
 from ocricr.core.schemas.lifecycle import DocumentState, FieldState
 from ocricr.core.schemas.result import (
     Alignment,
@@ -39,8 +39,11 @@ from ocricr.core.schemas.result import (
     StateChange,
 )
 from synthgen.config import SynthConfig
+from synthgen.edgecases import FieldPlan, plan_field
 from synthgen.fill import Pen, write_field
 from synthgen.geometry import Matrix, apply, rect_corners_mm, scale_matrix
+from synthgen.pages import attachment, blank_back, stamp
+from synthgen.scan import PROFILES, ScanProfile, choose_dpi, scan
 from synthgen.template import FormBundle, page_dpi, png_bytes, render_page
 from synthgen.values import (
     GENERATORS,
@@ -62,10 +65,17 @@ SYNTHETIC_TENANT = TenantId.parse("ten_" + "0" * 31 + "1")
 @dataclass(slots=True)
 class GeneratedPage:
     image: Image.Image
-    form_page: int
+    role: str
+    """'form_page', 'blank' or 'attachment' (as in PageResult)."""
+    form_page: int | None
     dpi: int
-    homography: Matrix
-    """Template millimetres to this image's pixels."""
+    homography: Matrix | None
+    """Template millimetres to this image's pixels (form pages only)."""
+    skew_degrees: float = 0.0
+    blur: float = 0.0
+    encoded: bytes = b""
+    """File bytes as delivered by the simulated scanner."""
+    suffix: str = ".png"
 
 
 @dataclass(slots=True)
@@ -106,7 +116,8 @@ def _value_for(
     empty_rate = config.default_empty_rate
     if setting is not None and setting.empty_rate is not None:
         empty_rate = setting.empty_rate
-    if not f.required and rng.random() < empty_rate:
+    # An unticked checkbox is an answer ("no"), not a blank: its generator decides True/False.
+    if not f.required and not isinstance(f.spec, CheckboxSpec) and rng.random() < empty_rate:
         return Value(None, None)
     name = setting.generator if setting else default_generator(f)
     params = setting.params if setting else {}
@@ -134,26 +145,129 @@ def _as_written(value: Value, writer: WriterStyle, f: FieldDef) -> Value:
     return value
 
 
+def _scan(
+    image: Image.Image,
+    dpi: int,
+    profile: ScanProfile,
+    rng: np.random.Generator,
+    role: str,
+    form_page: int | None,
+    meta: list[dict[str, Any]],
+    scan_dpi: int,
+) -> GeneratedPage:
+    result = scan(image, dpi, profile, rng, scan_dpi)
+    homography = result.matrix @ scale_matrix(dpi) if role == "form_page" else None
+    meta.append({"role": role, "form_page": form_page, "scan": result.params})
+    return GeneratedPage(
+        result.image,
+        role,
+        form_page,
+        result.dpi,
+        homography,
+        result.skew_degrees,
+        result.blur,
+        result.encoded,
+        result.suffix,
+    )
+
+
 def generate_item(
-    bundle: FormBundle, config: SynthConfig, index: int, seed: int, writer: WriterStyle
+    bundle: FormBundle,
+    config: SynthConfig,
+    index: int,
+    seed: int,
+    writer: WriterStyle,
+    profile: ScanProfile = PROFILES["none"],
 ) -> GeneratedItem:
     rng = _rng(seed, index)
+    edge_rng = _rng(seed, index, 2)
+    scan_rng = _rng(seed, index, 3)
+    rates = config.edge_cases
     raw = generate_values(bundle, config, rng)
-    values = {f.name: _as_written(raw[f.name], writer, f) for f in bundle.form.fields}
-    pages: list[GeneratedPage] = []
+    plans: dict[str, FieldPlan] = {
+        f.name: plan_field(f, _as_written(raw[f.name], writer, f), rates, edge_rng)
+        for f in bundle.form.fields
+    }
+    form_images: dict[int, Image.Image] = {}
+    stamps: list[dict[str, Any]] = []
     for page in bundle.form.pages:
         image = render_page(bundle, page.number)
         dpi = page_dpi(page)
         pen = Pen(image, dpi, writer, rng)
-        for f in bundle.form.fields:
-            if f.page == page.number:
-                write_field(pen, f, values[f.name])
-        pages.append(GeneratedPage(image, page.number, dpi, scale_matrix(dpi)))
+        on_page = [f for f in bundle.form.fields if f.page == page.number]
+        for f in on_page:
+            write_field(pen, f, plans[f.name])
+        if on_page and edge_rng.random() < rates.stamp:
+            target = on_page[int(edge_rng.integers(len(on_page)))].region
+            centre = (target.x + target.width / 2, target.y + target.height / 2)
+            lines = (_issuer(bundle), _stamp_label(raw), "RECEIVED")
+            box = stamp(image, dpi, centre, lines, edge_rng)
+            over = [f.name for f in on_page if _overlaps(box, f.region)]
+            stamps.append({"page": page.number, "over_fields": over})
+        form_images[page.number] = image
+
+    document_cases: list[str] = []
+    order = [p.number for p in bundle.form.pages]
+    if len(order) > 1 and edge_rng.random() < rates.missing_page:
+        order = order[:-1]
+        document_cases.append("missing_page")
+    if len(order) > 1 and edge_rng.random() < rates.page_order_swapped:
+        order = order[::-1]
+        document_cases.append("page_order_swapped")
+    duplex = edge_rng.random() < rates.blank_back
+    with_attachment = edge_rng.random() < rates.attachment
+    if duplex:
+        document_cases.append("blank_back")
+    if with_attachment:
+        document_cases.append("attachment")
+
+    scan_dpi = choose_dpi(profile, scan_rng)
+    page_meta: list[dict[str, Any]] = []
+    pages: list[GeneratedPage] = []
+    for number in order:
+        image, dpi = form_images[number], page_dpi(bundle.form.page(number))
+        pages.append(_scan(image, dpi, profile, scan_rng, "form_page", number, page_meta, scan_dpi))
+        if duplex:
+            back = blank_back(image, edge_rng)
+            pages.append(_scan(back, dpi, profile, scan_rng, "blank", None, page_meta, scan_dpi))
+    if with_attachment:
+        first = bundle.form.pages[0]
+        dpi = page_dpi(first)
+        sheet = attachment(form_images[first.number].size, dpi, edge_rng)
+        pages.append(_scan(sheet, dpi, profile, scan_rng, "attachment", None, page_meta, scan_dpi))
+
+    present = set(order)
+    values = {
+        f.name: plans[f.name].value if f.page in present else Value(None, None)
+        for f in bundle.form.fields
+    }
     meta: dict[str, Any] = {
         "writer": writer.as_dict(),
         "empty_fields": sorted(n for n, v in values.items() if v.is_empty or v.written is False),
+        "field_edge_cases": {n: p.tags for n, p in plans.items() if p.tags},
+        "document_edge_cases": document_cases,
+        "stamps": stamps,
+        "pages": page_meta,
     }
     return GeneratedItem(f"s{index:06d}", writer, values, pages, meta)
+
+
+def _issuer(bundle: FormBundle) -> str:
+    """Stamp heading: the first identification title (e.g. the bank name)."""
+    titles = bundle.form.identification.title_text
+    return titles[0][:18] if titles else "RECEIVED"
+
+
+def _stamp_label(values: dict[str, Value]) -> str:
+    """Stamp middle line: the first short single-word value (e.g. a branch), or a generic label."""
+    for value in values.values():
+        if isinstance(value.written, str) and value.written.isalpha() and len(value.written) <= 14:
+            return value.written.upper()
+    return "BRANCH"
+
+
+def _overlaps(a: Rect, b: Rect) -> bool:
+    return a.x < b.right and b.x < a.right and a.y < b.bottom and b.y < a.bottom
 
 
 def _quad(f: FieldDef, homography: Matrix) -> Quad:
@@ -176,40 +290,58 @@ def build_truth(
     page_ids: dict[int, PageId] = {}
     for position, (page, (key, digest)) in enumerate(zip(item.pages, page_files, strict=True)):
         page_id = _entity(PageId, rng, at)
-        page_ids[page.form_page] = page_id
-        homography = tuple(float(v) for v in (page.homography / page.homography[2, 2]).ravel())
+        alignment = None
+        if page.form_page is not None and page.homography is not None:
+            page_ids[page.form_page] = page_id
+            h = page.homography / page.homography[2, 2]
+            matrix = tuple(float(v) for v in h.ravel())
+            alignment = Alignment(quality=1.0, homography=matrix)  # type: ignore[arg-type]
         pages.append(
             PageResult(
                 page_id=page_id,
                 source_index=position,
-                role="form_page",
+                role=page.role,  # type: ignore[arg-type]
                 form_page=page.form_page,
                 image_key=key,
                 image_sha256=digest,
                 width_px=page.image.width,
                 height_px=page.image.height,
-                quality=ImageQuality(dpi_x=page.dpi, dpi_y=page.dpi, skew_degrees=0.0),
-                alignment=Alignment(quality=1.0, homography=homography),  # type: ignore[arg-type]
+                quality=ImageQuality(
+                    dpi_x=page.dpi,
+                    dpi_y=page.dpi,
+                    skew_degrees=page.skew_degrees,
+                    blur_score=page.blur,
+                    is_blank=page.role == "blank",
+                ),
+                alignment=alignment,
             )
         )
-    by_page = {p.form_page: p for p in item.pages}
+    by_page = {p.form_page: p for p in item.pages if p.form_page is not None}
     fields = []
     for f in form.fields:
         value = item.values[f.name]
+        source = by_page.get(f.page)
+        location = None
+        if source is not None and source.homography is not None:
+            location = FieldLocation(page_id=page_ids[f.page], quad=_quad(f, source.homography))
         fields.append(
             FieldResult(
                 name=f.name,
                 state=FieldState.FINAL,
-                location=FieldLocation(
-                    page_id=page_ids[f.page], quad=_quad(f, by_page[f.page].homography)
-                ),
+                location=location,
                 final=FinalValue(
                     value=value.written, normalized=value.normalized, produced_by=TRUTH_ACTOR, at=at
                 ),
             )
         )
-    chain = [None, DocumentState.RECEIVED, DocumentState.PREPROCESSED, DocumentState.CLASSIFIED,
-             DocumentState.EXTRACTED, DocumentState.VERIFIED]  # fmt: skip
+    chain = [
+        None,
+        DocumentState.RECEIVED,
+        DocumentState.PREPROCESSED,
+        DocumentState.CLASSIFIED,
+        DocumentState.EXTRACTED,
+        DocumentState.VERIFIED,
+    ]
     history = tuple(
         StateChange(from_state=a, to_state=b, at=at, actor=TRUTH_ACTOR)
         for a, b in pairwise(chain)
@@ -245,19 +377,20 @@ def generate_dataset(
     out: Path,
     command: str,
     dataset_id: str = "synthetic",
+    profile: ScanProfile = PROFILES["none"],
 ) -> DatasetManifest:
     splits = assign_splits(writer_count)
     writers = [make_writer(i, seed) for i in range(writer_count)]
     items: list[DatasetItem] = []
     for index in range(count):
         writer = writers[index % writer_count]
-        generated = generate_item(bundle, config, index, seed, writer)
+        generated = generate_item(bundle, config, index, seed, writer, profile)
         base = Path("items") / generated.item_id
         page_refs: list[FileRef] = []
         page_files: list[tuple[str, str]] = []
         for number, page in enumerate(generated.pages, start=1):
-            rel = (base / f"page-{number}.png").as_posix()
-            digest = _write(out / rel, png_bytes(page.image, page.dpi))
+            rel = (base / f"page-{number}{page.suffix}").as_posix()
+            digest = _write(out / rel, page.encoded or png_bytes(page.image, page.dpi))
             page_refs.append(FileRef(path=rel, sha256=digest))
             page_files.append((rel, digest))
         truth = build_truth(bundle, generated, index, seed, page_files)

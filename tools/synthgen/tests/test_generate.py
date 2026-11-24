@@ -11,14 +11,14 @@ from ocricr.core.schemas.formdef import PresenceSpec
 from ocricr.core.schemas.lifecycle import DocumentState, FieldState
 from ocricr.core.schemas.result import DocumentResult
 from synthgen.cli import main
-from synthgen.config import load_config
+from synthgen.config import EdgeCaseRates, load_config
 from synthgen.fonts import REPO_ROOT
 from synthgen.generate import generate_dataset
 from synthgen.template import load_bundle, render_page
 
 DEMO = REPO_ROOT / "forms" / "demo-aof"
 BUNDLE = load_bundle(DEMO)
-CONFIG = load_config(DEMO / "synth.yaml")
+CONFIG = load_config(DEMO / "synth.yaml").model_copy(update={"edge_cases": EdgeCaseRates.none()})
 
 
 @pytest.fixture(scope="module")
@@ -129,8 +129,9 @@ def test_different_seeds_differ(tmp_path: Path) -> None:
 def test_cli_generate(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     out = tmp_path / "cli"
     args = ["generate", "--form", str(DEMO), "--count", "1", "--seed", "5", "--writers", "4",
-            "--out", str(out)]  # fmt: skip
+            "--out", str(out), "--profile", "clean", "--no-edge-cases"]  # fmt: skip
     assert main(args) == 0
     assert "wrote 1 items" in capsys.readouterr().out
     manifest = json.loads((out / "manifest.json").read_text("utf-8"))
     assert manifest["generator"].startswith("synthgen generate --form")
+    assert manifest["generator"].endswith("--profile clean --no-edge-cases")

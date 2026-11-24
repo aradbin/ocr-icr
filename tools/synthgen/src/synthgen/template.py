@@ -85,16 +85,27 @@ class _Painter:
         key = self.layout.printed_font_bold if bold else self.layout.printed_font
         return fonts.load(key, pt_to_px(size_pt, self.dpi))
 
-    def text(self, x_mm: float, y_mm: float, text: str, size_pt: float, bold: bool = False,
-             anchor: str = "lt", max_width_mm: float | None = None) -> None:  # fmt: skip
+    def text(
+        self,
+        x_mm: float,
+        y_mm: float,
+        text: str,
+        size_pt: float,
+        bold: bool = False,
+        anchor: str = "lt",
+        max_width_mm: float | None = None,
+    ) -> None:
         font = self.font(size_pt, bold)
         lines = [text] if max_width_mm is None else self._wrap(text, font, self.px(max_width_mm))
         line_height = font.size * 1.25
         for i, line in enumerate(lines):
             self.draw.text(
-                (self.px(x_mm), self.px(y_mm) + i * line_height), line, fill=INK, font=font,
+                (self.px(x_mm), self.px(y_mm) + i * line_height),
+                line,
+                fill=INK,
+                font=font,
                 anchor=anchor,
-            )  # fmt: skip
+            )
 
     @staticmethod
     def _wrap(text: str, font: ImageFont.FreeTypeFont, width_px: int) -> list[str]:
@@ -169,8 +180,9 @@ def render_page(bundle: FormBundle, number: int) -> Image.Image:
     layout_page = next((lp for lp in bundle.layout.pages if lp.number == number), None)
     for item in layout_page.items if layout_page else ():
         if isinstance(item, TextItem):
-            painter.text(item.x, item.y, item.text, item.size_pt, item.bold,
-                          max_width_mm=item.max_width_mm)  # fmt: skip
+            painter.text(
+                item.x, item.y, item.text, item.size_pt, item.bold, max_width_mm=item.max_width_mm
+            )
         elif isinstance(item, LineItem):
             start = (painter.px(item.x1), painter.px(item.y1))
             end = (painter.px(item.x2), painter.px(item.y2))
@@ -199,9 +211,15 @@ def pdf_bytes(images: list[Image.Image], dpi: int) -> bytes:
     # 1-bit pages keep the printable PDF small; the PNG templates keep full grey levels.
     first, *rest = [image.point(lambda v: 255 if v > 160 else 0, mode="1") for image in images]
     first.save(
-        buffer, format="PDF", save_all=True, append_images=rest, resolution=dpi,
-        title="Demo template (synthetic)", creationDate=PDF_DATE, modDate=PDF_DATE,
-    )  # fmt: skip
+        buffer,
+        format="PDF",
+        save_all=True,
+        append_images=rest,
+        resolution=dpi,
+        title="Demo template (synthetic)",
+        creationDate=PDF_DATE,
+        modDate=PDF_DATE,
+    )
     return buffer.getvalue()
 
 
