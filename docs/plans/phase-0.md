@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **Approved** by the human on 2026-11-24. Phase 0a in progress. |
+| **Status** | **Approved** by the human on 2026-11-24. **Phase 0a complete** (all 13 steps, PRs #1–#15); Phase 0b waits on the pilot bank (§2 items 4–8). |
 | **Plan version** | 0.1 (2026-11-24) |
 | **Source** | `docs/BUILD_PLAN.md`: §7 Phase 0, plus §1, §2, §5.3, §6 and §8 |
 | **Open inputs** | §2 items 4–9. |
@@ -408,6 +408,12 @@ confirm in Phase 2.
 ---
 
 ## 12. Work breakdown
+
+**Progress (2026-11-24):** steps 1–13 done in stacked pull requests aradbin/ocr-icr#2 to #15.
+Additional ADRs beyond §5.1: 0011–0018 (CI gates, kernel, licence amendments, image libraries,
+synthetic generator, evaluation harness, performance check and OCR baseline, registration and
+synthetic replacement). Waiting on the human: security drafts in #9 (threat model, data-handling
+procedure, ADR 0009) and key custody in ADR 0010.
 
 Each step is one small pull request or a few, each passing CI.
 
