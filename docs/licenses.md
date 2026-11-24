@@ -8,6 +8,10 @@ against this register and `licenses/policy.toml`: a package missing from the tab
 (added 2026-11-24, ADR 0013).
 **Development and CI tools only** (never shipped, never modified): MPL-2.0, LGPL-2.1, LGPL-3.0, EPL-2.0
 (ADR 0013). CI fails if a package under these licenses enters the runtime dependency closure.
+**Permissive, approved 2026-11-24 for all scopes** (ADR 0014): MIT-CMU, HPND, Zlib, 0BSD, CC0-1.0,
+ISC, libpng, IJG, libtiff, FTL, BSD-3-Clause-Open-MPI, and the GCC Runtime Library Exception
+(`GPL-3.0-or-later WITH GCC-exception-3.1`) for the libgfortran bundled in NumPy wheels. Releases must
+ship a third-party notices file (Phase 3).
 Anything else needs explicit human approval, recorded in the *Status* column with the date.
 
 **Scope values:** `runtime` (shipped in a product image or installer), `dev` (development and CI only,
@@ -61,10 +65,13 @@ changed between versions.
 | pluggy | MIT | dev | pytest | allowed |
 | pre-commit | MIT | dev | direct | allowed |
 | Pygments | BSD-2-Clause | dev | pytest, rich | allowed |
+| numpy | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0; wheels bundle OpenBLAS (BSD-3-Clause), LAPACK (BSD-3-Clause-Open-MPI), libgfortran (GPL-3.0-or-later WITH GCC-exception-3.1) | dev (runtime from Phase 1) | synthgen | allowed (ADR 0014) |
+| pillow | MIT-CMU; wheels bundle libjpeg-turbo (IJG, BSD-3-Clause, Zlib), libpng (libpng), zlib, libtiff (libtiff), FreeType (FTL chosen), HarfBuzz (MIT), lcms2 (MIT), OpenJPEG (BSD-2-Clause), libwebp/libavif (BSD), brotli (MIT), zstd (BSD-3-Clause), xz (0BSD), libxcb/libXau (MIT) | dev (runtime from Phase 1) | synthgen | allowed (ADR 0014) |
 | pytest | MIT | dev | direct | allowed |
 | pytest-cov | MIT | dev | direct | allowed |
 | python-discovery | MIT | dev | virtualenv | allowed |
 | rich | MIT | dev | import-linter | allowed |
+| segno | BSD-3-Clause | dev | synthgen (QR codes on synthetic templates) | allowed |
 | sortedcontainers | Apache-2.0 | dev | hypothesis | allowed |
 | ruff | MIT | dev | direct | allowed |
 | types-PyYAML | Apache-2.0 | dev | direct (mypy stubs) | allowed |
@@ -95,6 +102,18 @@ changed between versions.
 | HashiCorp Vault | BUSL-1.1 (source-available) | Not open source |
 | PyMuPDF, Ghostscript | AGPL-3.0 | Copyleft; would need approval |
 
-## Models, datasets and fonts
+## Fonts
+
+All from github.com/google/fonts, fetched 2026-11-24, unmodified, SIL OFL 1.1 (allowed by default).
+Files, roles and SHA-256 hashes: `assets/fonts/FONTS.toml`; each family's `OFL.txt` is next to it.
+Used only for rendering synthetic forms (dev scope).
+
+| Family | Role | License | Status |
+|---|---|---|---|
+| Lato (Regular, Bold) | printed text on the demo form | OFL-1.1 | allowed |
+| Architects Daughter, Caveat, Gochi Hand, Indie Flower, Kalam, Nothing You Could Do, Patrick Hand, Reenie Beanie, Shadows Into Light | synthetic Latin handwriting | OFL-1.1 | allowed |
+| Atma, Galada | synthetic Bangla handwriting (Bangla written in English-only fields) | OFL-1.1 | allowed |
+
+## Models and datasets
 
 None yet.

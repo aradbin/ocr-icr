@@ -1,0 +1,24 @@
+[project]
+name = "synthgen"
+version = "0.1.0"
+description = "Synthetic form generator for development and evaluation (never shipped)"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "ocricr",
+  "pillow>=13.0.0,<14",
+  "numpy>=2.5.5,<3",
+  "segno>=1.6.6,<2",
+]
+
+[project.scripts]
+synthgen = "synthgen.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/synthgen"]
+
+[tool.uv.sources]
+ocricr = { workspace = true }

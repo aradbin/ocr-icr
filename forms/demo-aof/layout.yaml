@@ -1,0 +1,41 @@
+# Printed decorations of the fictional Demo Bank form. Field boxes, labels, corner marks and the QR
+# code are drawn from form.yaml; this file adds headers, sections and fixed text (mm, top-left origin).
+printed_font: lato
+printed_font_bold: lato_bold
+label_size_pt: 7.5
+pages:
+  - number: 1
+    items:
+      - {kind: text, x: 15, y: 11, text: DEMO BANK LIMITED, size_pt: 16, bold: true}
+      - {kind: text, x: 15, y: 18.5, text: "Fictional bank. Synthetic test form, not for real use.", size_pt: 7}
+      - {kind: text, x: 15, y: 23, text: ACCOUNT OPENING FORM (INDIVIDUAL), size_pt: 12, bold: true}
+      - {kind: text, x: 15, y: 29.5, text: "Form DB-AOF version 1.0.0 | Page 1 of 2", size_pt: 7}
+      - {kind: line, x1: 12, y1: 36, x2: 198, y2: 36, width_mm: 0.4}
+      - {kind: text, x: 15, y: 52, text: 1. ACCOUNT TYPE, size_pt: 9, bold: true}
+      - {kind: text, x: 15, y: 71, text: 2. APPLICANT DETAILS, size_pt: 9, bold: true}
+      - {kind: text, x: 15, y: 209, text: 3. SERVICES REQUESTED, size_pt: 9, bold: true}
+      - {kind: text, x: 15, y: 228, text: 4. INITIAL DEPOSIT, size_pt: 9, bold: true}
+      - {kind: line, x1: 12, y1: 270, x2: 198, y2: 270, width_mm: 0.2}
+      - {kind: text, x: 15, y: 273, text: "Demo Bank Limited is fictional. This form exists only to generate synthetic test data.", size_pt: 6.5}
+  - number: 2
+    items:
+      - {kind: text, x: 15, y: 11, text: DEMO BANK LIMITED, size_pt: 16, bold: true}
+      - {kind: text, x: 15, y: 18.5, text: "Fictional bank. Synthetic test form, not for real use.", size_pt: 7}
+      - {kind: text, x: 15, y: 23, text: ACCOUNT OPENING FORM (INDIVIDUAL), size_pt: 12, bold: true}
+      - {kind: text, x: 15, y: 29.5, text: "Form DB-AOF version 1.0.0 | Page 2 of 2", size_pt: 7}
+      - {kind: line, x1: 12, y1: 36, x2: 198, y2: 36, width_mm: 0.4}
+      - {kind: text, x: 15, y: 41, text: 5. NOMINEE, size_pt: 9, bold: true}
+      - {kind: text, x: 15, y: 106, text: 6. DECLARATION, size_pt: 9, bold: true}
+      - kind: text
+        x: 15
+        y: 112
+        size_pt: 8
+        max_width_mm: 180
+        text: >-
+          I declare that the information given in this form is true and complete, and I agree to the
+          terms and conditions of Demo Bank Limited for this account. (Fictional declaration for
+          synthetic test data.)
+      - {kind: frame, rect: {x: 12, y: 170, width: 186, height: 46}, width_mm: 0.4}
+      - {kind: text, x: 15, y: 173, text: FOR BANK USE ONLY, size_pt: 9, bold: true}
+      - {kind: line, x1: 12, y1: 270, x2: 198, y2: 270, width_mm: 0.2}
+      - {kind: text, x: 15, y: 273, text: "Demo Bank Limited is fictional. This form exists only to generate synthetic test data.", size_pt: 6.5}

@@ -1,0 +1,8 @@
+# Synthetic media provenance (ADR 0011). Regenerate with the generator command below.
+origin = "synthetic"
+generator = "synthgen template --form forms/demo-aof"
+
+[files]
+"printable.pdf" = "da1e7b40e99c5ad3d72b6444ac17c055933612204f88092c7ca9a2021bcb0a69"
+"template/page-1.png" = "b4911e719e9ad5463434abbf843a5e6bc0c039d05524573d220d2937b92dbb83"
+"template/page-2.png" = "0cfccd09c8ca215e716800b7a7db9ecb9af4660f209c361467478d41f45ab1d4"

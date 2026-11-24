@@ -1,0 +1,107 @@
+# Fonts bundled for synthetic data and template rendering (ADR 0014).
+# Source: github.com/google/fonts (main branch), fetched 2026-11-24. All SIL OFL 1.1, unmodified.
+# Each family directory holds its OFL.txt. tools/synthgen checks these hashes before use.
+
+[fonts.architectsdaughter]
+family = "architectsdaughter"
+file = "architectsdaughter/ArchitectsDaughter-Regular.ttf"
+role = "handwriting_latin"
+license = "OFL-1.1"
+source = "https://github.com/google/fonts/tree/main/ofl/architectsdaughter"
+sha256 = "6159718a08898e34bc1cb7354086141a5f9a70b73e54dbec27ead0d59a697359"
+
+[fonts.atma]
+family = "atma"
+file = "atma/Atma-Regular.ttf"
+role = "handwriting_bengali"
+license = "OFL-1.1"
+source = "https://github.com/google/fonts/tree/main/ofl/atma"
+sha256 = "3ddd9e02b4b6077b25c07f5d1f4411c9071e5030a4124d77dcd5a04fa292b921"
+
+[fonts.caveat]
+family = "caveat"
+file = "caveat/Caveat[wght].ttf"
+role = "handwriting_latin"
+license = "OFL-1.1"
+source = "https://github.com/google/fonts/tree/main/ofl/caveat"
+sha256 = "0bdb6b660482d31531b3945849fba5916b3ef8695da7024a9e6b9ee3c4157988"
+
+[fonts.galada]
+family = "galada"
+file = "galada/Galada-Regular.ttf"
+role = "handwriting_bengali"
+license = "OFL-1.1"
+source = "https://github.com/google/fonts/tree/main/ofl/galada"
+sha256 = "acc22b41ee470dc542e15b5f8907c7fbebef1b9c01eb20e4127bdbf052b006ee"
+
+[fonts.gochihand]
+family = "gochihand"
+file = "gochihand/GochiHand-Regular.ttf"
+role = "handwriting_latin"
+license = "OFL-1.1"
+source = "https://github.com/google/fonts/tree/main/ofl/gochihand"
+sha256 = "c46b029ab4846b2935e301af0b2cf85a1d74d2858e6a33636a3e64cf3cc4696b"
+
+[fonts.indieflower]
+family = "indieflower"
+file = "indieflower/IndieFlower-Regular.ttf"
+role = "handwriting_latin"
+license = "OFL-1.1"
+source = "https://github.com/google/fonts/tree/main/ofl/indieflower"
+sha256 = "ccc94b22b156e9c5dfe50fd051f01b097600b252c24473e624bb43a143140a94"
+
+[fonts.kalam]
+family = "kalam"
+file = "kalam/Kalam-Regular.ttf"
+role = "handwriting_latin"
+license = "OFL-1.1"
+source = "https://github.com/google/fonts/tree/main/ofl/kalam"
+sha256 = "57cecb63d4608019371954274ae1d8c397764debd5b19d4a33c1efa4dc923c0b"
+
+[fonts.lato_bold]
+family = "lato"
+file = "lato/Lato-Bold.ttf"
+role = "printed"
+license = "OFL-1.1"
+source = "https://github.com/google/fonts/tree/main/ofl/lato"
+sha256 = "8a0aace75d33794eece4b28187bfc1df0bbd2888b5d8a56e01788c8d65d16be1"
+
+[fonts.lato]
+family = "lato"
+file = "lato/Lato-Regular.ttf"
+role = "printed"
+license = "OFL-1.1"
+source = "https://github.com/google/fonts/tree/main/ofl/lato"
+sha256 = "d636e4683231f931eda222d588e944d082bfd3bdba02f928bee461c0f185b251"
+
+[fonts.nothingyoucoulddo]
+family = "nothingyoucoulddo"
+file = "nothingyoucoulddo/NothingYouCouldDo.ttf"
+role = "handwriting_latin"
+license = "OFL-1.1"
+source = "https://github.com/google/fonts/tree/main/ofl/nothingyoucoulddo"
+sha256 = "1daf8cf79076bf59c5a9117b5efd6ecea35e57a05ef127fe4f95b072b8a5245d"
+
+[fonts.patrickhand]
+family = "patrickhand"
+file = "patrickhand/PatrickHand-Regular.ttf"
+role = "handwriting_latin"
+license = "OFL-1.1"
+source = "https://github.com/google/fonts/tree/main/ofl/patrickhand"
+sha256 = "0f173b3e6cb6d1af25babf7f0057c5ac4ee11f9992b0469bb817e967ef4ad0fc"
+
+[fonts.reeniebeanie]
+family = "reeniebeanie"
+file = "reeniebeanie/ReenieBeanie.ttf"
+role = "handwriting_latin"
+license = "OFL-1.1"
+source = "https://github.com/google/fonts/tree/main/ofl/reeniebeanie"
+sha256 = "0ea608aa325bf9e11c9590cc0b63dcf7cd215e270784f1ebbe6fad4927b31ff8"
+
+[fonts.shadowsintolight]
+family = "shadowsintolight"
+file = "shadowsintolight/ShadowsIntoLight.ttf"
+role = "handwriting_latin"
+license = "OFL-1.1"
+source = "https://github.com/google/fonts/tree/main/ofl/shadowsintolight"
+sha256 = "1347863151acdc00fa281daaba1a3543dbce5870b55f9cf7479a15bb84007681"

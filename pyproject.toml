@@ -8,6 +8,7 @@ dependencies = []
 [dependency-groups]
 dev = [
   "ocricr",
+  "synthgen",
   "ruff>=0.17.6,<0.18",
   "mypy>=2.4.1,<2.5",
   "pytest>=9.2.0,<10",
@@ -23,16 +24,17 @@ package = false
 required-version = ">=0.11.32"
 
 [tool.uv.workspace]
-members = ["backend"]
+members = ["backend", "tools/synthgen"]
 
 [tool.uv.sources]
 ocricr = { workspace = true }
+synthgen = { workspace = true }
 
 # ---------------------------------------------------------------- ruff
 [tool.ruff]
 line-length = 100
 target-version = "py313"
-src = ["backend/src", "backend/tests", "tools/ci"]
+src = ["backend/src", "backend/tests", "tools/ci", "tools/synthgen/src", "tools/synthgen/tests"]
 
 [tool.ruff.lint]
 select = [
@@ -56,8 +58,8 @@ select = [
 [tool.mypy]
 strict = true
 python_version = "3.13"
-mypy_path = ["backend/src", "tools/ci"]
-files = ["backend/src", "backend/tests", "tools/ci"]
+mypy_path = ["backend/src", "tools/ci", "tools/synthgen/src"]
+files = ["backend/src", "backend/tests", "tools/ci", "tools/synthgen/src", "tools/synthgen/tests"]
 explicit_package_bases = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
@@ -70,7 +72,7 @@ warn_required_dynamic_aliases = true
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
-testpaths = ["backend/tests", "tools/ci/tests"]
+testpaths = ["backend/tests", "tools/ci/tests", "tools/synthgen/tests"]
 pythonpath = ["tools/ci"]
 addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
 filterwarnings = ["error"]
@@ -78,7 +80,7 @@ xfail_strict = true
 
 [tool.coverage.run]
 branch = true
-source = ["ocricr", "tools/ci"]
+source = ["ocricr", "tools/ci", "synthgen"]
 omit = ["tools/ci/tests/*"]
 
 [tool.coverage.report]
