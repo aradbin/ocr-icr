@@ -16,6 +16,15 @@ def test_bangla_conjuncts_count_as_one_character() -> None:
     assert char_errors("রহিম", "রহম") == (1, 3)  # one vowel sign missing = one character error
 
 
+@given(st.text(max_size=20))
+def test_ascii_fast_path_matches_full_segmentation(text: str) -> None:
+    import unicodedata
+
+    from uniseg.graphemecluster import grapheme_clusters
+
+    assert graphemes(text) == list(grapheme_clusters(unicodedata.normalize("NFC", text)))
+
+
 def test_cer_and_wer() -> None:
     assert char_errors("01712345678", "01712345679") == (1, 11)
     assert char_errors("ABC", "") == (3, 3)

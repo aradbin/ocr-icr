@@ -31,3 +31,4 @@ node_modules/
 /out/
 *.local.*
 .tools/
+perf-results/

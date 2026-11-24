@@ -6,6 +6,8 @@ metrics of BUILD_PLAN §8. Definitions and rules: ADR 0016.
 ```bash
 # predictions of a reference system (oracle | null | noisy)
 uv run evalharness baseline --kind noisy --dataset out/synth/manifest.json --out out/preds-noisy
+# off-the-shelf baseline (needs tesseract-ocr; use clean or none scan profiles)
+uv run evalharness system --name tesseract --dataset out/synth/manifest.json --forms forms --out out/preds-tess
 # evaluate any system's predictions (<item_id>.json in the canonical result schema)
 uv run evalharness run --dataset out/synth/manifest.json --predictions out/preds-noisy \
     --forms forms --out out/report-noisy [--split test] [--system NAME] [--no-timestamp]
