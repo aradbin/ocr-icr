@@ -1,0 +1,56 @@
+# CLAUDE.md
+
+On-premise OCR (printed) + ICR (handwritten) data-capture platform for Bangladeshi banks, later government
+agencies. Scanned paper forms → validated structured data, with human verification.
+
+- **Strategic plan (source of truth):** `docs/BUILD_PLAN.md`. Section 2 lists fixed decisions: do not reopen
+  them without human approval.
+- **Current phase:** Phase 0 (foundations, data, evaluation). Plan: `docs/plans/phase-0.md`,
+  status **awaiting human approval**. Do not write product code for a phase before its plan is approved.
+  Update this line when the phase or plan status changes.
+
+## Hard rules (never break these)
+
+1. **No real customer data in this repository or in cloud sessions**: not in fixtures, screenshots, logs,
+   test output or commit messages. Synthetic data only. Real forms are handled only inside the controlled
+   environment (bank or secured lab).
+2. **Nothing leaves the premises at runtime:** no calls to external AI/OCR APIs, telemetry or model hubs.
+   Models ship with the release.
+3. **Check the license before adding any dependency, model, dataset, font or tool**, and record it in
+   `docs/licenses.md`. Allowed by default: Apache-2.0, MIT, BSD, PostgreSQL, OFL. Anything else (GPL, AGPL,
+   LGPL, MPL, SSPL, BSL, source-available, research-only) → stop and ask.
+   Known exclusions: MinIO, Redis ≥ 7.4, HashiCorp Vault (BSL), PyMuPDF and Ghostscript (AGPL).
+4. **Models load only from signed, hash-verified ONNX or safetensors artifacts.** Never pickle.
+5. **PII never appears in logs, traces, metric labels, error messages or crash dumps.**
+6. **Never hard-code a form, model or language.** Use Form Definitions and the plugin interfaces
+   (BUILD_PLAN §4.2).
+7. Do not change the fixed decisions in BUILD_PLAN §2 without approval.
+
+## Workflow
+
+- Work on a branch; small focused PRs with tests. Never commit directly to `master`.
+- Research before designing; benchmark at least two candidates on our data before choosing a model or
+  significant library.
+- Write an ADR (`docs/adr/NNNN-title.md`: context, options, evidence, decision, consequences) for every
+  significant decision, in the same PR as the change.
+- New modules start from their interface and tests. Respect module boundaries (BUILD_PLAN §2.1).
+- Database changes only through versioned, reversible migrations.
+- Report metrics per field type and per critical field, never only averages (BUILD_PLAN §8).
+- Every page leaves the pipeline as a result or as a routed exception with a reason. No silent failures.
+
+## Stop and ask the human
+
+Phase plans; copyleft or source-available dependencies, research-only datasets or models; changes to
+BUILD_PLAN §2; accuracy targets, critical-field lists and business rules; anything touching real customer
+data, security controls or the threat model; model promotion and threshold changes.
+
+## Environment notes
+
+- Cloud sessions are ephemeral: commit and push work before stopping.
+- Cloud sessions have no GPU. Model training runs elsewhere (BUILD_PLAN open question 8).
+- Performance numbers measured in cloud sessions or shared CI runners are indicative only. Budgets are
+  measured on the agreed reference hardware.
+
+## Commands
+
+None yet. Add build, test, lint and evaluation commands here as the Phase 0 tooling lands.
