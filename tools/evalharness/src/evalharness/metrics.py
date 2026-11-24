@@ -290,7 +290,7 @@ def build_report(evaluation: Evaluation, system: str, created_at: datetime | Non
         )
     if evaluation.excluded_fields:
         warnings.append(
-            f"{evaluation.excluded_fields} field(s) excluded: labeled illegible or bad crop"
+            f"{evaluation.excluded_fields} field(s) excluded: illegible, bad crop or masked"
         )
     if manifest.provenance.value == "synthetic":
         warnings.append("Synthetic data: never use these numbers as accuracy claims.")

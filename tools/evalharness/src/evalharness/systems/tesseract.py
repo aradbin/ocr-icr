@@ -160,7 +160,7 @@ def predict_document(
     views: dict[int, PageView] = {}
     for scan, number in zip(pages, matched, strict=True):
         if number is not None and number not in views:
-            views[number] = page_view(scan, templates[number], form.page(number).size_mm.width)
+            views[number] = page_view(scan, templates[number], form.page(number))
     t1 = time.perf_counter()
     source = ComponentRef(name="baseline_tesseract", version=tesseract_version())
 

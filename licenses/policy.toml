@@ -41,7 +41,7 @@ runtime_roots = ["ocricr"]
 # SPDX license exceptions accepted after "WITH" when the base license is allowed.
 allowed_exceptions = ["LLVM-exception"]
 # Workspace packages (our own code) are not checked.
-ignore = ["ocricr", "ocr-icr-workspace", "synthgen", "evalharness", "perfbench", "labeling"]
+ignore = ["ocricr", "ocr-icr-workspace", "synthgen", "evalharness", "perfbench", "labeling", "anonymize"]
 
 # Per-package decisions.
 #   license:   SPDX expression to use when package metadata is missing or ambiguous

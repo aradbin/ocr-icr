@@ -74,6 +74,8 @@ class Bundle(StrictModel):
     """Form key → directory name of the Form Definition (for building truth later)."""
     items: tuple[ScanItem, ...]
     tasks: tuple[Task, ...]
+    masked: dict[str, tuple[FieldName, ...]] = Field(default_factory=dict)
+    """Item → fields masked by pseudonymization (not labeled; excluded from scoring)."""
 
 
 class LabelEvent(StrictModel):

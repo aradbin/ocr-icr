@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import random
 from datetime import UTC, datetime
 from pathlib import Path
@@ -60,6 +61,10 @@ def export_bundle(
     rng = random.Random(seed)  # noqa: S311 - task assignment, not security
     source = manifest_path.parent
     items = scan_items(manifest_path)
+    masked_path = manifest_path.parent / "masked.json"
+    masked: dict[str, list[str]] = (
+        json.loads(masked_path.read_text("utf-8")) if masked_path.is_file() else {}
+    )
     tasks: list[Task] = []
     turn = 0
     for item in items:
@@ -73,11 +78,11 @@ def export_bundle(
         views = {}
         for scan, number in zip(scans, matched, strict=True):
             if number is not None and number not in views:
-                views[number] = page_view(scan, templates[number], form.page(number).size_mm.width)
+                views[number] = page_view(scan, templates[number], form.page(number))
         for f in form.fields:
             view = views.get(f.page)
-            if view is None:
-                continue  # page missing from the scan: nothing to label
+            if view is None or f.name in masked.get(item.item_id, []):
+                continue  # page missing from the scan, or masked: nothing to label
             crop = field_crop(view, f.region, margin_mm=CROP_MARGIN_MM).scan
             task_id = f"t{len(tasks):06d}"
             rel = f"crops/{task_id}.png"
@@ -106,6 +111,7 @@ def export_bundle(
         form_dirs={k: str(d.resolve()) for k, (_, d) in forms.items()},
         items=tuple(items),
         tasks=tuple(tasks),
+        masked={k: tuple(v) for k, v in masked.items() if v},
     )
     (out / "bundle.json").write_text(bundle.model_dump_json(indent=2), encoding="utf-8")
     return bundle

@@ -22,7 +22,7 @@ from ocricr.core.schemas.dataset import (
     FileRef,
     Split,
 )
-from ocricr.core.schemas.formdef import Charset, CheckboxSpec, FieldDef
+from ocricr.core.schemas.formdef import Charset, CheckboxSpec, FieldDef, FormDefinition
 from ocricr.core.schemas.lifecycle import DocumentState, FieldState
 from ocricr.core.schemas.result import (
     Alignment,
@@ -98,10 +98,10 @@ def _entity[T: EntityId](cls: type[T], rng: np.random.Generator, at: datetime) -
 
 
 def generate_values(
-    bundle: FormBundle, config: SynthConfig, rng: np.random.Generator
+    form: FormDefinition, config: SynthConfig, rng: np.random.Generator
 ) -> dict[str, Value]:
     values: dict[str, Value] = {}
-    for f in bundle.form.fields:
+    for f in form.fields:
         values[f.name] = _value_for(f, config, rng, values)
     return values
 
@@ -183,7 +183,7 @@ def generate_item(
     edge_rng = _rng(seed, index, 2)
     scan_rng = _rng(seed, index, 3)
     rates = config.edge_cases
-    raw = generate_values(bundle, config, rng)
+    raw = generate_values(bundle.form, config, rng)
     plans: dict[str, FieldPlan] = {
         f.name: plan_field(f, _as_written(raw[f.name], writer, f), rates, edge_rng)
         for f in bundle.form.fields

@@ -16,7 +16,7 @@ class EvaluationInputError(ValueError):
     pass
 
 
-EXCLUDED_TAGS = frozenset({"illegible", "bad_crop"})
+EXCLUDED_TAGS = frozenset({"illegible", "bad_crop", "masked"})
 """Fields whose truth is unknown (labeling guide §4): left out of scoring, but counted."""
 
 

@@ -192,7 +192,8 @@ def build_dataset(
             chosen = labels.get(f.name)
             if chosen is None:
                 value, normalized = None, None
-                tags[f.name] = ["page_missing"]
+                masked = f.name in bundle.masked.get(item.item_id, ())
+                tags[f.name] = ["masked" if masked else "page_missing"]
             else:
                 value, normalized = _value(chosen.task, chosen.event, form)
                 if chosen.event.markers:
