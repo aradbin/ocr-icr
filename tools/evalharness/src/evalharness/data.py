@@ -45,6 +45,11 @@ class Evaluation:
     documents: dict[str, list[FieldRecord]] = field(default_factory=dict)
     document_tags: dict[str, tuple[str, ...]] = field(default_factory=dict)
     missing_predictions: list[str] = field(default_factory=list)
+    stage_seconds: dict[str, list[float]] = field(default_factory=dict)
+    """Per pipeline stage: duration of each run, from the predictions' provenance."""
+    document_seconds: list[float] = field(default_factory=list)
+    """Per document with stage records: first stage start to last stage end."""
+    pages: int = 0
 
 
 def load_forms(forms_dir: Path) -> dict[str, FormDefinition]:
@@ -107,6 +112,14 @@ def load_evaluation(
         else:
             evaluation.missing_predictions.append(item.item_id)
         predicted = {f.name: f for f in prediction.fields} if prediction else {}
+        if prediction and prediction.stages:
+            for run in prediction.stages:
+                seconds = (run.finished_at - run.started_at).total_seconds()
+                evaluation.stage_seconds.setdefault(run.stage, []).append(seconds)
+            start = min(r.started_at for r in prediction.stages)
+            end = max(r.finished_at for r in prediction.stages)
+            evaluation.document_seconds.append((end - start).total_seconds())
+            evaluation.pages += len(truth.pages)
         tags, document_tags = _tags(dataset_dir, item)
         evaluation.document_tags[item.item_id] = document_tags
         doc_records = []
