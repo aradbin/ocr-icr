@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | **Draft for approval** (2026-11-24). No Phase 1 product code until approved (BUILD_PLAN §1 rule 4). |
-| **Plan version** | 0.1 (2026-11-24) |
+| **Status** | **Approved** by the human on 2026-11-24, with every recommendation in §2 items 2–5. Phase 1a in progress; 1b waits on the pilot bank (§2 items 6–7). |
+| **Plan version** | 1.0 (2026-11-24) |
 | **Source** | `docs/BUILD_PLAN.md`: §7 Phase 1, plus §1, §2, §4, §5, §6, §8 and §10; `docs/plans/phase-0.md`; ADRs 0001–0018; threat model v1.0 |
-| **Open inputs** | §2 below. Items 1–5 are needed before 1a starts; items 6–8 block only 1b (needs the pilot bank). |
+| **Open inputs** | §2 items 6–8 (pilot bank; GitHub plan). |
 
 ---
 
@@ -42,11 +42,11 @@ As in Phase 0, the work splits by where data may live:
 
 | # | Question | Why it matters | Blocks |
 |---|---|---|---|
-| 1 | Approve this plan (or tell me what to change). | BUILD_PLAN §1 rule 4. | All of Phase 1 |
-| 2 | **Start 1a while Phase 0b still waits on the bank?** Phase 0's exit criteria (golden set, real baseline, confirmed budgets) can't be met without the bank, and 1a needs none of them. My recommendation: yes; Phase 0 closes when 0b finishes, in parallel with 1b. | Phase order (BUILD_PLAN §7). | 1a |
-| 3 | **Licenses outside the allowlist** (CLAUDE.md rule 3). Details and evidence in §6.2. My recommendations: <br>(a) **pypdfium2's bundled permissive licenses** (BSL-1.0, Unicode-3.0/ICU, Apache-2.0 WITH LLVM-exception, the AGG 2.3 license, CC-BY-4.0 for data files): **approve for all scopes**, as ADR 0014 did for Pillow. <br>(b) **libquadmath (LGPL-2.1-or-later)**, a GCC runtime library bundled in SciPy wheels (needed by scikit-image now, and by SciPy/scikit-learn for calibration in Phase 2): **approve** for unmodified, dynamically linked GCC runtime libraries. <br>(c) **Mozilla CA bundle (MPL-2.0 data file)** shipped inside botocore (`cacert.pem`) and `certifi`: **approve as unmodified data**. We never trust it at runtime: every TLS client is configured with the bank's CA bundle. <br>(d) **Base OS packages in container images** (glibc is LGPL-2.1; most base images also carry GPL utilities): **approve** a minimal base without shell or GPL userland, with system libraries (glibc, libgcc, libstdc++) accepted as LGPL or GCC-exception system runtime, all packages listed in each image's SBOM, and corresponding source available on request. | Rule 3: weak copyleft in shipped code and licenses not on the allowlist need approval. | (a) step 5; (b) step 8; (c) step 3; (d) step 18 |
-| 4 | **Security control defaults** (approval gate "security controls"), §5.10–§5.13: session idle timeout **15 min**, absolute **10 h**; re-authentication (sign-in no older than 5 min) for approving changes, bulk exports and role-mapping changes; MFA required through the IdP (`amr`/`acr` claim checked); upload limits in §5.4; masking defaults in §5.11. | Security controls need your approval (CLAUDE.md). | Steps 10–12 |
-| 5 | **Blind double keying in Phase 1** (approval gate "business rules"): fields whose Form Definition says `verification: double_review` are typed by two different operators without seeing each other's value; a mismatch goes to a senior verifier. I will set `double_review` on the demo form's provisional critical fields (BUILD_PLAN §2.6); for the pilot form the bank picks the list. It roughly doubles keying time for those fields. | Affects handling time and the review workflow design. | Step 15 |
+| 1 | Approve this plan (or tell me what to change). | BUILD_PLAN §1 rule 4. | **Answered 2026-11-24:** approved. |
+| 2 | **Start 1a while Phase 0b still waits on the bank?** Phase 0's exit criteria (golden set, real baseline, confirmed budgets) can't be met without the bank, and 1a needs none of them. My recommendation: yes; Phase 0 closes when 0b finishes, in parallel with 1b. | Phase order (BUILD_PLAN §7). | **Answered 2026-11-24:** yes, 1a starts now; Phase 0 closes when 0b finishes. |
+| 3 | **Licenses outside the allowlist** (CLAUDE.md rule 3). Details and evidence in §6.2. My recommendations: <br>(a) **pypdfium2's bundled permissive licenses** (BSL-1.0, Unicode-3.0/ICU, Apache-2.0 WITH LLVM-exception, the AGG 2.3 license, CC-BY-4.0 for data files): **approve for all scopes**, as ADR 0014 did for Pillow. <br>(b) **libquadmath (LGPL-2.1-or-later)**, a GCC runtime library bundled in SciPy wheels (needed by scikit-image now, and by SciPy/scikit-learn for calibration in Phase 2): **approve** for unmodified, dynamically linked GCC runtime libraries. <br>(c) **Mozilla CA bundle (MPL-2.0 data file)** shipped inside botocore (`cacert.pem`) and `certifi`: **approve as unmodified data**. We never trust it at runtime: every TLS client is configured with the bank's CA bundle. <br>(d) **Base OS packages in container images** (glibc is LGPL-2.1; most base images also carry GPL utilities): **approve** a minimal base without shell or GPL userland, with system libraries (glibc, libgcc, libstdc++) accepted as LGPL or GCC-exception system runtime, all packages listed in each image's SBOM, and corresponding source available on request. | Rule 3: weak copyleft in shipped code and licenses not on the allowlist need approval. | **Answered 2026-11-24:** (a)–(d) approved as recommended (ADR 0019). |
+| 4 | **Security control defaults** (approval gate "security controls"), §5.10–§5.13: session idle timeout **15 min**, absolute **10 h**; re-authentication (sign-in no older than 5 min) for approving changes, bulk exports and role-mapping changes; MFA required through the IdP (`amr`/`acr` claim checked); upload limits in §5.4; masking defaults in §5.11. | Security controls need your approval (CLAUDE.md). | **Answered 2026-11-24:** approved as proposed. |
+| 5 | **Blind double keying in Phase 1** (approval gate "business rules"): fields whose Form Definition says `verification: double_review` are typed by two different operators without seeing each other's value; a mismatch goes to a senior verifier. I will set `double_review` on the demo form's provisional critical fields (BUILD_PLAN §2.6); for the pilot form the bank picks the list. It roughly doubles keying time for those fields. | Affects handling time and the review workflow design. | **Answered 2026-11-24:** approved as recommended. |
 | 6 | **Pilot bank, for 1b:** IdP product and protocol (OIDC, or SAML only), and how roles map to IdP groups; the staging environment and reference hardware (also Phase 0 §2 item 8); daily and peak volumes, operator count; the pilot export target until the Phase 3 core-banking adapter (file drop, webhook or pull API); whether the bank can add a QR code to the AOF (open question 3). | IdP integration, budgets, export configuration. | 1b |
 | 7 | **Manual handling-time baseline:** the bank times its current manual process on at least 50 AOFs (method in §12.2). | Phase 1 exit criterion: "handling time measured against the bank's manual baseline". | 1b exit |
 | 8 | Branch protection on `master` (threat T74) still needs a GitHub plan change or a public repository. | Phase 0 and Phase 1 security gates rely on CI blocking merges. | Not blocking; open since Phase 0 |
@@ -599,24 +599,25 @@ Numbers are provisional. Every ADR verifies licenses and records evidence (BUILD
 
 | ADR | Decision | Candidates |
 |---|---|---|
+| 0019 | License approvals for Phase 1 (§2 item 3) | — (accepted 2026-11-24) |
 | 0005 addendum | Queue implementation | Own `SKIP LOCKED` adapter vs Procrastinate |
 | 0004 addendum | S3 client; SeaweedFS verification | boto3 vs obstore |
 | 0006 addendum | Schemas frozen at 1.0.0 | — |
-| 0019 | Database access, migrations, row-level security | SQLAlchemy Core vs ORM; pg8000 vs psycopg |
-| 0020 | Encryption at rest and `SecretProvider` | Per-object HKDF subkeys with AES-256-GCM vs per-object random DEKs |
-| 0021 | File intake limits and decoder isolation | Separate container vs in-worker sandbox |
-| 0022 | PDF rasterization | pypdfium2 vs pypdf image extraction |
-| 0023 | Image library and registration | scikit-image vs OpenCV (PyPI wheel or own minimal build) |
-| 0024 | QR decoding | zxing-cpp vs OpenCV QR detector |
-| 0025 | Authentication and sessions | Authlib vs own flow on joserfc; SAML approach if needed |
-| 0026 | Authorization, roles, masking | — |
-| 0027 | Audit log | Per-tenant hash chain vs a global chain; anchoring |
-| 0028 | Maker-checker change requests | — |
-| 0029 | Review workflow (field and document modes, double keying, QA sampling) | — |
-| 0030 | Frontend stack and i18n | react-i18next vs react-intl |
-| 0031 | Export and webhook security | HMAC vs asymmetric signatures; mTLS |
-| 0032 | Container images, base image, runtime hardening | Distroless-style vs slim Debian vs Wolfi-based |
-| 0033 | Observability | — |
+| 0020 | Database access, migrations, row-level security | SQLAlchemy Core vs ORM; pg8000 vs psycopg |
+| 0021 | Encryption at rest and `SecretProvider` | Per-object HKDF subkeys with AES-256-GCM vs per-object random DEKs |
+| 0022 | File intake limits and decoder isolation | Separate container vs in-worker sandbox |
+| 0023 | PDF rasterization | pypdfium2 vs pypdf image extraction |
+| 0024 | Image library and registration | scikit-image vs OpenCV (PyPI wheel or own minimal build) |
+| 0025 | QR decoding | zxing-cpp vs OpenCV QR detector |
+| 0026 | Authentication and sessions | Authlib vs own flow on joserfc; SAML approach if needed |
+| 0027 | Authorization, roles, masking | — |
+| 0028 | Audit log | Per-tenant hash chain vs a global chain; anchoring |
+| 0029 | Maker-checker change requests | — |
+| 0030 | Review workflow (field and document modes, double keying, QA sampling) | — |
+| 0031 | Frontend stack and i18n | react-i18next vs react-intl |
+| 0032 | Export and webhook security | HMAC vs asymmetric signatures; mTLS |
+| 0033 | Container images, base image, runtime hardening | Distroless-style vs slim Debian vs Wolfi-based |
+| 0034 | Observability | — |
 
 ### 6.2 License findings so far (checked 2026-11-24)
 
@@ -653,7 +654,7 @@ From BUILD_PLAN Phase 1:
   measures. Evaluated in the step 8 spike.
 - **Image quality assessment:** blur, skew and cropping measures, cheap enough for every page.
 - **Verification UI ergonomics:** keying-from-crop patterns, double keying, keyboard design, pre-fetch.
-  Written into ADR 0029, with what the industry systems in BUILD_PLAN §3 do.
+  Written into ADR 0030, with what the industry systems in BUILD_PLAN §3 do.
 - **Form redesign recommendations for the bank:** QR code per version, corner marks, char boxes for
   critical fields, drop-out ink. A short document, `docs/bank/form-recommendations.md`, for the bank
   meeting.
@@ -809,36 +810,36 @@ Each step is one small pull request or a few, each passing CI.
 **1a (cloud sessions, synthetic data only)**
 
 1. Database foundation: PostgreSQL in the dev stack and CI; SQLAlchemy Core, Alembic, RLS, migration
-   tests; `core_tenants`. ADR 0019.
+   tests; `core_tenants`. ADR 0020.
 2. Queue spike and PostgreSQL `JobQueue` passing the contract tests. ADR 0005 addendum.
 3. Storage backends (filesystem, S3 against SeaweedFS), streaming, `SecretProvider`, envelope encryption
-   wrapper. ADR 0004 addendum, ADR 0020.
+   wrapper. ADR 0004 addendum, ADR 0021.
 4. Worker runtime: job runner, stage registry, document state machine, dead-letter → exception routing,
-   OpenTelemetry spans and metrics. ADR 0033.
+   OpenTelemetry spans and metrics. ADR 0034.
 5. Intake: file safety checks, decoder container and broker, image decoding, PDF rasterization,
-   malicious-file corpus and fuzzing job. ADRs 0021, 0022.
+   malicious-file corpus and fuzzing job. ADRs 0022, 0023.
 6. Image QA and preprocessing with golden-image tests.
-7. Identification (QR, template matching), page assembly, classification queue model. ADR 0024.
+7. Identification (QR, template matching), page assembly, classification queue model. ADR 0025.
 8. Registration spike and implementation, alignment quality, field crops, presence detection
-   (`Recognizer` interface). ADR 0023.
+   (`Recognizer` interface). ADR 0024.
 9. API foundation: app factory, route-permission registry, error handling without input values, request
    IDs, pagination, rate limits, OpenAPI check in CI.
 10. Authentication: OIDC BFF, sessions, re-authentication, CSRF, test IdP with attack cases, Keycloak in
-    the dev stack. ADR 0025.
+    the dev stack. ADR 0026.
 11. Authorization and audit: roles, mappings, masking, generated authorization tests, hash-chained audit
-    log, anchoring, verify command and benchmark. ADRs 0026, 0027.
+    log, anchoring, verify command and benchmark. ADRs 0027, 0028.
 12. Maker-checker and the Form Definition registry; engineer tool (`validate`, `preview`, `submit`).
-    ADR 0028.
+    ADR 0029.
 13. Ingestion channels: batch API, API clients, watched folder, quotas.
 14. Frontend skeleton: Vite, React, TypeScript, i18n, generated API client, login flow, layout, CSP;
-    frontend CI job with license gate and OSV-Scanner. ADR 0030.
+    frontend CI job with license gate and OSV-Scanner. ADR 0031.
 15. Verification UI: field mode, keyboard-first keying, pre-fetch, double keying, adjudication, QA
-    sampling, handling-time capture. ADR 0029.
+    sampling, handling-time capture. ADR 0030.
 16. Document mode, upload screen, supervisor screens, exception queues, manual alignment, reassignment.
 17. Export: plugin interface, JSON and CSV, pull API, webhook, file drop, receipts, bulk export via
-    maker-checker. ADR 0031. Then the **schema 1.0.0 freeze** (ADR 0006 addendum).
+    maker-checker. ADR 0032. Then the **schema 1.0.0 freeze** (ADR 0006 addendum).
 18. Container images, Tier S Compose stack, nginx and internal TLS, Trivy, Syft, cosign signing and
-    offline verification test. ADR 0032.
+    offline verification test. ADR 0033.
 19. End-to-end Playwright test, per-stage benchmarks, alignment and handling-time reports in the
     evaluation harness, PII canary test.
 20. Internal security review (`asvs-l2.md`), threat model v1.1 for approval, form redesign recommendations
