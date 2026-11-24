@@ -40,6 +40,31 @@ def _system(args: argparse.Namespace) -> int:
     return 0
 
 
+def _verify(args: argparse.Namespace) -> int:
+    """Check every file of a dataset against the SHA-256 in its manifest (ADR 0008)."""
+    import hashlib
+
+    from ocricr.core.schemas.dataset import DatasetManifest
+
+    manifest = DatasetManifest.model_validate_json(args.dataset.read_text(encoding="utf-8"))
+    problems = []
+    checked = 0
+    for item in manifest.items:
+        for ref in (*item.pages, item.ground_truth):
+            path = args.dataset.parent / ref.path
+            checked += 1
+            if not path.is_file():
+                problems.append(f"{item.item_id}: missing {ref.path}")
+            elif hashlib.sha256(path.read_bytes()).hexdigest() != ref.sha256:
+                problems.append(f"{item.item_id}: hash mismatch {ref.path}")
+    for problem in problems:
+        sys.stdout.write(problem + "\n")
+    sys.stdout.write(
+        f"{manifest.dataset_id} {manifest.version}: {checked} files, {len(problems)} problem(s)\n"
+    )
+    return 1 if problems else 0
+
+
 def _run(args: argparse.Namespace) -> int:
     forms = load_forms(args.forms)
     splits = {Split(s) for s in args.split} if args.split else None
@@ -87,6 +112,9 @@ def build_parser() -> argparse.ArgumentParser:
     system.add_argument("--out", type=Path, required=True)
     system.add_argument("--limit", type=int, help="only the first N items")
     system.set_defaults(handler=_system)
+    verify = sub.add_parser("verify", help="check a dataset's files against its manifest hashes")
+    verify.add_argument("--dataset", type=Path, required=True, help="manifest.json")
+    verify.set_defaults(handler=_verify)
     run = sub.add_parser("run", help="evaluate predictions against ground truth")
     run.add_argument("--dataset", type=Path, required=True, help="manifest.json")
     run.add_argument("--predictions", type=Path, required=True, help="directory of <item_id>.json")

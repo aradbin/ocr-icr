@@ -65,6 +65,7 @@ uv run perfbench run --out perf.json   # benchmarks; CI compares base vs change 
 make fmt       # auto-format and auto-fix lint
 uv run synthgen generate --form forms/demo-aof --count 20 --seed 1 --out out/synth  # synthetic data
 uv run evalharness run --dataset out/synth/manifest.json --predictions <dir> --forms forms --out out/report
+uv run labeling export|serve|agreement|build ...   # golden-set labeling (ADR 0007, docs/data/labeling-guide.md)
 uv add --package ocricr <pkg>   # runtime dependency: record it in docs/licenses.md first
 uv add --dev <pkg>              # development tool: same rule
 ```

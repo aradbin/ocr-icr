@@ -35,3 +35,20 @@ def test_edge_cases_are_reported_separately(tmp_path: Path) -> None:
     assert report.by_edge_case["overwrite"].accuracy.value == 1.0
     assert report.stp_by_document_case["blank_back"].n == 2
     assert report.forms == ["demo_bank.aof_individual@1.0.0"]
+
+
+def test_verify_detects_changed_and_missing_files(tmp_path: Path) -> None:
+    from evalharness.cli import main
+
+    config = load_config(DEMO / "synth.yaml").model_copy(
+        update={"edge_cases": EdgeCaseRates.none()}
+    )
+    generate_dataset(
+        load_bundle(DEMO), config, count=1, seed=2, writer_count=4, out=tmp_path / "d", command="t"
+    )
+    manifest = tmp_path / "d" / "manifest.json"
+    assert main(["verify", "--dataset", str(manifest)]) == 0
+    truth = tmp_path / "d" / "items" / "s000000" / "truth.json"
+    truth.write_text(truth.read_text("utf-8").replace("synthgen", "tampered"), "utf-8")
+    (tmp_path / "d" / "items" / "s000000" / "page-2.png").unlink()
+    assert main(["verify", "--dataset", str(manifest)]) == 1

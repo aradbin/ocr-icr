@@ -7,6 +7,7 @@ import pytest
 
 from evalharness.data import load_evaluation, load_form_dirs
 from evalharness.metrics import build_report
+from evalharness.normalize import normalize
 from evalharness.systems import tesseract
 from ocricr.core.schemas.formdef import Charset, FieldType
 from synthgen.config import EdgeCaseRates, load_config
@@ -48,10 +49,10 @@ def test_baseline_end_to_end(tmp_path: Path) -> None:
 
 def test_normalizers() -> None:
     form = next(iter(load_form_dirs(REPO_ROOT / "forms").values()))[0]
-    assert tesseract.normalize(form.field("father_name"), "  Abdul   Karim ") == "ABDUL KARIM"
-    assert tesseract.normalize(form.field("nid_number"), "12 34x5") == "12345"
-    assert tesseract.normalize(form.field("date_of_birth"), "15031990") == "1990-03-15"
-    assert tesseract.normalize(form.field("date_of_birth"), "1503") == "1503"
-    assert tesseract.normalize(form.field("email"), "A.B @Example.COM") == "a.b@example.com"
+    assert normalize(form.field("father_name"), "  Abdul   Karim ") == "ABDUL KARIM"
+    assert normalize(form.field("nid_number"), "12 34x5") == "12345"
+    assert normalize(form.field("date_of_birth"), "15031990") == "1990-03-15"
+    assert normalize(form.field("date_of_birth"), "1503") == "1503"
+    assert normalize(form.field("email"), "A.B @Example.COM") == "a.b@example.com"
     assert form.field("applicant_name").charset is Charset.LATIN_UPPER
     assert form.field("kyc_verified").type is FieldType.CHECKBOX
