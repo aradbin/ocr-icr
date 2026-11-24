@@ -25,7 +25,7 @@ from sqlalchemy import Engine, create_engine, text
 from ocricr.core.config import DatabaseSettings, Environment
 from ocricr.core.db import make_engine
 
-ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
+ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
 
 @dataclass(frozen=True)
@@ -88,7 +88,9 @@ def test_db(pg_server: Engine, tmp_path_factory: pytest.TempPathFactory) -> Iter
                 "IN ROLE ocricr_app"
             )
         )
-        conn.execute(text(f"CREATE DATABASE {name} OWNER {migrator}"))
+        conn.execute(
+            text(f"CREATE DATABASE {name} OWNER {migrator} ENCODING 'UTF8' TEMPLATE template0")
+        )
 
     server_url = pg_server.url
     admin = create_engine(server_url.set(database=name), isolation_level="AUTOCOMMIT")

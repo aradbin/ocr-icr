@@ -72,6 +72,15 @@ class EntityId:
             raise ValueError(f"not a valid {cls.__name__} (expected '{cls.prefix}_<32 hex>')")
         return cls(uuid.UUID(hex=hex_part))
 
+    @staticmethod
+    def parse_any(text: str) -> EntityId:
+        """Parse an ID of any registered type from its text form (the prefix picks the class)."""
+        prefix = text.partition("_")[0]
+        id_type = EntityId._registry.get(prefix)
+        if id_type is None:
+            raise ValueError("not a valid ID (unknown prefix)")
+        return id_type.parse(text)
+
     @property
     def uuid(self) -> uuid.UUID:
         return self._uuid

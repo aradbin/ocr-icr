@@ -68,15 +68,17 @@ def _read_secret(path: Path | None) -> str | None:
     return value
 
 
-def make_engine(
+def connect_args(
     settings: DatabaseSettings, environment: Environment, *, migration: bool = False
-) -> Engine:
-    """Engine for the application role, or for the migration (owner) role.
+) -> dict[str, Any]:
+    """pg8000 connection arguments: TLS context, password, timeouts.
 
     TLS verifies the server certificate and host name against ``settings.ca_file`` only: the
     bank's CA, never a public trust store (ADR 0019). Disabling TLS is refused in production.
     """
-    ssl_context: ssl.SSLContext | None = None
+    # pg8000 treats None as "try TLS without verifying the certificate, else plaintext", so
+    # "disable" must pass False explicitly (ADR 0020).
+    ssl_context: ssl.SSLContext | bool = False
     if settings.tls == "require":
         if settings.ca_file is None:
             raise DatabaseConfigError("database.ca_file is required when database.tls is 'require'")
@@ -85,28 +87,34 @@ def make_engine(
     elif environment is Environment.PROD:
         raise DatabaseConfigError("database.tls cannot be 'disable' in production")
 
-    user = settings.migration_user if migration else settings.user
     password = _read_secret(
         settings.migration_password_file if migration else settings.password_file
     )
-    url = URL.create(
-        "postgresql+pg8000",
-        username=user,
-        host=settings.host,
-        port=settings.port,
-        database=settings.name,
-    )
-    connect_args: dict[str, Any] = {
+    args: dict[str, Any] = {
         "ssl_context": ssl_context,
         "application_name": "ocricr-migrate" if migration else "ocricr",
         "startup_params": {"statement_timeout": str(settings.statement_timeout_ms)},
         "timeout": 10,
     }
     if password is not None:
-        connect_args["password"] = password
+        args["password"] = password
+    return args
+
+
+def make_engine(
+    settings: DatabaseSettings, environment: Environment, *, migration: bool = False
+) -> Engine:
+    """Engine for the application role, or for the migration (owner) role (see ``connect_args``)."""
+    url = URL.create(
+        "postgresql+pg8000",
+        username=settings.migration_user if migration else settings.user,
+        host=settings.host,
+        port=settings.port,
+        database=settings.name,
+    )
     return _sa_create_engine(
         url,
-        connect_args=connect_args,
+        connect_args=connect_args(settings, environment, migration=migration),
         pool_size=settings.pool_size,
         pool_pre_ping=True,
         hide_parameters=True,
@@ -134,6 +142,22 @@ def check_app_role(engine: Engine) -> None:
         raise UnsafeDatabaseRoleError(
             "the application's database role must not be a superuser, bypass RLS or own tables"
         )
+
+
+def check_database_encoding(engine: Engine) -> None:
+    """Refuse a database that is not UTF-8 (BUILD_PLAN §4.3: Unicode from day one).
+
+    ``SQL_ASCII`` (the default of clusters created with the C locale) stores bytes unchecked.
+    """
+    with engine.connect() as conn:
+        encoding = conn.execute(
+            text(
+                "SELECT pg_encoding_to_char(encoding) FROM pg_database "
+                "WHERE datname = current_database()"
+            )
+        ).scalar_one()
+    if encoding != "UTF8":
+        raise DatabaseConfigError("the database must use UTF8 encoding")
 
 
 @contextmanager

@@ -1,7 +1,6 @@
 # 0020. Database access, migrations and tenant isolation in PostgreSQL
 
-- **Status:** Accepted. The driver choice is provisional until the queue benchmark (Phase 1 step 2)
-  compares pg8000 with psycopg; the result is added here.
+- **Status:** Accepted. Driver confirmed by the queue benchmark (ADR 0005 addendum): pg8000.
 - **Date:** 2026-11-24
 - **Deciders:** human (Phase 1 plan approval, §5.1); agent
 - **Related:** BUILD_PLAN §2.2, §4.2 item 6, §5.2, §6.2; Phase 1 plan §5.1 and §7; ADRs 0002, 0005,
@@ -68,6 +67,15 @@ Tested on PostgreSQL 18.7 locally; CI runs 18 and 19.0 in service containers.
   passes on the fix.
 - **pg8000 settings:** pg8000 passes `statement_timeout` in the startup packet; the test reads back
   `30s`. TLS uses an `ssl.SSLContext` built from the bank's CA file only, with host name verification.
+- **pg8000 TLS default trap:** pg8000 treats `ssl_context=None` as "try TLS **without verifying the
+  certificate**, and fall back to plaintext". So `tls=disable` passes `False` explicitly, and a test
+  checks the session is really plaintext. `tls=require` passes the verified context, and a test checks
+  `CERT_REQUIRED`, host name checking and TLS ≥ 1.2.
+- **Encoding:** a cluster created with the C locale defaults to `SQL_ASCII`, which stores bytes
+  unchecked. psycopg then returns bytes and SQLAlchemy fails. `check_database_encoding()` refuses any
+  database that isn't UTF-8 (BUILD_PLAN §4.3), and is called at startup with `check_app_role()`.
+- **Driver speed (queue spike, ADR 0005 addendum):** pg8000 is about 30% slower per call than psycopg,
+  and still 5× above the provisional throughput target.
 
 ## Decision
 
@@ -87,7 +95,8 @@ Tested on PostgreSQL 18.7 locally; CI runs 18 and 19.0 in service containers.
    - privileges are granted to the group role `ocricr_app` (created by the first migration if the DBA
      has not created it);
    - the application logs in as a member of it: no superuser, no `BYPASSRLS`, owns nothing. The api
-     and worker call `check_app_role()` at startup and refuse to run otherwise;
+     and worker call `check_app_role()` and `check_database_encoding()` at startup and refuse to run
+     otherwise;
    - migrations run as a separate owner role.
 
    Passwords come only from mounted secret files (`password_file`, ADR 0009).
@@ -102,8 +111,8 @@ Tested on PostgreSQL 18.7 locally; CI runs 18 and 19.0 in service containers.
    refused when `environment=prod`.
 6. **Typed IDs in columns:** `TypedId(TenantId)` stores the UUID and returns the typed ID; binding the
    wrong ID type fails.
-7. **Driver: pg8000 for now.** The step 2 queue benchmark compares it with psycopg (dev-only for the
-   comparison); psycopg would need your approval to ship.
+7. **Driver: pg8000**, confirmed by the queue benchmark (ADR 0005 addendum). psycopg is faster but
+   would need approval to ship (LGPL-3.0); revisit only if a budget on reference hardware is missed.
 8. **PostgreSQL 18** is the target; CI also tests 19. Service images are referenced by tag for now and
    pinned by digest with the container image policy (Phase 1 step 18).
 

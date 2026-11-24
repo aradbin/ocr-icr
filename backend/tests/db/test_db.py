@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import io
 import logging
+import secrets
+import ssl
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from sqlalchemy import Column, Engine, String, Table, insert, select, text
+from sqlalchemy import Column, Engine, String, Table, create_engine, insert, select, text
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 
 from ocricr.core.config import DatabaseSettings, Environment
@@ -17,6 +19,8 @@ from ocricr.core.db import (
     TypedId,
     UnsafeDatabaseRoleError,
     check_app_role,
+    check_database_encoding,
+    connect_args,
     drop_tenant_isolation_sql,
     grant_sql,
     make_engine,
@@ -27,10 +31,10 @@ from ocricr.core.db import (
 )
 from ocricr.core.ids import DocumentId, TenantId
 from ocricr.core.log import configure_logging, get_logger, is_strict, set_strict
-from ocricr.core.tables import core_tenants
+from ocricr.core.tables import RLS_EXEMPT, core_tenants
 from ocricr.core.tenancy import NoTenantError, tenant_scope
 
-from .conftest import PgDatabase
+from ..conftest import PgDatabase
 
 CANARY = "CANARY-1234567890-PII"
 
@@ -81,6 +85,26 @@ def test_tls_requires_the_bank_ca(tmp_path: Path) -> None:
         make_engine(DatabaseSettings(), Environment.PROD)
 
 
+def test_tls_disable_means_plaintext_not_unverified_tls(app_engine: Engine) -> None:
+    with app_engine.connect() as conn:
+        ssl_in_use = conn.execute(
+            text("SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()")
+        ).scalar_one()
+    assert ssl_in_use is False
+
+
+def test_tls_require_verifies_certificate_and_host_name() -> None:
+    ca = Path(ssl.get_default_verify_paths().openssl_cafile or "")
+    if not ca.is_file():
+        pytest.skip("no CA file on this machine to build a context from")
+    args = connect_args(DatabaseSettings(ca_file=ca), Environment.PROD)
+    context = args["ssl_context"]
+    assert isinstance(context, ssl.SSLContext)
+    assert context.verify_mode is ssl.CERT_REQUIRED
+    assert context.check_hostname is True
+    assert context.minimum_version >= ssl.TLSVersion.TLSv1_2
+
+
 def test_empty_password_file_rejected(tmp_path: Path) -> None:
     empty = tmp_path / "pw"
     empty.write_text("\n", encoding="utf-8")
@@ -92,6 +116,21 @@ def test_statement_timeout_applied(app_engine: Engine, migrated: PgDatabase) -> 
     with app_engine.connect() as conn:
         timeout = conn.execute(text("SHOW statement_timeout")).scalar_one()
     assert timeout == "30s"
+
+
+def test_utf8_database_accepted_and_others_refused(app_engine: Engine, pg_server: Engine) -> None:
+    check_database_encoding(app_engine)
+    name = f"ocricr_ascii_{secrets.token_hex(4)}"
+    with pg_server.connect() as conn:
+        conn.execute(text(f"CREATE DATABASE {name} ENCODING 'SQL_ASCII' TEMPLATE template0"))
+    engine = create_engine(pg_server.url.set(database=name))
+    try:
+        with pytest.raises(DatabaseConfigError, match="UTF8"):
+            check_database_encoding(engine)
+    finally:
+        engine.dispose()
+        with pg_server.connect() as conn:
+            conn.execute(text(f"DROP DATABASE {name} WITH (FORCE)"))
 
 
 # ---------------------------------------------------------------- role safety
@@ -182,8 +221,11 @@ def test_every_tenant_scoped_table_has_forced_rls(probe_table: Table, owner_engi
             )
         ).all()
     assert rows, "the probe table at least must be found"
-    unprotected = [r[0] for r in rows if not (r[1] and r[2] and r[3])]
+    exempt = {name for name, table in metadata.tables.items() if RLS_EXEMPT in table.info}
+    unprotected = [r[0] for r in rows if not (r[1] and r[2] and r[3]) and r[0] not in exempt]
     assert unprotected == []
+    for name in exempt:  # an exemption must say why
+        assert len(metadata.tables[name].info[RLS_EXEMPT]) > 20
 
 
 # ---------------------------------------------------------------- typed IDs and PII-safe errors

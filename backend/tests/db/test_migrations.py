@@ -10,7 +10,7 @@ from sqlalchemy import Engine, inspect, text
 import ocricr.core.tables  # noqa: F401  (registers core tables)
 from ocricr.core.db import metadata
 
-from .conftest import PgDatabase, alembic_config, migrate
+from ..conftest import PgDatabase, alembic_config, migrate
 
 
 def test_single_linear_history() -> None:

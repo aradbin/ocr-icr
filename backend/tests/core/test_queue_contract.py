@@ -1,12 +1,14 @@
-"""Contract tests for JobQueue. Every backend must be added to the ``make_queue`` fixture."""
+"""Contract tests for JobQueue. Every backend must be added to the ``queue`` fixture."""
 
-from collections.abc import Callable
+from collections.abc import Iterator
 from datetime import timedelta
 
 import pytest
+from sqlalchemy import text
 
 from ocricr.core.clock import FakeClock
 from ocricr.core.ids import DocumentId, JobId, TenantId
+from ocricr.core.pgqueue import PostgresJobQueue
 from ocricr.core.queue import (
     InMemoryJobQueue,
     JobNotFoundError,
@@ -18,7 +20,7 @@ from ocricr.core.queue import (
 )
 from ocricr.core.safe import SafeStr, UnsafeValueError
 
-BACKENDS: dict[str, Callable[[FakeClock], JobQueue]] = {"memory": InMemoryJobQueue}
+BACKENDS = ("memory", "postgres")
 LEASE = timedelta(seconds=30)
 TENANT = TenantId.new()
 KIND = "pipeline.preprocess"
@@ -29,9 +31,39 @@ def clock() -> FakeClock:
     return FakeClock()
 
 
-@pytest.fixture(params=sorted(BACKENDS))
-def queue(request: pytest.FixtureRequest, clock: FakeClock) -> JobQueue:
-    return BACKENDS[request.param](clock)
+@pytest.fixture(params=BACKENDS)
+def queue(request: pytest.FixtureRequest, clock: FakeClock) -> Iterator[JobQueue]:
+    if request.param == "memory":
+        yield InMemoryJobQueue(clock)
+        return
+    db = request.getfixturevalue("migrated")  # skipped without a PostgreSQL server
+    with db.admin.begin() as conn:
+        conn.execute(text("TRUNCATE core_jobs"))
+    engine = db.engine()
+    yield PostgresJobQueue(engine, clock)
+    engine.dispose()
+
+
+def test_payload_round_trips_with_its_types(queue: JobQueue, clock: FakeClock) -> None:
+    payload: dict[str, object] = {
+        "document_id": DocumentId.new(),
+        "page": 3,
+        "ratio": 0.25,
+        "flag": True,
+        "missing": None,
+        "stage": SafeStr("pipeline.crop"),
+        "at": clock.now(),
+        "lease": timedelta(seconds=90, microseconds=5),
+        "pages": (1, 2, 3),
+        "ids": [JobId.new()],
+    }
+    queue.enqueue(JobSpec(KIND, TENANT, "roundtrip", payload))
+    claimed = queue.claim([KIND], lease=LEASE)
+    assert claimed is not None
+    assert dict(claimed.spec.payload) == payload
+    assert {k: type(v) for k, v in claimed.spec.payload.items()} == {
+        k: type(v) for k, v in payload.items()
+    }
 
 
 def spec(key: str = "preprocess:doc1", max_attempts: int = 3, **payload: object) -> JobSpec:
