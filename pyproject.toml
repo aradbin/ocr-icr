@@ -1,0 +1,106 @@
+# Workspace root. Not a package itself; members are listed under [tool.uv.workspace].
+[project]
+name = "ocr-icr-workspace"
+version = "0.0.0"
+requires-python = ">=3.13,<3.14"  # ADR 0003
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "ocricr",
+  "ruff>=0.17.6,<0.18",
+  "mypy>=2.4.1,<2.5",
+  "pytest>=9.2.0,<10",
+  "pytest-cov>=7.1.0,<8",
+  "import-linter>=2.17,<3",
+  "pre-commit>=4.7.0,<5",
+]
+
+[tool.uv]
+package = false
+required-version = ">=0.11.32"
+
+[tool.uv.workspace]
+members = ["backend"]
+
+[tool.uv.sources]
+ocricr = { workspace = true }
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["backend/src", "backend/tests"]
+
+[tool.ruff.lint]
+select = [
+  "E", "W", "F",   # pycodestyle, pyflakes
+  "I",             # import sorting
+  "N",             # naming
+  "UP",            # pyupgrade
+  "B",             # bugbear
+  "S",             # security (flake8-bandit)
+  "SIM", "PTH", "RUF", "PT",
+  "T20",           # no print(): use the structured logger
+  "DTZ",           # timezone-aware datetimes only
+  "BLE",           # no blind except
+]
+
+[tool.ruff.lint.per-file-ignores]
+"backend/tests/**" = ["S101"]  # assert is fine in tests
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+strict = true
+python_version = "3.13"
+mypy_path = "backend/src"
+files = ["backend/src", "backend/tests"]
+warn_unreachable = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
+filterwarnings = ["error"]
+xfail_strict = true
+
+[tool.coverage.run]
+branch = true
+source = ["ocricr"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
+
+# ---------------------------------------------------------------- import-linter (ADR 0002)
+[tool.importlinter]
+root_packages = ["ocricr"]
+include_external_packages = false
+
+[[tool.importlinter.contracts]]
+name = "Layers: entry points > feature modules > core"
+type = "layers"
+layers = [
+  "ocricr.api | ocricr.worker",
+  # ":" = siblings may import each other; the independence contract below restricts that to `api`.
+  "ocricr.ingestion : ocricr.pipeline : ocricr.recognition : ocricr.validation : ocricr.review : ocricr.export : ocricr.admin : ocricr.ml",
+  "ocricr.core",
+]
+
+[[tool.importlinter.contracts]]
+name = "Feature modules are independent except through their public api"
+type = "independence"
+modules = [
+  "ocricr.ingestion",
+  "ocricr.pipeline",
+  "ocricr.recognition",
+  "ocricr.validation",
+  "ocricr.review",
+  "ocricr.export",
+  "ocricr.admin",
+  "ocricr.ml",
+]
+ignore_imports = ["ocricr.** -> ocricr.*.api"]
+unmatched_ignore_imports_alerting = "none"  # no cross-module imports exist yet

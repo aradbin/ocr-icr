@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Node
+node_modules/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Local environment and secrets: never commit
+.env
+.env.*
+!.env.example
+
+# Data: real or generated datasets never live in git (see CLAUDE.md rule 1)
+/data/
+/out/
+*.local.*

@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.11.32"
+
+jobs:
+  python:
+    name: Python (lint, types, boundaries, tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - name: Install (locked)
+        run: uv sync --locked --all-groups
+      - name: Format
+        run: uv run --frozen ruff format --check .
+      - name: Lint
+        run: uv run --frozen ruff check --output-format=github .
+      - name: Types
+        run: uv run --frozen mypy
+      - name: Module boundaries
+        run: uv run --frozen lint-imports
+      - name: Tests
+        run: uv run --frozen pytest --cov --cov-report=term
