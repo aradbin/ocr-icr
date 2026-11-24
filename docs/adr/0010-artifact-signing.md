@@ -1,7 +1,6 @@
 # 0010. Signing container images, release bundles and model artifacts
 
-- **Status:** **Proposed.** Tools and formats accepted; key custody needs human approval (security
-  control, BUILD_PLAN §9)
+- **Status:** Accepted (key custody approved by the human on 2026-11-24)
 - **Date:** 2026-11-24
 - **Deciders:** human; agent
 - **Related:** BUILD_PLAN §1 rule 4, §2.2, §5.2 (supply chain), §5.3 (Phase 2 gate); threat model T10,
@@ -44,7 +43,7 @@ Sources: project repositories; Red Hat's guide to
 4. **notation** is the alternative if a bank requires X.509 certificates from its own PKI; adding it
    doesn't change the model-manifest format.
 
-## Needs approval: key custody
+## Key custody (approved)
 
 Proposal:
 - **Release signing key** in an HSM or cloud KMS that only the release manager role can use. Two

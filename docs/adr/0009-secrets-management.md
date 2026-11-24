@@ -1,6 +1,6 @@
 # 0009. Secrets management for development, CI and installations
 
-- **Status:** **Proposed**: the runtime part needs human approval (security control, BUILD_PLAN §9)
+- **Status:** Accepted (runtime part approved by the human on 2026-11-24)
 - **Date:** 2026-11-24
 - **Deciders:** human; agent
 - **Related:** BUILD_PLAN §2.2, §5.2 (data protection, supply chain), §5.3; threat model T50, T51;
@@ -61,8 +61,8 @@ Licences checked 2026-11-24 from each project's LICENSE file.
   without one it is weaker, and that must be recorded and accepted by the bank.
 - Adding OpenBao later is a provider plugin, not a redesign.
 
-## Approval needed
+## Approved
 
-1. Accept file-mounted secrets plus bank vault/KMS plugins, with no bundled secrets manager in the MVP.
-2. Accept that, without a bank HSM/KMS, the key-encryption key is a file secret, with the bank
+1. Accepted: file-mounted secrets plus bank vault/KMS plugins, with no bundled secrets manager in the MVP.
+2. Accepted: without a bank HSM/KMS, the key-encryption key is a file secret, with the bank
    formally accepting that risk.

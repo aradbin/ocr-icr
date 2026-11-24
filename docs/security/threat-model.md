@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **Draft v0.1, waiting for human approval** (BUILD_PLAN §5.3 Phase 0 gate; §9: the threat model needs human approval) |
+| **Status** | **Approved v1.0** by the human on 2026-11-24 (BUILD_PLAN §5.3 Phase 0 gate). Changes need approval again. |
 | **Date** | 2026-11-24 |
 | **Covers** | The target architecture of BUILD_PLAN §4 for the MVP (Phases 0–3, Tier S and M), the labeling environment, and the development and release supply chain. |
 | **Next review** | Before Phase 1 starts, then at every phase gate, and whenever a component, deployment tier, document type or model type is added (BUILD_PLAN §5.3). |
@@ -125,7 +125,7 @@ Classification per field comes from the Form Definition's `pii` class (ADR 0006)
 | T14 | D | Poison job retried forever | Bounded retries with backoff, then dead-letter with a reason code | 0 | **Done** (contract) |
 | T15 | T | Recognizer silently wrong on critical fields (wrong NID auto-accepted) | Calibrated thresholds derived from accuracy targets; validators must pass; random QA sampling; double review for critical fields where configured; monitoring of auto-accept accuracy | 2–4 | Planned |
 | T16 | T | Model or data poisoning through operator corrections in the learning loop | Corrections enter training only after QA and double-verification agreement; promotion gates on the golden set; shadow mode; maker-checker; rollback | 4 | Planned |
-| T17 | I | Model memorizes and reveals training PII (if weights leave the bank) | Treat weights trained on real data as derived personal data; data-handling rules apply; prefer training inside the controlled environment (BUILD_PLAN open question 8) | 4 | **Decision** |
+| T17 | I | Model memorizes and reveals training PII (if weights leave the bank) | Treat weights trained on real data as derived personal data; data-handling rules apply; prefer training inside the controlled environment (BUILD_PLAN open question 8) | 4 | **Decided** (weights stay in the bank unless it approves otherwise in writing; data-handling procedure) |
 | T18 | T, E | (Phase 7) Text in a document acts as instructions to a VLM/LLM (prompt injection) | Document text treated as untrusted data; VLM never sole authority for critical fields; output validation | 7 | Planned |
 
 ### 4.3 Web app, API and review UI (TB1, TB4)
@@ -188,7 +188,7 @@ Classification per field comes from the Form Definition's `pii` class (ADR 0006)
 | T71 | T | Compromised GitHub Action or CI step | Actions pinned by commit SHA; minimal `contents: read` permissions; scanner binaries pinned and checksum-verified | 0 | **Done** |
 | T72 | T | Tampered release bundle or container image | Signed images and bundles (cosign, key-based so verification works offline); minimal, non-root, read-only images; signature check in the installer | 1–3 | Planned (ADR 0010) |
 | T73 | I | Real customer data committed to the repository | Synthetic-only media gate (**Done**); CLAUDE.md rule 1; data never in cloud sessions | 0 | **Done** |
-| T74 | T | Repository changes merged without review | Branch protection requiring CI and review on `master` | 0 | **Decision** (repository admin must enable) |
+| T74 | T | Repository changes merged without review | Branch protection requiring CI and review on `master`. Not available for this private repository on the current GitHub plan (needs Pro/Team, or a public repository). Until then: every change goes through a pull request with green CI, by convention | 0 | **Open** (needs a GitHub plan change) |
 
 ### 4.9 Labeling environment and golden set (TB6)
 
@@ -215,5 +215,5 @@ Classification per field comes from the Form Definition's `pii` class (ADR 0006)
 
 | Role | Name | Decision | Date |
 |---|---|---|---|
-| Product owner | | | |
+| Product owner | (repository owner) | Approved | 2026-11-24 |
 | Bank security (from Phase 3) | | | |

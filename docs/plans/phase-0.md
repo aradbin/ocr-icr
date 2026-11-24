@@ -5,7 +5,7 @@
 | **Status** | **Approved** by the human on 2026-11-24. **Phase 0a complete** (all 13 steps, PRs #1–#15); Phase 0b waits on the pilot bank (§2 items 4–8). |
 | **Plan version** | 0.1 (2026-11-24) |
 | **Source** | `docs/BUILD_PLAN.md`: §7 Phase 0, plus §1, §2, §5.3, §6 and §8 |
-| **Open inputs** | §2 items 4–9. |
+| **Open inputs** | §2 items 4, 5 and 8 (need the pilot bank). |
 
 ---
 
@@ -40,10 +40,10 @@ arrive during the phase.
 | 3 | Approve the license policy additions in §5.3 (weak-copyleft MPL/LGPL build tools; whether CI-only tools follow the same rules as shipped code). | BUILD_PLAN §1 rule 5. Affects the scanner and secrets-manager choices. | **Answered 2026-11-24:** weak copyleft allowed for development tools that are never shipped or modified; PSF-2.0 added to the allowlist (ADR 0013). |
 | 4 | Pilot bank, AOF version(s), number of sample forms, data-sharing terms (open question 1). | Defines the golden set and labeling work. | 0b |
 | 5 | **Where real data is handled**: at the bank, in your secured lab, or both. This is related to open question 8 (training location). | Labeling, golden set and the baseline report run there. Determines how 0b code is deployed. | 0b |
-| 6 | Golden set size (my proposal is in §11; it follows from the statistics needed to prove 99.5% accuracy). | Determines labeling effort and bank sample size. | 0b |
-| 7 | How the golden set is anonymized (options in §4.9). Real handwriting is what we are testing, so full anonymization destroys its value. | Legal and privacy decision under the PDPO 2025. | 0b |
+| 6 | Golden set size (my proposal is in §11; it follows from the statistics needed to prove 99.5% accuracy). | Determines labeling effort and bank sample size. | **Answered 2026-11-24:** §11 proposal approved (v1 about 300 forms; v2 at least 1,500 test + 1,000 calibration before the Phase 2 exit). |
+| 7 | How the golden set is anonymized (options in §4.9). Real handwriting is what we are testing, so full anonymization destroys its value. | Legal and privacy decision under the PDPO 2025. | **Answered 2026-11-24:** pseudonymization as in §4.9 (handwriting kept, photos and signatures masked, stays in the controlled environment); synthetic-replacement derivatives allowed per approved batch. |
 | 8 | Reference hardware, OS, container platform, storage and IdP at the bank (open question 4); daily and peak volumes, operator count (open question 6). | Confirms the performance budgets in §6.1 of the build plan. | 0b |
-| 9 | May the pilot bank's *blank* AOF (no customer data) be committed to the repository? | If not, the repo uses a fictional demo form (my default) and the real template lives in the controlled environment. | No. The default is safe. |
+| 9 | May the pilot bank's *blank* AOF (no customer data) be committed to the repository? | If not, the repo uses a fictional demo form (my default) and the real template lives in the controlled environment. | **Answered 2026-11-24:** default kept: the repository uses the fictional demo form; the bank's blank form stays in the controlled environment. |
 
 ---
 
@@ -412,8 +412,9 @@ confirm in Phase 2.
 **Progress (2026-11-24):** steps 1–13 done in stacked pull requests aradbin/ocr-icr#2 to #15.
 Additional ADRs beyond §5.1: 0011–0018 (CI gates, kernel, licence amendments, image libraries,
 synthetic generator, evaluation harness, performance check and OCR baseline, registration and
-synthetic replacement). Waiting on the human: security drafts in #9 (threat model, data-handling
-procedure, ADR 0009) and key custody in ADR 0010.
+synthetic replacement). All merged into `master`. Approved by the human on 2026-11-24: threat model,
+data-handling procedure, ADR 0009 and ADR 0010 key custody; §2 items 6, 7 and 9. Waiting on the pilot
+bank: §2 items 4, 5 and 8, and the **[TO FILL]** items of the data-handling procedure.
 
 Each step is one small pull request or a few, each passing CI.
 
