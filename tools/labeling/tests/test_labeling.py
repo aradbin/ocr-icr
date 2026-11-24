@@ -1,0 +1,326 @@
+"""End to end on synthetic data: export → three annotators over HTTP → agreement → adjudication →
+ground truth that matches the generator's truth."""
+
+import json
+import threading
+import urllib.error
+import urllib.request
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from evalharness.baselines import write_predictions
+from evalharness.data import load_evaluation, load_form_dirs, load_forms
+from evalharness.metrics import build_report
+from labeling.cli import main
+from labeling.export import export_bundle
+from labeling.labels import UnresolvedLabelsError, agrees, build_dataset, final_labels, read_events
+from labeling.models import Bundle, LabelEvent, Marker
+from labeling.server import Session, serve
+from ocricr.core.schemas.dataset import DatasetManifest
+from ocricr.core.schemas.result import DocumentResult
+from synthgen.config import EdgeCaseRates, load_config
+from synthgen.fonts import REPO_ROOT
+from synthgen.generate import generate_dataset
+from synthgen.scan import PROFILES
+from synthgen.template import load_bundle
+
+DEMO = REPO_ROOT / "forms" / "demo-aof"
+ANNOTATORS = ["a01", "a02", "a03"]
+AT = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+@pytest.fixture(scope="module")
+def synthetic(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    out = tmp_path_factory.mktemp("synth")
+    config = load_config(DEMO / "synth.yaml").model_copy(
+        update={"edge_cases": EdgeCaseRates.none()}
+    )
+    generate_dataset(
+        load_bundle(DEMO),
+        config,
+        count=3,
+        seed=12,
+        writer_count=4,
+        out=out,
+        command="t",
+        profile=PROFILES["clean"],
+    )
+    return out / "manifest.json"
+
+
+def truth_values(manifest: Path) -> dict[tuple[str, str], Any]:
+    data = DatasetManifest.model_validate_json(manifest.read_text("utf-8"))
+    out = {}
+    for item in data.items:
+        truth = DocumentResult.model_validate_json(
+            (manifest.parent / item.ground_truth.path).read_text("utf-8")
+        )
+        for f in truth.fields:
+            assert f.final is not None
+            out[(item.item_id, f.name)] = f.final.value
+    return out
+
+
+class Client:
+    def __init__(self, bundle: Path, annotator: str, adjudicate: bool = False) -> None:
+        self.server = serve(Session(bundle, annotator, adjudicate), 0)
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def get(self, path: str, host: str | None = None) -> tuple[int, bytes]:
+        request = urllib.request.Request(self.base + path)
+        if host:
+            request.add_header("Host", host)
+        try:
+            with urllib.request.urlopen(request) as response:  # local test server
+                return response.status, response.read()
+        except urllib.error.HTTPError as err:
+            return err.code, err.read()
+
+    def post(self, body: dict[str, Any], header: bool = True) -> tuple[int, dict[str, Any]]:
+        request = urllib.request.Request(
+            self.base + "/api/label",
+            data=json.dumps(body).encode(),
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        if header:
+            request.add_header("X-Labeling", "1")
+        try:
+            with urllib.request.urlopen(request) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as err:
+            return err.code, json.loads(err.read())
+
+    def close(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
+@pytest.fixture
+def bundle(synthetic: Path, tmp_path: Path) -> Path:
+    out = tmp_path / "bundle"
+    export_bundle(
+        synthetic, load_form_dirs(REPO_ROOT / "forms"), ANNOTATORS, out, double_rate=0.5, seed=3
+    )
+    return out
+
+
+def test_export_writes_crops_and_assignments(bundle: Path) -> None:
+    data = Bundle.model_validate_json((bundle / "bundle.json").read_text("utf-8"))
+    assert len(data.tasks) == 3 * 34
+    test_items = {i.item_id for i in data.items if i.split.value == "test"}
+    for task in data.tasks:
+        assert (bundle / task.crop).is_file()
+        assert len(set(task.assigned_to)) == len(task.assigned_to)
+        if task.item_id in test_items:
+            assert len(task.assigned_to) == 2  # golden test split: always double-annotated
+    assert any(len(t.assigned_to) == 2 for t in data.tasks if t.item_id not in test_items)
+    radio = next(t for t in data.tasks if t.field == "account_type")
+    assert [o.value for o in radio.options] == ["savings", "current", "snd"]
+
+
+def test_server_security(bundle: Path) -> None:
+    client = Client(bundle, "a01")
+    try:
+        assert client.get("/")[0] == 200
+        assert client.get("/", host="evil.example:80")[0] == 403  # DNS rebinding
+        nxt = json.loads(client.get("/api/next")[1])
+        task_id = nxt["task"]["task_id"]
+        assert "assigned_to" not in nxt["task"]
+        assert client.post({"task_id": task_id, "value": "x"}, header=False)[0] == 403  # cross-site
+        other = next(
+            t
+            for t in Bundle.model_validate_json((bundle / "bundle.json").read_text("utf-8")).tasks
+            if "a01" not in t.assigned_to
+        )
+        assert client.post({"task_id": other.task_id, "value": "x"})[0] == 403
+        assert client.get(f"/crop/{other.task_id}")[0] == 404
+        assert client.post({"task_id": task_id, "markers": ["nonsense"]})[0] == 400
+        status, png = client.get(f"/crop/{task_id}")
+        assert status == 200
+        assert png.startswith(b"\x89PNG")
+        audit = (bundle / "audit" / "a01.jsonl").read_text("utf-8").splitlines()
+        assert json.loads(audit[-1]) == {
+            **json.loads(audit[-1]),
+            "event": "view",
+            "task_id": task_id,
+        }
+    finally:
+        client.close()
+
+
+def test_full_labeling_cycle(synthetic: Path, bundle: Path) -> None:
+    truth = truth_values(synthetic)
+    data = Bundle.model_validate_json((bundle / "bundle.json").read_text("utf-8"))
+    tasks = {t.task_id: t for t in data.tasks}
+    planted_disputes = 0
+    for annotator in ANNOTATORS:
+        client = Client(bundle, annotator)
+        try:
+            payload = json.loads(client.get("/api/next")[1])
+            while payload["task"]:
+                task = tasks[payload["task"]["task_id"]]
+                value = truth[(task.item_id, task.field)]
+                # a03 mistypes boxed text on double-annotated tasks: disputes to adjudicate
+                if (
+                    annotator == "a03"
+                    and len(task.assigned_to) == 2
+                    and isinstance(value, str)
+                    and value
+                ):
+                    value = value[:-1] + ("0" if value[-1] != "0" else "1")
+                    planted_disputes += 1
+                status, payload = client.post(
+                    {"task_id": task.task_id, "value": value, "duration_ms": 900}
+                )
+                assert status == 200
+        finally:
+            client.close()
+    assert planted_disputes > 0
+    events = read_events(bundle / "labels")
+    with pytest.raises(UnresolvedLabelsError, match="dispute"):
+        final_labels(data, events)
+    assert main(["agreement", "--bundle", str(bundle)]) == 0
+    report = json.loads((bundle / "agreement.json").read_text("utf-8"))
+    assert report["open_disputes"] == planted_disputes
+    assert any(r["exact_agreement"] < 1 for r in report["by_field_type"].values())
+    # A senior verifier resolves every dispute in adjudication mode.
+    judge = Client(bundle, "s01", adjudicate=True)
+    try:
+        payload = json.loads(judge.get("/api/next")[1])
+        resolved = 0
+        while payload["task"]:
+            assert len(payload["answers"]) == 2
+            task = tasks[payload["task"]["task_id"]]
+            status, payload = judge.post(
+                {"task_id": task.task_id, "value": truth[(task.item_id, task.field)]}
+            )
+            assert status == 200
+            resolved += 1
+        assert resolved == planted_disputes
+    finally:
+        judge.close()
+    out = bundle.parent / "golden"
+    assert (
+        main(
+            [
+                "build",
+                "--bundle",
+                str(bundle),
+                "--out",
+                str(out),
+                "--dataset-id",
+                "golden",
+                "--version",
+                "1.0.0",
+            ]
+        )
+        == 0
+    )
+    assert truth_values(out / "manifest.json") == truth  # the labels reproduce the truth exactly
+    # And the harness scores the generator's own truth as 100% against the labeled set.
+    preds = bundle.parent / "preds"
+    write_predictions(synthetic, "oracle", preds)
+    result = build_report(
+        load_evaluation(out / "manifest.json", preds, load_forms(REPO_ROOT / "forms")), "o"
+    )
+    assert result.summary.accuracy.value == 1.0
+
+
+def test_illegible_fields_are_excluded_from_scoring(synthetic: Path, bundle: Path) -> None:
+    data = Bundle.model_validate_json((bundle / "bundle.json").read_text("utf-8"))
+    truth = truth_values(synthetic)
+    events = []
+    for i, task in enumerate(data.tasks):
+        for annotator in task.assigned_to:
+            markers = (Marker.ILLEGIBLE,) if i == 0 else ()
+            events.append(
+                LabelEvent(
+                    task_id=task.task_id,
+                    annotator=annotator,
+                    value=truth[(task.item_id, task.field)],
+                    markers=markers,
+                    at=AT,
+                    duration_ms=1,
+                    guide_version="1.0.0",
+                )
+            )
+    out = bundle.parent / "golden2"
+    build_dataset(data, events, bundle, out, "g", "1.0.0")
+    preds = bundle.parent / "preds2"
+    write_predictions(synthetic, "oracle", preds)
+    evaluation = load_evaluation(out / "manifest.json", preds, load_forms(REPO_ROOT / "forms"))
+    assert evaluation.excluded_fields == 1
+    assert any("excluded" in w for w in build_report(evaluation, "o").warnings)
+
+
+def test_agreement_ignores_spacing_and_notes() -> None:
+    def event(value: str | bool | None, *markers: Marker) -> LabelEvent:
+        return LabelEvent(
+            task_id="t1",
+            annotator="a01",
+            value=value,
+            markers=markers,
+            at=AT,
+            duration_ms=0,
+            guide_version="1.0.0",
+        )
+
+    assert agrees(event("MD  RAHIM"), event("MD RAHIM", Marker.UNCERTAIN))
+    assert not agrees(event("MD RAHIM"), event("MD RAHIM", Marker.ILLEGIBLE))
+    assert not agrees(event(True), event(False))
+
+
+def test_cli_export_rejects_names_as_ids(synthetic: Path, tmp_path: Path) -> None:
+    assert (
+        main(
+            [
+                "export",
+                "--dataset",
+                str(synthetic),
+                "--forms",
+                str(REPO_ROOT / "forms"),
+                "--annotators",
+                "Rahim,Karim",
+                "--out",
+                str(tmp_path / "b"),
+            ]
+        )
+        == 2
+    )
+    assert (
+        main(
+            [
+                "export",
+                "--dataset",
+                str(synthetic),
+                "--forms",
+                str(REPO_ROOT / "forms"),
+                "--annotators",
+                "a01,a02",
+                "--out",
+                str(tmp_path / "b"),
+            ]
+        )
+        == 0
+    )
+    assert (
+        main(
+            [
+                "build",
+                "--bundle",
+                str(tmp_path / "b"),
+                "--out",
+                str(tmp_path / "o"),
+                "--dataset-id",
+                "g",
+                "--version",
+                "1.0.0",
+            ]
+        )
+        == 1
+    )  # nothing labeled yet

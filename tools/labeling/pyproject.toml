@@ -1,0 +1,20 @@
+[project]
+name = "labeling"
+version = "0.1.0"
+description = "Field-crop transcription tooling for the controlled environment (never shipped)"
+requires-python = ">=3.13,<3.14"
+dependencies = ["ocricr", "evalharness", "pillow>=13.0.0,<14"]
+
+[project.scripts]
+labeling = "labeling.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/labeling"]
+
+[tool.uv.sources]
+ocricr = { workspace = true }
+evalharness = { workspace = true }

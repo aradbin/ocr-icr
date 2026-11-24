@@ -16,6 +16,10 @@ class EvaluationInputError(ValueError):
     pass
 
 
+EXCLUDED_TAGS = frozenset({"illegible", "bad_crop"})
+"""Fields whose truth is unknown (labeling guide §4): left out of scoring, but counted."""
+
+
 @dataclass(frozen=True, slots=True)
 class FieldRecord:
     item_id: str
@@ -45,6 +49,8 @@ class Evaluation:
     documents: dict[str, list[FieldRecord]] = field(default_factory=dict)
     document_tags: dict[str, tuple[str, ...]] = field(default_factory=dict)
     missing_predictions: list[str] = field(default_factory=list)
+    excluded_fields: int = 0
+    """Fields left out of scoring because their truth is unknown (EXCLUDED_TAGS)."""
     stage_seconds: dict[str, list[float]] = field(default_factory=dict)
     """Per pipeline stage: duration of each run, from the predictions' provenance."""
     document_seconds: list[float] = field(default_factory=list)
@@ -129,6 +135,9 @@ def load_evaluation(
         evaluation.document_tags[item.item_id] = document_tags
         doc_records = []
         for truth_field in truth.fields:
+            if EXCLUDED_TAGS & set(tags.get(truth_field.name, ())):
+                evaluation.excluded_fields += 1
+                continue
             if truth_field.final is None:
                 raise EvaluationInputError(
                     f"{item.item_id}: ground truth field without final value"
