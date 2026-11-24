@@ -10,6 +10,7 @@ from check_licenses import (
     license_from_fields,
     main,
     registered_packages,
+    runtime_closure,
 )
 
 ALLOWED = {"MIT", "Apache-2.0", "BSD-3-Clause"}
@@ -51,7 +52,11 @@ def test_registered_packages_reads_first_table_column() -> None:
 
 
 POLICY: dict[str, Any] = {
-    "policy": {"allowed": sorted(ALLOWED), "ignore": ["ocricr"]},
+    "policy": {
+        "allowed": sorted(ALLOWED),
+        "dev_only_allowed": ["MPL-2.0", "LGPL-3.0-only"],
+        "ignore": ["ocricr"],
+    },
     "packages": {
         "ambiguous": {"license": "BSD-3-Clause"},
         "waiting": {"status": "pending", "reference": "Q3"},
@@ -146,3 +151,40 @@ def test_main_fails_when_register_is_empty(tmp_path: Path, monkeypatch: pytest.M
     register = tmp_path / "licenses.md"
     register.write_text("# empty\n", encoding="utf-8")
     assert main(["--register", str(register)]) == 1
+
+
+def test_runtime_closure_follows_requirements_markers_and_extras() -> None:
+    requires = {
+        "app": [
+            "lib-a>=1",
+            'lib-b; extra == "fast"',
+            "lib-c[speed]",
+            'win-only; sys_platform == "x"',
+        ],
+        "lib_a": ["Shared_Dep"],
+        "lib-b": [],
+        "lib-c": ['turbo; extra == "speed"', 'docs; extra == "docs"'],
+        "shared-dep": ["app"],  # cycles are fine
+    }
+    assert runtime_closure(["App"], requires) == {"app", "lib-a", "shared-dep", "lib-c", "turbo"}
+
+
+def test_weak_copyleft_allowed_only_outside_runtime() -> None:
+    packages = [("dev-tool", "1", "MPL-2.0"), ("shipped", "1", "MPL-2.0")]
+    findings = {
+        f.package: f for f in evaluate(packages, POLICY, {"dev-tool", "shipped"}, {"shipped"})
+    }
+    assert findings["dev-tool"].status is Status.OK
+    assert "ADR 0013" in findings["dev-tool"].reason
+    assert findings["shipped"].status is Status.FAIL
+    assert "runtime closure" in findings["shipped"].reason
+
+
+def test_strong_copyleft_fails_even_for_dev_tools() -> None:
+    (finding,) = evaluate([("gpl-tool", "1", "GPL-3.0-only")], POLICY, {"gpl-tool"}, set())
+    assert finding.status is Status.FAIL
+
+
+def test_unknown_runtime_scope_is_treated_as_runtime() -> None:
+    (finding,) = evaluate([("dev-tool", "1", "MPL-2.0")], POLICY, {"dev-tool"}, None)
+    assert finding.status is Status.FAIL

@@ -17,8 +17,9 @@ agencies. Scanned paper forms → validated structured data, with human verifica
 2. **Nothing leaves the premises at runtime:** no calls to external AI/OCR APIs, telemetry or model hubs.
    Models ship with the release.
 3. **Check the license before adding any dependency, model, dataset, font or tool**, and record it in
-   `docs/licenses.md`. Allowed by default: Apache-2.0, MIT, BSD, PostgreSQL, OFL. Anything else (GPL, AGPL,
-   LGPL, MPL, SSPL, BSL, source-available, research-only) → stop and ask.
+   `docs/licenses.md`. Allowed by default: Apache-2.0, MIT, BSD, PostgreSQL, OFL, PSF-2.0. MPL/LGPL/EPL
+   only for development tools that are never shipped or modified (ADR 0013). Anything else (GPL,
+   AGPL, SSPL, BSL, source-available, research-only, or weak copyleft in shipped code) → stop and ask.
    Known exclusions: MinIO, Redis ≥ 7.4, HashiCorp Vault (BSL), PyMuPDF and Ghostscript (AGPL).
 4. **Models load only from signed, hash-verified ONNX or safetensors artifacts.** Never pickle.
 5. **PII never appears in logs, traces, metric labels, error messages or crash dumps.**

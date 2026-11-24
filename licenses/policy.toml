@@ -2,7 +2,8 @@
 # Human-readable register: docs/licenses.md. Every installed package must appear there too.
 
 [policy]
-# Default allowlist (BUILD_PLAN §1 rule 5). Changing this list needs human approval.
+# Default allowlist (BUILD_PLAN §1 rule 5; PSF-2.0 added 2026-11-24, ADR 0013).
+# Changing this list needs human approval.
 allowed = [
   "Apache-2.0",
   "MIT",
@@ -10,7 +11,20 @@ allowed = [
   "BSD-3-Clause",
   "PostgreSQL",
   "OFL-1.1",
+  "PSF-2.0",
 ]
+# Weak copyleft, allowed only for development and CI tools that are never shipped and never
+# modified (approved 2026-11-24, ADR 0013). In the runtime closure these still fail.
+dev_only_allowed = [
+  "MPL-2.0",
+  "LGPL-2.1-only",
+  "LGPL-2.1-or-later",
+  "LGPL-3.0-only",
+  "LGPL-3.0-or-later",
+  "EPL-2.0",
+]
+# Packages whose dependency closure is shipped. Everything else installed is development-only.
+runtime_roots = ["ocricr"]
 # SPDX license exceptions accepted after "WITH" when the base license is allowed.
 allowed_exceptions = ["LLVM-exception"]
 # Workspace packages (our own code) are not checked.
@@ -28,18 +42,3 @@ ignore = ["ocricr", "ocr-icr-workspace"]
 license = "BSD-3-Clause"
 note = "Metadata says only 'BSD'; LICENSE file contains the 3-clause text (checked 2026-11-24)."
 scope = "dev"
-
-[packages.pathspec]
-status = "pending"
-scope = "dev"
-reference = "Phase 0 plan §2 item 3; ADR 0003"
-
-[packages.distlib]
-status = "pending"
-scope = "dev"
-reference = "ADR 0003: proposal to allow PSF-2.0"
-
-[packages.typing-extensions]
-status = "pending"
-scope = "runtime"
-reference = "ADR 0003: proposal to allow PSF-2.0"
