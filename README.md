@@ -6,10 +6,10 @@ at Bangladeshi banks.
 
 ## Status
 
-Phase 0 (foundations, data and evaluation), planning. No product code yet.
+Phase 0 (foundations, data and evaluation): part 0a (synthetic data, tooling, evaluation) in progress.
 
 ## Documents
 
 - [Build plan](docs/BUILD_PLAN.md): product context, fixed decisions, architecture, security, phases.
-- [Phase 0 plan](docs/plans/phase-0.md): low-level plan for the current phase (awaiting approval).
+- [Phase 0 plan](docs/plans/phase-0.md): low-level plan for the current phase (approved).
 - [CLAUDE.md](CLAUDE.md): operating rules for coding agents working in this repository.
