@@ -2,6 +2,7 @@
 
 synthgen template --form forms/demo-aof
 synthgen generate --form forms/demo-aof --count 100 --seed 42 --writers 20 --out out/synth
+    [--profile none|clean|typical|harsh] [--no-edge-cases]
 """
 
 from __future__ import annotations
@@ -10,8 +11,9 @@ import argparse
 import sys
 from pathlib import Path
 
-from synthgen.config import load_config
+from synthgen.config import EdgeCaseRates, load_config
 from synthgen.generate import generate_dataset
+from synthgen.scan import PROFILES
 from synthgen.template import (
     load_bundle,
     update_template_hashes,
@@ -36,14 +38,24 @@ def _generate(args: argparse.Namespace) -> int:
     root: Path = args.form
     bundle = load_bundle(root)
     config = load_config(root / "synth.yaml")
+    if args.no_edge_cases:
+        config = config.model_copy(update={"edge_cases": EdgeCaseRates.none()})
     command = (
         f"synthgen generate --form {root.as_posix()} --count {args.count} --seed {args.seed} "
-        f"--writers {args.writers}"
+        f"--writers {args.writers} --profile {args.profile}"
+        + (" --no-edge-cases" if args.no_edge_cases else "")
     )
     manifest = generate_dataset(
-        bundle, config, count=args.count, seed=args.seed, writer_count=args.writers,
-        out=args.out, command=command, dataset_id=args.dataset_id,
-    )  # fmt: skip
+        bundle,
+        config,
+        count=args.count,
+        seed=args.seed,
+        writer_count=args.writers,
+        out=args.out,
+        command=command,
+        dataset_id=args.dataset_id,
+        profile=PROFILES[args.profile],
+    )
     counts = ", ".join(f"{s.value}={n}" for s, n in manifest.split_counts().items())
     sys.stdout.write(f"wrote {len(manifest.items)} items to {args.out} ({counts})\n")
     return 0
@@ -62,6 +74,12 @@ def build_parser() -> argparse.ArgumentParser:
     generate.add_argument("--writers", type=int, default=20)
     generate.add_argument("--out", type=Path, required=True)
     generate.add_argument("--dataset-id", default="synthetic")
+    generate.add_argument(
+        "--profile", choices=sorted(PROFILES), default="typical", help="scanner simulation"
+    )
+    generate.add_argument(
+        "--no-edge-cases", action="store_true", help="disable injected form problems"
+    )
     generate.set_defaults(handler=_generate)
     return parser
 
