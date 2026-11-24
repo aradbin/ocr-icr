@@ -4,18 +4,30 @@ Every dependency, model, dataset, font and external tool is recorded here before
 (BUILD_PLAN §1 rule 5). CI (`tools/ci/check_licenses.py`, ADR 0011) checks every installed Python package
 against this register and `licenses/policy.toml`: a package missing from the tables below fails the build.
 
-**Default allowlist:** Apache-2.0, MIT, BSD (2- and 3-clause), PostgreSQL, OFL-1.1 (fonts).
-Anything else needs explicit human approval, recorded in the *Approval* column with the date.
+**Default allowlist:** Apache-2.0, MIT, BSD (2- and 3-clause), PostgreSQL, OFL-1.1 (fonts), PSF-2.0
+(added 2026-11-24, ADR 0013).
+**Development and CI tools only** (never shipped, never modified): MPL-2.0, LGPL-2.1, LGPL-3.0, EPL-2.0
+(ADR 0013). CI fails if a package under these licenses enters the runtime dependency closure.
+Anything else needs explicit human approval, recorded in the *Status* column with the date.
 
 **Scope values:** `runtime` (shipped in a product image or installer), `dev` (development and CI only,
 never shipped), `build` (needed to build artifacts, not shipped).
 
-**Status values:** `allowed` (license on the default allowlist), `approved YYYY-MM-DD` (human approved),
-`pending` (waiting for a human decision; see the linked question), `rejected`.
+**Status values:** `allowed` (license on the default allowlist), `dev-only` (weak copyleft in a
+development tool, ADR 0013), `approved YYYY-MM-DD` (human approved), `pending` (waiting for a human
+decision; see the linked question), `rejected`.
 
 ## Runtime dependencies
 
-None yet.
+| Package | License | Scope | Pulled in by | Status |
+|---|---|---|---|---|
+| annotated-types | MIT | runtime | pydantic | allowed |
+| pydantic | MIT | runtime | direct (ADR 0012) | allowed |
+| pydantic_core | MIT | runtime | pydantic | allowed |
+| pydantic-settings | MIT | runtime | direct (ADR 0012) | allowed |
+| python-dotenv | BSD-3-Clause | runtime | pydantic-settings | allowed |
+| typing-inspection | MIT | runtime | pydantic | allowed |
+| typing_extensions | PSF-2.0 | runtime | pydantic, pydantic_core | allowed |
 
 ## Python development and build dependencies
 
@@ -28,7 +40,7 @@ changed between versions.
 | cfgv | MIT | dev | pre-commit | allowed |
 | click | BSD-3-Clause | dev | import-linter | allowed |
 | coverage | Apache-2.0 | dev | direct | allowed |
-| distlib | PSF-2.0 | dev | virtualenv ← pre-commit | **pending** (ADR 0003: proposal to allow PSF-2.0) |
+| distlib | PSF-2.0 | dev | virtualenv ← pre-commit | allowed |
 | filelock | MIT | dev | virtualenv | allowed |
 | grimp | BSD-2-Clause | dev | import-linter | allowed |
 | hatchling | MIT | build | build backend | allowed |
@@ -42,7 +54,7 @@ changed between versions.
 | mypy_extensions | MIT | dev | mypy | allowed |
 | nodeenv | BSD-3-Clause | dev | pre-commit | allowed |
 | packaging | Apache-2.0 OR BSD-2-Clause | dev | pytest | allowed |
-| pathspec | MPL-2.0 | dev | mypy | **pending** (Phase 0 plan §2 item 3; ADR 0003) |
+| pathspec | MPL-2.0 | dev | mypy | dev-only |
 | platformdirs | MIT | dev | virtualenv | allowed |
 | pluggy | MIT | dev | pytest | allowed |
 | pre-commit | MIT | dev | direct | allowed |
@@ -53,14 +65,13 @@ changed between versions.
 | PyYAML | MIT | dev | pre-commit | allowed |
 | rich | MIT | dev | import-linter | allowed |
 | ruff | MIT | dev | direct | allowed |
-| typing_extensions | PSF-2.0 | dev (runtime once Pydantic is added) | mypy | **pending** (ADR 0003: proposal to allow PSF-2.0) |
 | virtualenv | MIT | dev | pre-commit | allowed |
 
 ## Tools and CI actions
 
 | Tool | License | Scope | Status |
 |---|---|---|---|
-| CPython 3.13 | PSF-2.0 | runtime | **pending** (same PSF-2.0 proposal; the interpreter itself is unavoidable) |
+| CPython 3.13 | PSF-2.0 | runtime | allowed |
 | uv | MIT OR Apache-2.0 | dev, build | allowed |
 | actions/checkout | MIT | dev (CI) | allowed |
 | actions/upload-artifact | MIT | dev (CI) | allowed |
@@ -73,8 +84,7 @@ changed between versions.
 
 | Candidate | License | Reason |
 |---|---|---|
-| hypothesis | MPL-2.0 | Waiting for Phase 0 plan §2 item 3 |
-| Semgrep CE | LGPL-2.1 engine; separate rules license | Waiting for Phase 0 plan §2 item 3 (ADR 0011) |
+| Semgrep CE rule sets | Semgrep Rules License (source-available) | Not covered by ADR 0013; engine alone would be allowed in CI |
 | trufflehog | AGPL-3.0 | Copyleft; gitleaks chosen (ADR 0011) |
 | Renovate (self-hosted) | AGPL-3.0 | Copyleft; Dependabot chosen (ADR 0011) |
 | MinIO | AGPL-3.0; community binaries discontinued | BUILD_PLAN §2.2 |

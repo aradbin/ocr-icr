@@ -1,6 +1,6 @@
 # 0003. Python 3.13 and the development toolchain
 
-- **Status:** Accepted, except where noted under "Pending approval"
+- **Status:** Accepted (pending items resolved by ADR 0013 on 2026-11-24)
 - **Date:** 2026-11-24
 - **Deciders:** human (Phase 0 plan approval); agent
 - **Related:** BUILD_PLAN §2.2, §1 rule 5; ADR 0002
@@ -53,7 +53,7 @@ change.
 | Git hooks | pre-commit (local hooks only) | MIT | Hooks call the locked tool versions, so no hook repositories are downloaded |
 | Build backend | hatchling | MIT | Simple, standards-based |
 
-## Pending approval
+## Pending approval (resolved 2026-11-24 by ADR 0013: both approved)
 
 Two transitive development dependencies carry licenses outside the BUILD_PLAN default allowlist. They
 are development-only (not shipped in any runtime image) and used unmodified:

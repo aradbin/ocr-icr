@@ -7,6 +7,9 @@ Run in CI after ``uv sync --locked --all-groups``::
 Fails (exit 1) when a package's license is unknown, not on the allowlist and not approved,
 explicitly rejected, or when the package is missing from ``docs/licenses.md``. Packages marked
 ``pending`` in the policy pass but are reported on every run.
+
+Licenses in ``dev_only_allowed`` (weak copyleft, ADR 0013) pass only for packages outside the
+runtime dependency closure of ``runtime_roots``; the same license in the runtime closure fails.
 """
 
 from __future__ import annotations
@@ -22,6 +25,8 @@ from enum import StrEnum
 from importlib.metadata import Distribution, distributions
 from pathlib import Path
 from typing import Any
+
+from packaging.requirements import Requirement
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -166,14 +171,45 @@ def registered_packages(register_markdown: str) -> set[str]:
     return names
 
 
+def runtime_closure(roots: Iterable[str], requires: Mapping[str, list[str]]) -> set[str]:
+    """Normalized names of ``roots`` and everything they need at runtime (extras followed).
+
+    ``requires`` maps package names to their ``Requires-Dist`` strings.
+    """
+    requires = {normalize_name(k): v for k, v in requires.items()}
+    seen: set[str] = set()
+    pending: list[tuple[str, frozenset[str]]] = [(normalize_name(r), frozenset()) for r in roots]
+    visited: set[tuple[str, frozenset[str]]] = set()
+    while pending:
+        name, extras = pending.pop()
+        if (name, extras) in visited:
+            continue
+        visited.add((name, extras))
+        seen.add(name)
+        for spec in requires.get(name, []):
+            req = Requirement(spec)
+            active = req.marker is None or any(
+                req.marker.evaluate({"extra": e}) for e in (extras or {""})
+            )
+            if active:
+                pending.append((normalize_name(req.name), frozenset(req.extras)))
+    return seen
+
+
 def evaluate(
     packages: Iterable[tuple[str, str, str | None]],
     policy: Mapping[str, Any],
     registered: set[str],
+    runtime: set[str] | None = None,
 ) -> list[Finding]:
-    """Evaluate (name, version, metadata license) triples against the policy and register."""
+    """Evaluate (name, version, metadata license) triples against the policy and register.
+
+    ``runtime`` holds the normalized names in the runtime closure; None treats every package as
+    runtime (the strictest interpretation).
+    """
     rules = policy.get("policy", {})
     allowed = set(rules.get("allowed", []))
+    dev_allowed = allowed | set(rules.get("dev_only_allowed", []))
     exceptions = set(rules.get("allowed_exceptions", []))
     ignored = {normalize_name(n) for n in rules.get("ignore", [])}
     overrides = {normalize_name(k): v for k, v in policy.get("packages", {}).items()}
@@ -204,16 +240,23 @@ def evaluate(
         elif license_expr == "UNKNOWN":
             findings.append(finding(Status.FAIL, "license unknown: add an override to the policy"))
         else:
+            is_runtime = runtime is None or key in runtime
             try:
                 ok = expression_allowed(license_expr, allowed, exceptions)
+                dev_ok = expression_allowed(license_expr, dev_allowed, exceptions)
             except ValueError as exc:
                 findings.append(finding(Status.FAIL, str(exc)))
                 continue
-            findings.append(
-                finding(Status.OK, "allowlisted")
-                if ok
-                else finding(Status.FAIL, "not on allowlist: needs human approval")
-            )
+            if ok:
+                findings.append(finding(Status.OK, "allowlisted"))
+            elif dev_ok and not is_runtime:
+                findings.append(finding(Status.OK, "dev-only weak copyleft (ADR 0013)"))
+            elif dev_ok:
+                findings.append(
+                    finding(Status.FAIL, "weak copyleft in the runtime closure: needs approval")
+                )
+            else:
+                findings.append(finding(Status.FAIL, "not on allowlist: needs human approval"))
     return findings
 
 
@@ -233,10 +276,11 @@ def main(argv: list[str] | None = None) -> int:
 
     policy = tomllib.loads(args.policy.read_text(encoding="utf-8"))
     registered = registered_packages(args.register.read_text(encoding="utf-8"))
-    installed = [
-        (str(d.metadata["Name"]), d.version, license_from_metadata(d)) for d in distributions()
-    ]
-    findings = evaluate(installed, policy, registered)
+    dists = list(distributions())
+    installed = [(str(d.metadata["Name"]), d.version, license_from_metadata(d)) for d in dists]
+    requires = {str(d.metadata["Name"]): d.requires or [] for d in dists}
+    runtime = runtime_closure(policy.get("policy", {}).get("runtime_roots", []), requires)
+    findings = evaluate(installed, policy, registered, runtime)
     report = render(findings)
 
     sys.stdout.write(report + "\n")

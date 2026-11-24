@@ -5,7 +5,7 @@
 | **Status** | **Approved** by the human on 2026-11-24. Phase 0a in progress. |
 | **Plan version** | 0.1 (2026-11-24) |
 | **Source** | `docs/BUILD_PLAN.md`: §7 Phase 0, plus §1, §2, §5.3, §6 and §8 |
-| **Open inputs** | §2 items 3–9. Until item 3 is answered, no MPL/LGPL/EPL tool is adopted; each one that becomes a serious candidate is raised individually. |
+| **Open inputs** | §2 items 4–9. |
 
 ---
 
@@ -37,7 +37,7 @@ arrive during the phase.
 |---|---|---|---|
 | 1 | Approve this plan (or tell me what to change). | BUILD_PLAN §1 rule 4. | **Answered 2026-11-24:** approved. |
 | 2 | Is GitHub Actions acceptable for CI? Is the repo private? | CI design. Some scanners (e.g. CodeQL) are free only for public repos or need GitHub Advanced Security on private ones. | **Answered 2026-11-24:** GitHub Actions approved. The repo is private, so CodeQL is not used; SAST uses Bandit and ruff's security rules. |
-| 3 | Approve the license policy additions in §5.3 (weak-copyleft MPL/LGPL build tools; whether CI-only tools follow the same rules as shipped code). | BUILD_PLAN §1 rule 5. Affects the scanner and secrets-manager choices. | Open. Until answered, these tools are not used. |
+| 3 | Approve the license policy additions in §5.3 (weak-copyleft MPL/LGPL build tools; whether CI-only tools follow the same rules as shipped code). | BUILD_PLAN §1 rule 5. Affects the scanner and secrets-manager choices. | **Answered 2026-11-24:** weak copyleft allowed for development tools that are never shipped or modified; PSF-2.0 added to the allowlist (ADR 0013). |
 | 4 | Pilot bank, AOF version(s), number of sample forms, data-sharing terms (open question 1). | Defines the golden set and labeling work. | 0b |
 | 5 | **Where real data is handled**: at the bank, in your secured lab, or both. This is related to open question 8 (training location). | Labeling, golden set and the baseline report run there. Determines how 0b code is deployed. | 0b |
 | 6 | Golden set size (my proposal is in §11; it follows from the statistics needed to prove 99.5% accuracy). | Determines labeling effort and bank sample size. | 0b |
