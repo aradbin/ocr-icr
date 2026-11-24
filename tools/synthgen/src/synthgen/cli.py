@@ -1,4 +1,8 @@
-"""Command line: ``synthgen template --form forms/demo-aof`` (step 7 adds ``generate``)."""
+"""Command line.
+
+synthgen template --form forms/demo-aof
+synthgen generate --form forms/demo-aof --count 100 --seed 42 --writers 20 --out out/synth
+"""
 
 from __future__ import annotations
 
@@ -6,6 +10,8 @@ import argparse
 import sys
 from pathlib import Path
 
+from synthgen.config import load_config
+from synthgen.generate import generate_dataset
 from synthgen.template import (
     load_bundle,
     update_template_hashes,
@@ -26,12 +32,37 @@ def _template(args: argparse.Namespace) -> int:
     return 0
 
 
+def _generate(args: argparse.Namespace) -> int:
+    root: Path = args.form
+    bundle = load_bundle(root)
+    config = load_config(root / "synth.yaml")
+    command = (
+        f"synthgen generate --form {root.as_posix()} --count {args.count} --seed {args.seed} "
+        f"--writers {args.writers}"
+    )
+    manifest = generate_dataset(
+        bundle, config, count=args.count, seed=args.seed, writer_count=args.writers,
+        out=args.out, command=command, dataset_id=args.dataset_id,
+    )  # fmt: skip
+    counts = ", ".join(f"{s.value}={n}" for s, n in manifest.split_counts().items())
+    sys.stdout.write(f"wrote {len(manifest.items)} items to {args.out} ({counts})\n")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="synthgen", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     template = sub.add_parser("template", help="render blank template pages and printable PDF")
     template.add_argument("--form", type=Path, required=True, help="form directory")
     template.set_defaults(handler=_template)
+    generate = sub.add_parser("generate", help="generate filled forms with ground truth")
+    generate.add_argument("--form", type=Path, required=True, help="form directory")
+    generate.add_argument("--count", type=int, required=True)
+    generate.add_argument("--seed", type=int, default=0)
+    generate.add_argument("--writers", type=int, default=20)
+    generate.add_argument("--out", type=Path, required=True)
+    generate.add_argument("--dataset-id", default="synthetic")
+    generate.set_defaults(handler=_generate)
     return parser
 
 

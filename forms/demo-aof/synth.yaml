@@ -1,0 +1,30 @@
+# Synthetic value generation for the demo form (tools/synthgen). Configuration, not code:
+# generators are generic; this file says which one fills which field.
+# Fields not listed get a default by type (checkbox: random tick, radio: random option,
+# date: random recent date, photo/signature: present). Optional fields are left empty at empty_rate.
+reference_date: "2026-01-15"   # "today" for dates and ages
+default_empty_rate: 0.3        # share of optional fields left blank
+fields:
+  branch_name: {generator: choice, params: {values: [Gulshan, Motijheel, Dhanmondi, Uttara, Mirpur, Agrabad, Zindabazar, Shaheb Bazar, Khulna Sadar, Rangpur Sadar]}}
+  application_date: {generator: date, params: {min_days_ago: 0, max_days_ago: 60}}
+  applicant_name: {generator: person_name, params: {max_length: 30}}
+  father_name: {generator: person_name, params: {gender: male, max_length: 40}}
+  mother_name: {generator: person_name, params: {gender: female, max_length: 40}}
+  spouse_name: {generator: person_name, params: {opposite_gender_of: applicant_name, max_length: 40}}
+  date_of_birth: {generator: date, params: {min_age_years: 18, max_age_years: 85}}
+  gender: {generator: attribute_of, params: {field: applicant_name, attribute: gender, override_value: third_gender, override_rate: 0.01}}
+  nid_number: {generator: digits, params: {lengths: [10, 13, 17]}}
+  mobile_number: {generator: mobile_bd}
+  email: {generator: email, empty_rate: 0.5}
+  present_address: {generator: address}
+  permanent_address: {generator: address}
+  occupation: {generator: choice, params: {values: [Service, Business, Teacher, Student, Farmer, Doctor, Engineer, Homemaker, Retired, Self employed]}}
+  monthly_income: {generator: amount, params: {min: 8000, max: 500000, round_to: 500}}
+  initial_deposit: {generator: amount, params: {min: 500, max: 2000000, round_to: 100}}
+  nominee_name: {generator: person_name, params: {max_length: 40}}
+  nominee_relationship: {generator: choice, params: {values: [Father, Mother, Spouse, Son, Daughter, Brother, Sister]}}
+  nominee_share_percent: {generator: choice, params: {values: ["100", "100", "100", "50", "40", "60", "25"]}}
+  nominee_date_of_birth: {generator: date, params: {min_age_years: 1, max_age_years: 85}}
+  nominee_nid_number: {generator: digits, params: {lengths: [10, 13, 17]}}
+  declaration_date: {generator: same_as, params: {field: application_date}}
+  account_number: {generator: digits, params: {lengths: [13]}, empty_rate: 0.2}
