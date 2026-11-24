@@ -1,0 +1,383 @@
+# Form Definition: fictional "Demo Bank" individual account opening form (synthetic test bed).
+# Demo Bank Limited does not exist; this form imitates no real bank's design.
+# Coordinates in millimetres from the page's top-left corner (ADR 0006).
+# Criticality follows BUILD_PLAN §2.6 (provisional, to be confirmed with the pilot bank).
+# Validator and normalizer names refer to plugins planned for Phase 2.
+# Template hashes are written by: synthgen template --form forms/demo-aof
+schema_version: "0.1.0"
+form_id: demo_bank.aof_individual
+version: "1.0.0"
+title:
+  en: Demo Bank account opening form (individual)
+document_type: account_opening_form
+identification:
+  qr_payload: DEMOBANK-AOF-1.0.0
+  title_text: [DEMO BANK LIMITED, ACCOUNT OPENING FORM (INDIVIDUAL)]
+accuracy_targets: {critical: 0.995, standard: 0.98}
+qa_sample_rate: 0.02
+
+pages:
+  - number: 1
+    size_mm: {width: 210, height: 297}
+    template: {path: template/page-1.png, sha256: "b4911e719e9ad5463434abbf843a5e6bc0c039d05524573d220d2937b92dbb83", dpi: 300}
+    anchors:
+      - {id: corner_tl, kind: corner_mark, region: {x: 6, y: 6, width: 6, height: 6}}
+      - {id: corner_tr, kind: corner_mark, region: {x: 198, y: 6, width: 6, height: 6}}
+      - {id: corner_bl, kind: corner_mark, region: {x: 6, y: 285, width: 6, height: 6}}
+      - {id: corner_br, kind: corner_mark, region: {x: 198, y: 285, width: 6, height: 6}}
+      - {id: form_qr, kind: qr_code, region: {x: 170, y: 11, width: 22, height: 22}}
+  - number: 2
+    size_mm: {width: 210, height: 297}
+    template: {path: template/page-2.png, sha256: "0cfccd09c8ca215e716800b7a7db9ecb9af4660f209c361467478d41f45ab1d4", dpi: 300}
+    anchors:
+      - {id: corner_tl, kind: corner_mark, region: {x: 6, y: 6, width: 6, height: 6}}
+      - {id: corner_tr, kind: corner_mark, region: {x: 198, y: 6, width: 6, height: 6}}
+      - {id: corner_bl, kind: corner_mark, region: {x: 6, y: 285, width: 6, height: 6}}
+      - {id: corner_br, kind: corner_mark, region: {x: 198, y: 285, width: 6, height: 6}}
+
+fields:
+  # ---------------------------------------------------------------- page 1: application
+  - name: branch_name
+    label: {en: Branch}
+    page: 1
+    region: {x: 15, y: 43, width: 95, height: 7}
+    spec: {type: text_line, max_length: 40}
+    script: latin
+    charset: latin_text
+    required: true
+    pii: none
+    normalizers: [{name: collapse_whitespace}, {name: uppercase}]
+    group: application
+  - name: application_date
+    label: {en: Date (DD MM YYYY)}
+    page: 1
+    region: {x: 140, y: 43, width: 48, height: 7}
+    spec: {type: date, layout: char_boxes, box_count: 8}
+    script: latin
+    required: true
+    pii: none
+    validators: [{name: valid_date}]
+    group: application
+  - name: account_type
+    label: {en: Account type (tick one)}
+    page: 1
+    region: {x: 15, y: 60, width: 180, height: 7}
+    spec:
+      type: radio_group
+      options:
+        - {value: savings, label: {en: Savings}, region: {x: 17, y: 61, width: 5, height: 5}}
+        - {value: current, label: {en: Current}, region: {x: 62, y: 61, width: 5, height: 5}}
+        - {value: snd, label: {en: Short notice deposit (SND)}, region: {x: 107, y: 61, width: 5, height: 5}}
+    script: none
+    required: true
+    criticality: critical
+    pii: financial
+    group: application
+
+  # ---------------------------------------------------------------- page 1: applicant
+  - name: applicant_name
+    label: {en: "Full name (CAPITAL LETTERS, one letter per box)"}
+    page: 1
+    region: {x: 15, y: 80, width: 180, height: 7}
+    spec: {type: char_boxes, count: 30}
+    script: latin
+    charset: latin_upper
+    required: true
+    pii: personal
+    normalizers: [{name: collapse_whitespace}]
+    group: applicant
+  - name: father_name
+    label: {en: "Father's name"}
+    page: 1
+    region: {x: 15, y: 93, width: 140, height: 7}
+    spec: {type: text_line, max_length: 60}
+    script: latin
+    charset: latin_text
+    required: true
+    pii: personal
+    normalizers: [{name: collapse_whitespace}, {name: uppercase}]
+    group: applicant
+  - name: mother_name
+    label: {en: "Mother's name"}
+    page: 1
+    region: {x: 15, y: 106, width: 140, height: 7}
+    spec: {type: text_line, max_length: 60}
+    script: latin
+    charset: latin_text
+    required: true
+    pii: personal
+    normalizers: [{name: collapse_whitespace}, {name: uppercase}]
+    group: applicant
+  - name: spouse_name
+    label: {en: "Spouse's name (if any)"}
+    page: 1
+    region: {x: 15, y: 119, width: 140, height: 7}
+    spec: {type: text_line, max_length: 60}
+    script: latin
+    charset: latin_text
+    pii: personal
+    normalizers: [{name: collapse_whitespace}, {name: uppercase}]
+    group: applicant
+  - name: date_of_birth
+    label: {en: Date of birth (DD MM YYYY)}
+    page: 1
+    region: {x: 15, y: 132, width: 48, height: 7}
+    spec: {type: date, layout: char_boxes, box_count: 8}
+    script: latin
+    required: true
+    criticality: critical
+    pii: personal
+    validators: [{name: valid_date}, {name: not_in_future}]
+    group: applicant
+  - name: gender
+    label: {en: Gender}
+    page: 1
+    region: {x: 75, y: 132, width: 80, height: 7}
+    spec:
+      type: radio_group
+      options:
+        - {value: male, label: {en: Male}, region: {x: 77, y: 133, width: 5, height: 5}}
+        - {value: female, label: {en: Female}, region: {x: 100, y: 133, width: 5, height: 5}}
+        - {value: third_gender, label: {en: Third gender}, region: {x: 125, y: 133, width: 5, height: 5}}
+    script: none
+    required: true
+    pii: personal
+    group: applicant
+  - name: applicant_photo
+    label: {en: "Applicant's photo"}
+    page: 1
+    region: {x: 160, y: 91, width: 35, height: 45}
+    spec: {type: photo}
+    script: none
+    required: true
+    pii: biometric
+    group: applicant
+  - name: nid_number
+    label: {en: National ID (NID) number}
+    page: 1
+    region: {x: 15, y: 147, width: 102, height: 7}
+    spec: {type: char_boxes, count: 17}
+    script: latin
+    charset: digits
+    required: true
+    criticality: critical
+    pii: government_id
+    normalizers: [{name: digits_only}]
+    validators: [{name: nid_format, params: {lengths: [10, 13, 17]}}]
+    group: applicant
+  - name: mobile_number
+    label: {en: Mobile number}
+    page: 1
+    region: {x: 127, y: 147, width: 66, height: 7}
+    spec: {type: char_boxes, count: 11}
+    script: latin
+    charset: digits
+    required: true
+    criticality: critical
+    pii: contact
+    normalizers: [{name: digits_only}]
+    validators: [{name: bd_mobile_format}]
+    group: applicant
+  - name: email
+    label: {en: Email (if any)}
+    page: 1
+    region: {x: 15, y: 160, width: 180, height: 7}
+    spec: {type: text_line, max_length: 60}
+    script: latin
+    charset: latin_text
+    pii: contact
+    normalizers: [{name: lowercase}, {name: strip_spaces}]
+    validators: [{name: email_format}]
+    group: applicant
+  - name: present_address
+    label: {en: Present address}
+    page: 1
+    region: {x: 15, y: 173, width: 180, height: 7}
+    spec: {type: text_line, max_length: 90}
+    script: latin
+    charset: latin_text
+    required: true
+    pii: personal
+    normalizers: [{name: collapse_whitespace}, {name: uppercase}]
+    group: applicant
+  - name: permanent_address
+    label: {en: Permanent address}
+    page: 1
+    region: {x: 15, y: 186, width: 180, height: 7}
+    spec: {type: text_line, max_length: 90}
+    script: latin
+    charset: latin_text
+    required: true
+    pii: personal
+    normalizers: [{name: collapse_whitespace}, {name: uppercase}]
+    group: applicant
+  - name: occupation
+    label: {en: Occupation}
+    page: 1
+    region: {x: 15, y: 199, width: 90, height: 7}
+    spec: {type: text_line, max_length: 40}
+    script: latin
+    charset: latin_text
+    required: true
+    pii: personal
+    normalizers: [{name: collapse_whitespace}, {name: uppercase}]
+    group: applicant
+  - name: monthly_income
+    label: {en: Monthly income (BDT)}
+    page: 1
+    region: {x: 115, y: 199, width: 48, height: 7}
+    spec: {type: char_boxes, count: 8}
+    script: latin
+    charset: digits
+    pii: financial
+    normalizers: [{name: digits_only}]
+    group: applicant
+
+  # ---------------------------------------------------------------- page 1: services and deposit
+  - {name: service_debit_card, label: {en: Debit card}, page: 1, region: {x: 17, y: 217, width: 5, height: 5}, spec: {type: checkbox}, script: none, pii: none, group: services}
+  - {name: service_sms_alerts, label: {en: SMS alerts}, page: 1, region: {x: 62, y: 217, width: 5, height: 5}, spec: {type: checkbox}, script: none, pii: none, group: services}
+  - {name: service_internet_banking, label: {en: Internet banking}, page: 1, region: {x: 107, y: 217, width: 5, height: 5}, spec: {type: checkbox}, script: none, pii: none, group: services}
+  - {name: service_cheque_book, label: {en: Cheque book}, page: 1, region: {x: 152, y: 217, width: 5, height: 5}, spec: {type: checkbox}, script: none, pii: none, group: services}
+  - name: initial_deposit
+    label: {en: Initial deposit amount (BDT)}
+    page: 1
+    region: {x: 15, y: 240, width: 60, height: 7}
+    spec: {type: char_boxes, count: 10}
+    script: latin
+    charset: digits
+    required: true
+    criticality: critical
+    pii: financial
+    normalizers: [{name: digits_only}]
+    validators: [{name: positive_amount}]
+    group: deposit
+  - name: applicant_signature
+    label: {en: "Applicant's signature"}
+    page: 1
+    region: {x: 115, y: 236, width: 75, height: 22}
+    spec: {type: signature}
+    script: none
+    required: true
+    pii: biometric
+    group: deposit
+
+  # ---------------------------------------------------------------- page 2: nominee
+  - name: nominee_name
+    label: {en: "Nominee's name"}
+    page: 2
+    region: {x: 15, y: 52, width: 140, height: 7}
+    spec: {type: text_line, max_length: 60}
+    script: latin
+    charset: latin_text
+    required: true
+    criticality: critical
+    pii: personal
+    normalizers: [{name: collapse_whitespace}, {name: uppercase}]
+    group: nominee
+  - name: nominee_relationship
+    label: {en: Relationship with applicant}
+    page: 2
+    region: {x: 15, y: 65, width: 70, height: 7}
+    spec: {type: text_line, max_length: 30}
+    script: latin
+    charset: latin_text
+    required: true
+    criticality: critical
+    pii: personal
+    normalizers: [{name: collapse_whitespace}, {name: uppercase}]
+    group: nominee
+  - name: nominee_share_percent
+    label: {en: Share (%)}
+    page: 2
+    region: {x: 95, y: 65, width: 18, height: 7}
+    spec: {type: char_boxes, count: 3}
+    script: latin
+    charset: digits
+    required: true
+    criticality: critical
+    pii: financial
+    normalizers: [{name: digits_only}]
+    validators: [{name: integer_range, params: {min: 1, max: 100}}]
+    group: nominee
+  - name: nominee_date_of_birth
+    label: {en: "Nominee's date of birth (DD MM YYYY)"}
+    page: 2
+    region: {x: 15, y: 78, width: 48, height: 7}
+    spec: {type: date, layout: char_boxes, box_count: 8}
+    script: latin
+    required: true
+    criticality: critical
+    pii: personal
+    validators: [{name: valid_date}, {name: not_in_future}]
+    group: nominee
+  - name: nominee_nid_number
+    label: {en: "Nominee's NID number"}
+    page: 2
+    region: {x: 15, y: 91, width: 102, height: 7}
+    spec: {type: char_boxes, count: 17}
+    script: latin
+    charset: digits
+    required: true
+    criticality: critical
+    pii: government_id
+    normalizers: [{name: digits_only}]
+    validators: [{name: nid_format, params: {lengths: [10, 13, 17]}}]
+    group: nominee
+  - name: nominee_photo
+    label: {en: "Nominee's photo"}
+    page: 2
+    region: {x: 160, y: 48, width: 35, height: 45}
+    spec: {type: photo}
+    script: none
+    required: true
+    pii: biometric
+    group: nominee
+
+  # ---------------------------------------------------------------- page 2: declaration and bank use
+  - name: declaration_signature
+    label: {en: "Applicant's signature"}
+    page: 2
+    region: {x: 15, y: 132, width: 75, height: 22}
+    spec: {type: signature}
+    script: none
+    required: true
+    pii: biometric
+    group: declaration
+  - name: declaration_date
+    label: {en: Date (DD MM YYYY)}
+    page: 2
+    region: {x: 120, y: 140, width: 48, height: 7}
+    spec: {type: date, layout: char_boxes, box_count: 8}
+    script: latin
+    required: true
+    pii: none
+    validators: [{name: valid_date}]
+    group: declaration
+  - name: account_number
+    label: {en: Account number}
+    page: 2
+    region: {x: 17, y: 186, width: 78, height: 7}
+    spec: {type: char_boxes, count: 13}
+    script: latin
+    charset: digits
+    criticality: critical
+    pii: financial
+    normalizers: [{name: digits_only}]
+    group: bank_use
+  - name: officer_signature
+    label: {en: Authorized officer}
+    page: 2
+    region: {x: 118, y: 182, width: 72, height: 22}
+    spec: {type: signature}
+    script: none
+    pii: biometric
+    group: bank_use
+  - {name: kyc_verified, label: {en: KYC documents verified}, page: 2, region: {x: 17, y: 200, width: 5, height: 5}, spec: {type: checkbox}, script: none, pii: none, group: bank_use}
+
+cross_field_rules:
+  - id: applicant_is_adult
+    validator: {name: min_age, params: {years: 18}}
+    fields: [date_of_birth, application_date]
+  - id: nominee_is_not_applicant
+    validator: {name: values_differ}
+    fields: [nid_number, nominee_nid_number]

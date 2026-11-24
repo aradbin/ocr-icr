@@ -12,6 +12,19 @@ allowed = [
   "PostgreSQL",
   "OFL-1.1",
   "PSF-2.0",
+  # Permissive licenses of Pillow, NumPy and their bundled libraries (approved 2026-11-24, ADR 0014).
+  "MIT-CMU",
+  "HPND",
+  "Zlib",
+  "0BSD",
+  "CC0-1.0",
+  "ISC",
+  "Libpng",
+  "libpng-2.0",
+  "IJG",
+  "libtiff",
+  "FTL",
+  "BSD-3-Clause-Open-MPI",
 ]
 # Weak copyleft, allowed only for development and CI tools that are never shipped and never
 # modified (approved 2026-11-24, ADR 0013). In the runtime closure these still fail.
@@ -28,7 +41,7 @@ runtime_roots = ["ocricr"]
 # SPDX license exceptions accepted after "WITH" when the base license is allowed.
 allowed_exceptions = ["LLVM-exception"]
 # Workspace packages (our own code) are not checked.
-ignore = ["ocricr", "ocr-icr-workspace"]
+ignore = ["ocricr", "ocr-icr-workspace", "synthgen"]
 
 # Per-package decisions.
 #   license:   SPDX expression to use when package metadata is missing or ambiguous
@@ -41,4 +54,9 @@ ignore = ["ocricr", "ocr-icr-workspace"]
 [packages.nodeenv]
 license = "BSD-3-Clause"
 note = "Metadata says only 'BSD'; LICENSE file contains the 3-clause text (checked 2026-11-24)."
+scope = "dev"
+
+[packages.segno]
+license = "BSD-3-Clause"
+note = "Classifier says only 'BSD License'; LICENSE file contains the 3-clause text (checked 2026-11-24)."
 scope = "dev"
