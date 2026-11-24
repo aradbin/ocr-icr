@@ -1,0 +1,175 @@
+{
+  "$defs": {
+    "DatasetItem": {
+      "additionalProperties": false,
+      "properties": {
+        "form_id": {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+          "title": "Form Id",
+          "type": "string"
+        },
+        "form_version": {
+          "maxLength": 32,
+          "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+          "title": "Form Version",
+          "type": "string"
+        },
+        "ground_truth": {
+          "$ref": "#/$defs/FileRef"
+        },
+        "group_key": {
+          "pattern": "^[a-z0-9][a-z0-9_\\-]{0,63}$",
+          "title": "Group Key",
+          "type": "string"
+        },
+        "item_id": {
+          "pattern": "^[a-z0-9][a-z0-9_\\-]{0,63}$",
+          "title": "Item Id",
+          "type": "string"
+        },
+        "pages": {
+          "items": {
+            "$ref": "#/$defs/FileRef"
+          },
+          "minItems": 1,
+          "title": "Pages",
+          "type": "array"
+        },
+        "split": {
+          "$ref": "#/$defs/Split"
+        }
+      },
+      "required": [
+        "item_id",
+        "split",
+        "group_key",
+        "form_id",
+        "form_version",
+        "pages",
+        "ground_truth"
+      ],
+      "title": "DatasetItem",
+      "type": "object"
+    },
+    "DatasetProvenance": {
+      "enum": [
+        "synthetic",
+        "real-controlled"
+      ],
+      "title": "DatasetProvenance",
+      "type": "string"
+    },
+    "FileRef": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "FileRef",
+      "type": "object"
+    },
+    "Split": {
+      "enum": [
+        "train",
+        "dev",
+        "calibration",
+        "test"
+      ],
+      "title": "Split",
+      "type": "string"
+    }
+  },
+  "$id": "urn:ocricr:schema:dataset-manifest:0.1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "dataset_id": {
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "description": {
+      "default": "",
+      "maxLength": 2000,
+      "title": "Description",
+      "type": "string"
+    },
+    "generator": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Generator"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/$defs/DatasetItem"
+      },
+      "minItems": 1,
+      "title": "Items",
+      "type": "array"
+    },
+    "labeling_guide_version": {
+      "anyOf": [
+        {
+          "maxLength": 32,
+          "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Labeling Guide Version"
+    },
+    "provenance": {
+      "$ref": "#/$defs/DatasetProvenance"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "version": {
+      "maxLength": 32,
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "dataset_id",
+    "version",
+    "provenance",
+    "created_at",
+    "items"
+  ],
+  "title": "DatasetManifest",
+  "type": "object"
+}

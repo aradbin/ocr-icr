@@ -1,0 +1,998 @@
+{
+  "$defs": {
+    "Actor": {
+      "discriminator": {
+        "mapping": {
+          "human": "#/$defs/HumanActor",
+          "model": "#/$defs/ModelActor",
+          "rule": "#/$defs/RuleActor"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ModelActor"
+        },
+        {
+          "$ref": "#/$defs/RuleActor"
+        },
+        {
+          "$ref": "#/$defs/HumanActor"
+        }
+      ]
+    },
+    "Alignment": {
+      "additionalProperties": false,
+      "properties": {
+        "homography": {
+          "maxItems": 9,
+          "minItems": 9,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Homography",
+          "type": "array"
+        },
+        "quality": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Quality",
+          "type": "number"
+        }
+      },
+      "required": [
+        "quality",
+        "homography"
+      ],
+      "title": "Alignment",
+      "type": "object"
+    },
+    "CharAlternative": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "text": {
+          "maxLength": 16,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "confidence"
+      ],
+      "title": "CharAlternative",
+      "type": "object"
+    },
+    "CharDetail": {
+      "additionalProperties": false,
+      "description": "One grapheme cluster of the top candidate.",
+      "properties": {
+        "alternatives": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CharAlternative"
+          },
+          "title": "Alternatives",
+          "type": "array"
+        },
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "text": {
+          "maxLength": 16,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "confidence"
+      ],
+      "title": "CharDetail",
+      "type": "object"
+    },
+    "Classification": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "form_id": {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+          "title": "Form Id",
+          "type": "string"
+        },
+        "form_version": {
+          "maxLength": 32,
+          "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+          "title": "Form Version",
+          "type": "string"
+        },
+        "method": {
+          "enum": [
+            "qr_code",
+            "anchors",
+            "classifier",
+            "human"
+          ],
+          "title": "Method",
+          "type": "string"
+        }
+      },
+      "required": [
+        "form_id",
+        "form_version",
+        "confidence",
+        "method"
+      ],
+      "title": "Classification",
+      "type": "object"
+    },
+    "ComponentRef": {
+      "additionalProperties": false,
+      "description": "A pipeline component (model, algorithm, rule set) at an exact version.",
+      "properties": {
+        "artifact_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Artifact Sha256"
+        },
+        "name": {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9.+\\-]{0,63}$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "ComponentRef",
+      "type": "object"
+    },
+    "DocumentState": {
+      "enum": [
+        "received",
+        "preprocessed",
+        "classified",
+        "extracted",
+        "in_review",
+        "verified",
+        "exported",
+        "rejected",
+        "failed"
+      ],
+      "title": "DocumentState",
+      "type": "string"
+    },
+    "FieldLocation": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        },
+        "page_id": {
+          "title": "Page Id",
+          "type": "string"
+        },
+        "quad": {
+          "$ref": "#/$defs/Quad"
+        }
+      },
+      "required": [
+        "page_id",
+        "quad"
+      ],
+      "title": "FieldLocation",
+      "type": "object"
+    },
+    "FieldResult": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ValueCandidate"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "chars": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CharDetail"
+          },
+          "title": "Chars",
+          "type": "array"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        },
+        "final": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FinalValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "location": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FieldLocation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "name": {
+          "pattern": "^[a-z][a-z0-9_]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "reviews": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ReviewAction"
+          },
+          "title": "Reviews",
+          "type": "array"
+        },
+        "routing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RoutingDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "state": {
+          "$ref": "#/$defs/FieldState"
+        },
+        "validations": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ValidationOutcome"
+          },
+          "title": "Validations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "state"
+      ],
+      "title": "FieldResult",
+      "type": "object"
+    },
+    "FieldState": {
+      "enum": [
+        "extracted",
+        "auto_accepted",
+        "needs_review",
+        "reviewed",
+        "double_reviewed",
+        "final"
+      ],
+      "title": "FieldState",
+      "type": "string"
+    },
+    "FieldValue": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "FinalValue": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "normalized": {
+          "$ref": "#/$defs/FieldValue"
+        },
+        "produced_by": {
+          "$ref": "#/$defs/Actor"
+        },
+        "value": {
+          "$ref": "#/$defs/FieldValue"
+        }
+      },
+      "required": [
+        "value",
+        "normalized",
+        "produced_by",
+        "at"
+      ],
+      "title": "FinalValue",
+      "type": "object"
+    },
+    "HumanActor": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "human",
+          "default": "human",
+          "title": "Kind",
+          "type": "string"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "user_id"
+      ],
+      "title": "HumanActor",
+      "type": "object"
+    },
+    "ImageQuality": {
+      "additionalProperties": false,
+      "properties": {
+        "blur_score": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Blur Score"
+        },
+        "dpi_x": {
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Dpi X",
+          "type": "integer"
+        },
+        "dpi_y": {
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Dpi Y",
+          "type": "integer"
+        },
+        "is_blank": {
+          "default": false,
+          "title": "Is Blank",
+          "type": "boolean"
+        },
+        "skew_degrees": {
+          "maximum": 90.0,
+          "minimum": -90.0,
+          "title": "Skew Degrees",
+          "type": "number"
+        }
+      },
+      "required": [
+        "dpi_x",
+        "dpi_y",
+        "skew_degrees"
+      ],
+      "title": "ImageQuality",
+      "type": "object"
+    },
+    "ModelActor": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "$ref": "#/$defs/ComponentRef"
+        },
+        "kind": {
+          "const": "model",
+          "default": "model",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "component"
+      ],
+      "title": "ModelActor",
+      "type": "object"
+    },
+    "PageResult": {
+      "additionalProperties": false,
+      "properties": {
+        "alignment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Alignment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "form_page": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Form Page"
+        },
+        "height_px": {
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Height Px",
+          "type": "integer"
+        },
+        "image_key": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Image Key",
+          "type": "string"
+        },
+        "image_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Image Sha256",
+          "type": "string"
+        },
+        "page_id": {
+          "title": "Page Id",
+          "type": "string"
+        },
+        "quality": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImageQuality"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "role": {
+          "enum": [
+            "form_page",
+            "attachment",
+            "blank",
+            "unknown"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "source_index": {
+          "minimum": 0,
+          "title": "Source Index",
+          "type": "integer"
+        },
+        "width_px": {
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Width Px",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "page_id",
+        "source_index",
+        "role",
+        "image_key",
+        "image_sha256",
+        "width_px",
+        "height_px"
+      ],
+      "title": "PageResult",
+      "type": "object"
+    },
+    "Point": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "maximum": 100000.0,
+          "minimum": 0.0,
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "maximum": 100000.0,
+          "minimum": 0.0,
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "Point",
+      "type": "object"
+    },
+    "Quad": {
+      "additionalProperties": false,
+      "description": "Four corners (clockwise from top-left) in page-image pixels.",
+      "properties": {
+        "points": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Point"
+            },
+            {
+              "$ref": "#/$defs/Point"
+            },
+            {
+              "$ref": "#/$defs/Point"
+            },
+            {
+              "$ref": "#/$defs/Point"
+            }
+          ],
+          "title": "Points",
+          "type": "array"
+        }
+      },
+      "required": [
+        "points"
+      ],
+      "title": "Quad",
+      "type": "object"
+    },
+    "ReviewAction": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "confirm",
+            "correct",
+            "mark_illegible",
+            "mark_empty"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "actor": {
+          "title": "Actor",
+          "type": "string"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Ms"
+        },
+        "value": {
+          "$ref": "#/$defs/FieldValue"
+        }
+      },
+      "required": [
+        "actor",
+        "action",
+        "value",
+        "at"
+      ],
+      "title": "ReviewAction",
+      "type": "object"
+    },
+    "RoutingDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "reasons": {
+          "default": [],
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "route": {
+          "enum": [
+            "auto_accept",
+            "review",
+            "double_review"
+          ],
+          "title": "Route",
+          "type": "string"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threshold"
+        }
+      },
+      "required": [
+        "route"
+      ],
+      "title": "RoutingDecision",
+      "type": "object"
+    },
+    "RuleActor": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "rule",
+          "default": "rule",
+          "title": "Kind",
+          "type": "string"
+        },
+        "rule": {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+          "title": "Rule",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule"
+      ],
+      "title": "RuleActor",
+      "type": "object"
+    },
+    "StageRun": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "$ref": "#/$defs/ComponentRef"
+        },
+        "finished_at": {
+          "format": "date-time",
+          "title": "Finished At",
+          "type": "string"
+        },
+        "stage": {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+          "title": "Stage",
+          "type": "string"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "component",
+        "started_at",
+        "finished_at"
+      ],
+      "title": "StageRun",
+      "type": "object"
+    },
+    "StateChange": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Actor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "from_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DocumentState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "to_state": {
+          "$ref": "#/$defs/DocumentState"
+        }
+      },
+      "required": [
+        "from_state",
+        "to_state",
+        "at"
+      ],
+      "title": "StateChange",
+      "type": "object"
+    },
+    "ValidationOutcome": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Code"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "validator": {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+          "title": "Validator",
+          "type": "string"
+        }
+      },
+      "required": [
+        "validator",
+        "passed"
+      ],
+      "title": "ValidationOutcome",
+      "type": "object"
+    },
+    "ValueCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "source": {
+          "$ref": "#/$defs/ComponentRef"
+        },
+        "value": {
+          "$ref": "#/$defs/FieldValue"
+        }
+      },
+      "required": [
+        "value",
+        "confidence",
+        "source"
+      ],
+      "title": "ValueCandidate",
+      "type": "object"
+    }
+  },
+  "$id": "urn:ocricr:schema:document-result:0.1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "batch_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Batch Id"
+    },
+    "classification": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Classification"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "document_id": {
+      "title": "Document Id",
+      "type": "string"
+    },
+    "fields": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/FieldResult"
+      },
+      "title": "Fields",
+      "type": "array"
+    },
+    "history": {
+      "items": {
+        "$ref": "#/$defs/StateChange"
+      },
+      "minItems": 1,
+      "title": "History",
+      "type": "array"
+    },
+    "pages": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PageResult"
+      },
+      "title": "Pages",
+      "type": "array"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "stages": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/StageRun"
+      },
+      "title": "Stages",
+      "type": "array"
+    },
+    "state": {
+      "$ref": "#/$defs/DocumentState"
+    },
+    "state_reason": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "State Reason"
+    },
+    "tenant_id": {
+      "title": "Tenant Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "document_id",
+    "tenant_id",
+    "state",
+    "history"
+  ],
+  "title": "DocumentResult",
+  "type": "object"
+}

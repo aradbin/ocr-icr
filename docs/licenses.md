@@ -26,6 +26,7 @@ decision; see the linked question), `rejected`.
 | pydantic_core | MIT | runtime | pydantic | allowed |
 | pydantic-settings | MIT | runtime | direct (ADR 0012) | allowed |
 | python-dotenv | BSD-3-Clause | runtime | pydantic-settings | allowed |
+| PyYAML | MIT | runtime | direct (Form Definitions, ADR 0006) | allowed |
 | typing-inspection | MIT | runtime | pydantic | allowed |
 | typing_extensions | PSF-2.0 | runtime | pydantic, pydantic_core | allowed |
 
@@ -43,6 +44,7 @@ changed between versions.
 | distlib | PSF-2.0 | dev | virtualenv ← pre-commit | allowed |
 | filelock | MIT | dev | virtualenv | allowed |
 | grimp | BSD-2-Clause | dev | import-linter | allowed |
+| hypothesis | MPL-2.0 | dev | direct (property-based tests) | dev-only |
 | hatchling | MIT | build | build backend | allowed |
 | identify | MIT | dev | pre-commit | allowed |
 | import-linter | BSD-2-Clause | dev | direct | allowed |
@@ -62,9 +64,10 @@ changed between versions.
 | pytest | MIT | dev | direct | allowed |
 | pytest-cov | MIT | dev | direct | allowed |
 | python-discovery | MIT | dev | virtualenv | allowed |
-| PyYAML | MIT | dev | pre-commit | allowed |
 | rich | MIT | dev | import-linter | allowed |
+| sortedcontainers | Apache-2.0 | dev | hypothesis | allowed |
 | ruff | MIT | dev | direct | allowed |
+| types-PyYAML | Apache-2.0 | dev | direct (mypy stubs) | allowed |
 | virtualenv | MIT | dev | pre-commit | allowed |
 
 ## Tools and CI actions
