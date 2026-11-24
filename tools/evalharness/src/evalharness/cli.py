@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from evalharness.baselines import KINDS, write_predictions
-from evalharness.data import load_evaluation, load_forms
+from evalharness.data import load_evaluation, load_form_dirs, load_forms
 from evalharness.diff import diff, render_diff
 from evalharness.html import render_html
 from evalharness.metrics import Report, build_report
@@ -26,6 +26,17 @@ from ocricr.core.schemas.dataset import Split
 def _baseline(args: argparse.Namespace) -> int:
     count = write_predictions(args.dataset, args.kind, args.out, args.seed)
     sys.stdout.write(f"wrote {count} {args.kind} predictions to {args.out}\n")
+    return 0
+
+
+def _system(args: argparse.Namespace) -> int:
+    from evalharness.systems import tesseract
+
+    found = load_form_dirs(args.forms)
+    forms = {k: f for k, (f, _) in found.items()}
+    dirs = {k: d for k, (_, d) in found.items()}
+    count = tesseract.write_predictions(args.dataset, dirs, forms, args.out, args.limit)
+    sys.stdout.write(f"wrote {count} {args.name} predictions to {args.out}\n")
     return 0
 
 
@@ -69,6 +80,13 @@ def build_parser() -> argparse.ArgumentParser:
     baseline.add_argument("--out", type=Path, required=True)
     baseline.add_argument("--seed", type=int, default=0)
     baseline.set_defaults(handler=_baseline)
+    system = sub.add_parser("system", help="run an off-the-shelf baseline system")
+    system.add_argument("--name", choices=["tesseract"], required=True)
+    system.add_argument("--dataset", type=Path, required=True, help="manifest.json")
+    system.add_argument("--forms", type=Path, required=True)
+    system.add_argument("--out", type=Path, required=True)
+    system.add_argument("--limit", type=int, help="only the first N items")
+    system.set_defaults(handler=_system)
     run = sub.add_parser("run", help="evaluate predictions against ground truth")
     run.add_argument("--dataset", type=Path, required=True, help="manifest.json")
     run.add_argument("--predictions", type=Path, required=True, help="directory of <item_id>.json")

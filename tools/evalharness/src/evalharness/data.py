@@ -53,10 +53,15 @@ class Evaluation:
 
 
 def load_forms(forms_dir: Path) -> dict[str, FormDefinition]:
+    return {key: form for key, (form, _) in load_form_dirs(forms_dir).items()}
+
+
+def load_form_dirs(forms_dir: Path) -> dict[str, tuple[FormDefinition, Path]]:
+    """Form Definitions by key, with the directory holding each (for template images)."""
     forms = {}
     for path in sorted(forms_dir.rglob("form.yaml")):
         form = load_form_definition(path)
-        forms[form.key] = form
+        forms[form.key] = (form, path.parent)
     return forms
 
 

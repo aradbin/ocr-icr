@@ -10,6 +10,7 @@ dev = [
   "ocricr",
   "synthgen",
   "evalharness",
+  "perfbench",
   "ruff>=0.17.6,<0.18",
   "mypy>=2.4.1,<2.5",
   "pytest>=9.2.0,<10",
@@ -25,18 +26,19 @@ package = false
 required-version = ">=0.11.32"
 
 [tool.uv.workspace]
-members = ["backend", "tools/synthgen", "tools/evalharness"]
+members = ["backend", "tools/synthgen", "tools/evalharness", "tools/perfbench"]
 
 [tool.uv.sources]
 ocricr = { workspace = true }
 synthgen = { workspace = true }
 evalharness = { workspace = true }
+perfbench = { workspace = true }
 
 # ---------------------------------------------------------------- ruff
 [tool.ruff]
 line-length = 100
 target-version = "py313"
-src = ["backend/src", "backend/tests", "tools/ci", "tools/synthgen/src", "tools/synthgen/tests", "tools/evalharness/src", "tools/evalharness/tests"]
+src = ["backend/src", "backend/tests", "tools/ci", "tools/synthgen/src", "tools/synthgen/tests", "tools/evalharness/src", "tools/evalharness/tests", "tools/perfbench/src", "tools/perfbench/tests"]
 
 [tool.ruff.lint]
 select = [
@@ -61,8 +63,8 @@ select = [
 [tool.mypy]
 strict = true
 python_version = "3.13"
-mypy_path = ["backend/src", "tools/ci", "tools/synthgen/src", "tools/evalharness/src"]
-files = ["backend/src", "backend/tests", "tools/ci", "tools/synthgen/src", "tools/synthgen/tests", "tools/evalharness/src", "tools/evalharness/tests"]
+mypy_path = ["backend/src", "tools/ci", "tools/synthgen/src", "tools/evalharness/src", "tools/perfbench/src"]
+files = ["backend/src", "backend/tests", "tools/ci", "tools/synthgen/src", "tools/synthgen/tests", "tools/evalharness/src", "tools/evalharness/tests", "tools/perfbench/src", "tools/perfbench/tests"]
 explicit_package_bases = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
@@ -79,7 +81,7 @@ warn_required_dynamic_aliases = true
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
-testpaths = ["backend/tests", "tools/ci/tests", "tools/synthgen/tests", "tools/evalharness/tests"]
+testpaths = ["backend/tests", "tools/ci/tests", "tools/synthgen/tests", "tools/evalharness/tests", "tools/perfbench/tests"]
 pythonpath = ["tools/ci"]
 addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
 filterwarnings = ["error"]
@@ -87,7 +89,7 @@ xfail_strict = true
 
 [tool.coverage.run]
 branch = true
-source = ["ocricr", "tools/ci", "synthgen", "evalharness"]
+source = ["ocricr", "tools/ci", "synthgen", "evalharness", "perfbench"]
 omit = ["tools/ci/tests/*"]
 
 [tool.coverage.report]

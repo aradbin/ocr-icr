@@ -90,6 +90,9 @@ changed between versions.
 | Dependabot (GitHub service) | n/a (hosted service) | dev (CI) | allowed |
 | gitleaks 8.30.1 | MIT | dev (CI) | allowed |
 | OSV-Scanner 2.7.1 | Apache-2.0 | dev (CI) | allowed |
+| Tesseract OCR 5.3.4 (`tesseract-ocr`, Ubuntu 24.04 package) | Apache-2.0 | dev (CI, baseline evaluation only) | allowed |
+| Tesseract English model (`tesseract-ocr-eng`, tessdata) | Apache-2.0 | dev (CI, baseline evaluation only) | allowed |
+| Leptonica 1.82 (Tesseract dependency) | BSD-2-Clause | dev (CI) | allowed |
 
 ## Not adopted (license reasons)
 

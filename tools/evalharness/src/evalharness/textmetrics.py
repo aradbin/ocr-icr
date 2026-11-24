@@ -8,12 +8,16 @@ from __future__ import annotations
 
 import unicodedata
 from collections.abc import Sequence
+from functools import lru_cache
 
 from uniseg.graphemecluster import grapheme_clusters
 
 
 def graphemes(text: str) -> list[str]:
-    return list(grapheme_clusters(unicodedata.normalize("NFC", text)))
+    text = unicodedata.normalize("NFC", text)
+    if text.isascii() and "\r\n" not in text:
+        return list(text)  # every ASCII character is its own grapheme cluster (except CR LF)
+    return list(grapheme_clusters(text))
 
 
 def words(text: str) -> list[str]:
@@ -33,12 +37,14 @@ def edit_distance[T](reference: Sequence[T], hypothesis: Sequence[T]) -> int:
     return previous[-1]
 
 
+@lru_cache(maxsize=65536)
 def char_errors(reference: str, hypothesis: str) -> tuple[int, int]:
     """(grapheme edit distance, reference length in graphemes)."""
     ref = graphemes(reference)
     return edit_distance(ref, graphemes(hypothesis)), len(ref)
 
 
+@lru_cache(maxsize=65536)
 def word_errors(reference: str, hypothesis: str) -> tuple[int, int]:
     ref = words(reference)
     return edit_distance(ref, words(hypothesis)), len(ref)
