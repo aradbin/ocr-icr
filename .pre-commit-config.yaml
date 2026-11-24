@@ -1,0 +1,27 @@
+# Hooks run the tool versions pinned in uv.lock (no hook repositories are downloaded).
+# Install once: uv run pre-commit install
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --frozen ruff format
+        language: system
+        types: [python]
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --frozen ruff check --fix
+        language: system
+        types: [python]
+      - id: mypy
+        name: mypy
+        entry: uv run --frozen mypy
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: import-contracts
+        name: import-linter
+        entry: uv run --frozen lint-imports
+        language: system
+        types: [python]
+        pass_filenames: false

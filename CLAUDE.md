@@ -51,6 +51,18 @@ data, security controls or the threat model; model promotion and threshold chang
 - Performance numbers measured in cloud sessions or shared CI runners are indicative only. Budgets are
   measured on the agreed reference hardware.
 
-## Commands
+## Repository layout and commands
 
-None yet. Add build, test, lint and evaluation commands here as the Phase 0 tooling lands.
+Layout and module rules: ADR 0002 (`docs/adr/0002-monorepo-and-module-boundaries.md`). Python 3.13 and
+toolchain: ADR 0003. Dependencies are managed with `uv`; never `pip install` into the environment.
+
+```bash
+make sync      # uv sync --locked --all-groups
+make check     # format check, lint, mypy --strict, import contracts, tests with coverage
+make fmt       # auto-format and auto-fix lint
+uv add --package ocricr <pkg>   # runtime dependency: record it in docs/licenses.md first
+uv add --dev <pkg>              # development tool: same rule
+```
+
+Feature modules import each other only via `ocricr.<module>.api`; `ocricr.core` imports nothing else
+from `ocricr`. No `print()`: use the structured logger (from Phase 0a step 3).
