@@ -10,7 +10,12 @@ against this register and `licenses/policy.toml`: a package missing from the tab
 (ADR 0013). CI fails if a package under these licenses enters the runtime dependency closure.
 **Permissive, approved 2026-11-24 for all scopes** (ADR 0014): MIT-CMU, HPND, Zlib, 0BSD, CC0-1.0,
 ISC, libpng, IJG, libtiff, FTL, BSD-3-Clause-Open-MPI, and the GCC Runtime Library Exception
-(`GPL-3.0-or-later WITH GCC-exception-3.1`) for the libgfortran bundled in NumPy wheels. Releases must
+(`GPL-3.0-or-later WITH GCC-exception-3.1`) for the libgfortran bundled in NumPy wheels.
+**Approved 2026-11-24 (ADR 0019):** BSL-1.0, Unicode-3.0, AGG 2.3 (`LicenseRef-AGG-2.3`) and Apache-2.0
+WITH LLVM-exception for all scopes; CC-BY-4.0 for data and documentation files inside packages;
+libquadmath (LGPL-2.1-or-later) as an unmodified GCC runtime library bundled in wheels; the Mozilla CA
+bundle (MPL-2.0 data, `certifi` and botocore's `cacert.pem`), never trusted at runtime; base image system
+libraries (glibc LGPL-2.1, GCC runtime) in minimal images without GPL userland. Releases must
 ship a third-party notices file (Phase 3).
 Anything else needs explicit human approval, recorded in the *Status* column with the date.
 

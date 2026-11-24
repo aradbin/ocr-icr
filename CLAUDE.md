@@ -5,11 +5,11 @@ agencies. Scanned paper forms → validated structured data, with human verifica
 
 - **Strategic plan (source of truth):** `docs/BUILD_PLAN.md`. Section 2 lists fixed decisions: do not reopen
   them without human approval.
-- **Current phase:** Phase 0 (foundations, data, evaluation). Plan: `docs/plans/phase-0.md`,
-  status **approved 2026-11-24**; **Phase 0a (synthetic data only) complete**; Phase 0b (real forms in the
-  controlled environment) waits on the pilot bank. Next: the Phase 1 plan (`docs/plans/phase-1.md`), which
-  needs human approval before any Phase 1 code. Do not write product code for a phase before its plan is
-  approved. Update this line when the phase or plan status changes.
+- **Current phase:** Phase 1 (human-first capture loop). Plan: `docs/plans/phase-1.md`, status
+  **approved 2026-11-24**; **Phase 1a (synthetic data, cloud sessions) in progress**; Phase 1b (bank
+  staging, real forms) waits on the pilot bank. Phase 0 (`docs/plans/phase-0.md`): 0a complete, 0b waits
+  on the pilot bank; it closes in parallel with 1b. Do not write product code for a phase before its plan
+  is approved. Update this line when the phase or plan status changes.
 
 ## Hard rules (never break these)
 

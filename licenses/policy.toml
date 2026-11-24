@@ -25,6 +25,12 @@ allowed = [
   "libtiff",
   "FTL",
   "BSD-3-Clause-Open-MPI",
+  # Licenses bundled in pypdfium2 (PDFium) wheels (approved 2026-11-24, ADR 0019).
+  # CC-BY-4.0 only for data and documentation files inside packages, never for code.
+  "BSL-1.0",
+  "Unicode-3.0",
+  "LicenseRef-AGG-2.3",
+  "CC-BY-4.0",
 ]
 # Weak copyleft, allowed only for development and CI tools that are never shipped and never
 # modified (approved 2026-11-24, ADR 0013). In the runtime closure these still fail.
