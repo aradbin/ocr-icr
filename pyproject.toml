@@ -30,7 +30,7 @@ ocricr = { workspace = true }
 [tool.ruff]
 line-length = 100
 target-version = "py313"
-src = ["backend/src", "backend/tests"]
+src = ["backend/src", "backend/tests", "tools/ci"]
 
 [tool.ruff.lint]
 select = [
@@ -48,26 +48,30 @@ select = [
 
 [tool.ruff.lint.per-file-ignores]
 "backend/tests/**" = ["S101"]  # assert is fine in tests
+"tools/**/tests/**" = ["S101", "S603"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
 strict = true
 python_version = "3.13"
-mypy_path = "backend/src"
-files = ["backend/src", "backend/tests"]
+mypy_path = ["backend/src", "tools/ci"]
+files = ["backend/src", "backend/tests", "tools/ci"]
+explicit_package_bases = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
-testpaths = ["backend/tests"]
+testpaths = ["backend/tests", "tools/ci/tests"]
+pythonpath = ["tools/ci"]
 addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
 filterwarnings = ["error"]
 xfail_strict = true
 
 [tool.coverage.run]
 branch = true
-source = ["ocricr"]
+source = ["ocricr", "tools/ci"]
+omit = ["tools/ci/tests/*"]
 
 [tool.coverage.report]
 fail_under = 90

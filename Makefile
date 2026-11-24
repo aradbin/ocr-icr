@@ -1,5 +1,5 @@
 # Developer shortcuts. CI runs the same commands (.github/workflows/ci.yml).
-.PHONY: sync fmt lint types imports test check
+.PHONY: sync fmt lint types imports test gates scan check
 
 sync:
 	uv sync --locked --all-groups
@@ -21,4 +21,13 @@ imports:
 test:
 	uv run --frozen pytest --cov
 
-check: lint types imports test
+gates:
+	uv run --frozen python tools/ci/check_licenses.py
+	uv run --frozen python tools/ci/check_media_provenance.py
+
+scan:
+	./scripts/install-ci-tools.sh
+	.tools/bin/gitleaks git --no-banner --redact .
+	.tools/bin/osv-scanner scan source --lockfile uv.lock
+
+check: lint types imports test gates

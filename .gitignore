@@ -30,3 +30,4 @@ node_modules/
 /data/
 /out/
 *.local.*
+.tools/

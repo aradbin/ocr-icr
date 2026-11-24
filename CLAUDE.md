@@ -58,11 +58,16 @@ toolchain: ADR 0003. Dependencies are managed with `uv`; never `pip install` int
 
 ```bash
 make sync      # uv sync --locked --all-groups
-make check     # format check, lint, mypy --strict, import contracts, tests with coverage
+make check     # format check, lint, mypy --strict, import contracts, tests, license and media gates
+make scan      # gitleaks (full history) and OSV-Scanner; downloads pinned binaries to .tools/
 make fmt       # auto-format and auto-fix lint
 uv add --package ocricr <pkg>   # runtime dependency: record it in docs/licenses.md first
 uv add --dev <pkg>              # development tool: same rule
 ```
+
+Adding a dependency: add a row to `docs/licenses.md` (CI fails otherwise) and, if its metadata is
+ambiguous or its license is not allowlisted, an entry in `licenses/policy.toml`. Any image or PDF
+committed must be synthetic and listed in a `PROVENANCE.toml` (ADR 0011).
 
 Feature modules import each other only via `ocricr.<module>.api`; `ocricr.core` imports nothing else
 from `ocricr`. No `print()`: use the structured logger (from Phase 0a step 3).
