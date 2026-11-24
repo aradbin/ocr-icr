@@ -6,7 +6,8 @@ at Bangladeshi banks.
 
 ## Status
 
-Phase 0 (foundations, data and evaluation): part 0a (synthetic data, tooling, evaluation) in progress.
+Phase 0 (foundations, data and evaluation): part 0a (synthetic data, tooling, evaluation) complete;
+part 0b (real forms in a controlled environment) waits on the pilot bank. Next: the Phase 1 plan.
 
 ## Documents
 
