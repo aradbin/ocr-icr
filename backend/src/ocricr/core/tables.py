@@ -56,6 +56,7 @@ core_jobs = Table(
     Column("lease_expires_at", DateTime(timezone=True)),
     Column("last_reason", String(128)),
     Column("finished_at", DateTime(timezone=True)),
+    Column("routed_at", DateTime(timezone=True)),
     CheckConstraint("state IN ('queued', 'running', 'succeeded', 'dead')", name="state"),
     CheckConstraint("attempts >= 0 AND attempts <= max_attempts", name="attempts"),
     Index("uq_core_jobs_tenant_key", "tenant_id", "idempotency_key", unique=True),
@@ -67,6 +68,12 @@ core_jobs = Table(
         postgresql_where=text("state IN ('queued', 'running')"),
     ),
     Index("ix_core_jobs_dead", "tenant_id", postgresql_where=text("state = 'dead'")),
+    Index(
+        "ix_core_jobs_unrouted",
+        "kind",
+        "enqueued_at",
+        postgresql_where=text("state = 'dead' AND routed_at IS NULL"),
+    ),
     comment="Job queue (ADR 0005). References only, never document content.",
     info={
         RLS_EXEMPT: "workers claim jobs across tenants before entering a tenant scope; payloads "

@@ -41,7 +41,11 @@ decision; see the linked question), `rejected`.
 | jmespath | MIT | runtime | botocore | allowed |
 | Mako | MIT | runtime | alembic (migration templates) | allowed |
 | MarkupSafe | BSD-3-Clause | runtime | Mako | allowed |
+| opentelemetry-api | Apache-2.0 | runtime | direct (tracing, ADR 0034); also fastapi | allowed |
+| opentelemetry-sdk | Apache-2.0 | runtime | direct (tracing, ADR 0034) | allowed |
+| opentelemetry-semantic-conventions | Apache-2.0 | runtime | opentelemetry-sdk | allowed |
 | pg8000 | BSD-3-Clause | runtime | direct (PostgreSQL driver, ADR 0020) | allowed |
+| prometheus_client | Apache-2.0 AND BSD-2-Clause | runtime | direct (metrics, ADR 0034) | allowed |
 | pycparser | BSD-3-Clause | runtime | cffi | allowed |
 | pydantic | MIT | runtime | direct (ADR 0012) | allowed |
 | python-dateutil | Apache-2.0 OR BSD-3-Clause (2.9; botocore needs < 3.0) | runtime | pg8000, botocore | allowed |

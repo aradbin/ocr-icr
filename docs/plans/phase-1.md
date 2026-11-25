@@ -806,7 +806,8 @@ numbers are measured and compared.
 ## 13. Work breakdown
 
 **Progress (2026-11-24):** plan approved (PR #18, ADR 0019). Step 1 done (ADR 0020). Step 2 done
-(ADR 0005 addendum: own PostgreSQL queue adapter on pg8000). Step 3 done (ADR 0004 addendum, ADR 0021).
+(ADR 0005 addendum: own PostgreSQL queue adapter on pg8000). Step 3 done (ADR 0004 addendum, ADR 0021). MIT-0 approved (ADR 0019 addendum). Step 4 done (ADR 0034;
+event-table partitioning moved to step 11).
 
 Each step is one small pull request or a few, each passing CI.
 

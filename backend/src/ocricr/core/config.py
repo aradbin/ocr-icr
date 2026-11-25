@@ -88,6 +88,14 @@ class DatabaseSettings(BaseModel):
     pool_size: int = Field(default=5, ge=1, le=100)
 
 
+class WorkerSettings(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    metrics_address: str = "127.0.0.1"
+    """Internal address for the Prometheus endpoint; never exposed outside the platform network."""
+    metrics_port: int = Field(default=9464, ge=1, le=65535)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="OCRICR_",
@@ -103,6 +111,7 @@ class Settings(BaseSettings):
     storage: StorageSettings = StorageSettings()
     database: DatabaseSettings = DatabaseSettings()
     keys: KeySettings = KeySettings()
+    worker: WorkerSettings = WorkerSettings()
 
     @property
     def log_strict(self) -> bool:

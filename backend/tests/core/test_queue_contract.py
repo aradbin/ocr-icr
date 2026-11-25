@@ -208,3 +208,33 @@ def test_claim_from_another_queue_is_unknown(queue: JobQueue, clock: FakeClock) 
     assert foreign is not None
     with pytest.raises(JobNotFoundError):
         queue.complete(foreign)
+
+
+def test_dead_letters_stay_unrouted_until_marked(queue: JobQueue, clock: FakeClock) -> None:
+    failed = queue.enqueue(spec("fails", max_attempts=1))
+    claimed = queue.claim([KIND], lease=LEASE)
+    assert claimed is not None
+    queue.fail(claimed, reason=SafeStr("decode_failed"), retryable=False)
+    died = queue.enqueue(spec("worker-died", max_attempts=1))
+    assert queue.claim([KIND], lease=LEASE) is not None
+    clock.advance(LEASE)
+    assert queue.claim([KIND], lease=LEASE) is None  # kills the expired last attempt
+    other_kind = queue.enqueue(JobSpec("other.kind", TENANT, "x", {}, 1))
+    other = queue.claim(["other.kind"], lease=LEASE)
+    assert other is not None
+    queue.fail(other, reason=SafeStr("x"), retryable=False)
+
+    unrouted = queue.unrouted_dead_letters([KIND])
+    assert [(d.job_id, d.reason, d.attempts) for d in unrouted] == [
+        (failed, "decode_failed", 1),
+        (died, "lease_expired", 1),
+    ]
+    assert unrouted[0].spec.idempotency_key == "fails"
+    assert isinstance(unrouted[0].spec.payload["document_id"], DocumentId)
+    queue.mark_routed(failed)
+    queue.mark_routed(failed)  # idempotent
+    assert [d.job_id for d in queue.unrouted_dead_letters([KIND])] == [died]
+    assert [d.job_id for d in queue.unrouted_dead_letters(["other.kind"])] == [other_kind]
+    assert queue.unrouted_dead_letters([KIND], limit=0) == []
+    with pytest.raises(JobNotFoundError):
+        queue.mark_routed(JobId.new())

@@ -69,6 +69,7 @@ uv run synthgen generate --form forms/demo-aof --count 20 --seed 1 --out out/syn
 uv run evalharness run --dataset out/synth/manifest.json --predictions <dir> --forms forms --out out/report
 uv run labeling export|serve|agreement|build ...   # golden-set labeling (ADR 0007, docs/data/labeling-guide.md)
 make migrate   # Alembic upgrade as the migration role (OCRICR_DATABASE__* settings)
+uv run python -m ocricr.worker   # worker loop; Prometheus metrics on 127.0.0.1:9464 (ADR 0034)
 make migration-sql             # full migration SQL for a DBA to review, no connection needed
 OCRICR_TEST_PG=postgresql+pg8000://<superuser>@localhost/postgres uv run pytest backend/tests/db
 eval "$(scripts/start-test-s3.sh)"   # local SeaweedFS for the S3 storage tests (ADR 0004)
@@ -90,6 +91,9 @@ Kernel conventions (ADR 0012):
 - Use the typed IDs in `ocricr.core.ids`, never raw UUIDs or strings.
 - Tenant-scoped code runs inside `tenant_scope()`; storage and queue calls take a `TenantId`.
 - Job payloads carry references (IDs), never document content.
+- Job handlers (`ocricr.core.jobs`) are idempotent and signal failure with `PermanentJobError` /
+  `RetryableJobError(SafeStr reason)`. Document state changes go through
+  `pipeline.api.DocumentLifecycle`, with next jobs enqueued in the same transaction (ADR 0034).
 - New storage or queue backends must pass the contract tests in `backend/tests/core/`.
 - Personal data at rest goes through `EncryptedObjectStore` (objects) or `ValueCipher` (database
   values), ADR 0021. Secrets are read from files (`ocricr.core.secrets`), never env variables.
