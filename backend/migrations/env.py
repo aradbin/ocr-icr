@@ -10,11 +10,12 @@ from __future__ import annotations
 from alembic import context
 from sqlalchemy import Connection
 
-import ocricr.core.tables  # noqa: F401  (registers core tables on metadata)
+import ocricr.core.tables
+import ocricr.pipeline.tables  # noqa: F401
 from ocricr.core.config import load_settings
 from ocricr.core.db import make_engine, metadata
 
-# Feature modules' tables are imported here as they are added, so drift checks see them.
+# Every module's tables are imported above, so drift checks see them.
 
 config = context.config
 

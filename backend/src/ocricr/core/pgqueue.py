@@ -23,13 +23,14 @@ from datetime import datetime, timedelta
 from enum import Enum
 from typing import Any, Final
 
-from sqlalchemy import Connection, Engine, and_, select, update
+from sqlalchemy import Connection, Engine, and_, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from ocricr.core.clock import Clock
 from ocricr.core.ids import EntityId, JobId, TenantId
 from ocricr.core.queue import (
     ClaimedJob,
+    DeadJob,
     JobNotFoundError,
     JobSpec,
     JobState,
@@ -308,6 +309,83 @@ class PostgresJobQueue:
         if value is None:
             raise JobNotFoundError("unknown job")
         return JobState(value)
+
+    def unrouted_dead_letters(self, kinds: Collection[str], *, limit: int = 100) -> list[DeadJob]:
+        kinds = list(kinds)
+        if not kinds:
+            return []
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                select(core_jobs)
+                .where(
+                    core_jobs.c.state == JobState.DEAD.value,
+                    core_jobs.c.routed_at.is_(None),
+                    core_jobs.c.kind.in_(kinds),
+                )
+                .order_by(core_jobs.c.enqueued_at)
+                .limit(limit)
+            ).all()
+        return [
+            DeadJob(
+                r.id,
+                JobSpec(
+                    r.kind,
+                    r.tenant_id,
+                    r.idempotency_key,
+                    decode_payload(r.payload),
+                    r.max_attempts,
+                ),
+                r.attempts,
+                SafeStr(r.last_reason or "unknown"),
+            )
+            for r in rows
+        ]
+
+    def mark_routed(self, job_id: JobId) -> None:
+        with self._engine.begin() as conn:
+            found = conn.execute(
+                update(core_jobs)
+                .where(core_jobs.c.id == job_id)
+                .values(routed_at=self._clock.now())
+                .returning(core_jobs.c.id)
+            ).scalar_one_or_none()
+        if found is None:
+            raise JobNotFoundError("unknown job")
+
+    def stats(self) -> list[tuple[str, str, int, datetime | None]]:
+        """(kind, state, count, oldest available_at) for unfinished and dead jobs (metrics)."""
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                select(
+                    core_jobs.c.kind,
+                    core_jobs.c.state,
+                    func.count(),
+                    func.min(core_jobs.c.available_at),
+                )
+                .where(
+                    core_jobs.c.state.in_(
+                        [s.value for s in (JobState.QUEUED, JobState.RUNNING, JobState.DEAD)]
+                    )
+                )
+                .group_by(core_jobs.c.kind, core_jobs.c.state)
+            ).all()
+        return [(r[0], r[1], int(r[2]), r[3]) for r in rows]
+
+    def prune_succeeded(self, older_than: timedelta) -> int:
+        """Delete succeeded jobs finished before ``now - older_than`` (keeps the table small).
+
+        A maintenance task: needs an engine of the owner role, because the application role may not
+        delete jobs.
+        """
+        cutoff = self._clock.now() - older_than
+        with self._engine.begin() as conn:
+            result = conn.execute(
+                delete(core_jobs).where(
+                    core_jobs.c.state == JobState.SUCCEEDED.value,
+                    core_jobs.c.finished_at < cutoff,
+                )
+            )
+        return int(result.rowcount)
 
     def dead_letters(self, tenant: TenantId) -> list[tuple[JobId, SafeStr]]:
         with self._engine.connect() as conn:

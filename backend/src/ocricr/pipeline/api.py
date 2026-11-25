@@ -1,5 +1,22 @@
 """Public interface of ocricr.pipeline.
 
-Other feature modules may import from this file only (ADR 0002). Empty until Phase 0/1 adds
-the first interface.
+Other feature modules may import from this file only (ADR 0002).
 """
+
+from ocricr.pipeline.documents import (
+    DocumentEvent,
+    DocumentLifecycle,
+    DocumentNotFoundError,
+    DocumentView,
+    TransactionalQueue,
+)
+from ocricr.pipeline.routing import DocumentFailureRouting
+
+__all__ = [
+    "DocumentEvent",
+    "DocumentFailureRouting",
+    "DocumentLifecycle",
+    "DocumentNotFoundError",
+    "DocumentView",
+    "TransactionalQueue",
+]

@@ -13,6 +13,10 @@ Semantics every backend must provide:
   ``LeaseLostError``.
 - **Payloads carry references only** (IDs, enums, numbers, SafeStr), never document content or PII;
   enforced at enqueue time.
+- **Dead letters are routed:** every dead job, whether its handler failed or its worker died on the
+  last attempt, stays in ``unrouted_dead_letters`` until ``mark_routed`` confirms its subject was
+  moved to an exception state (ADR 0034). Routing must be idempotent: two workers may route the
+  same job.
 """
 
 from __future__ import annotations
@@ -75,6 +79,14 @@ class JobSpec:
 
 
 @dataclass(frozen=True, slots=True)
+class DeadJob:
+    job_id: JobId
+    spec: JobSpec
+    attempts: int
+    reason: SafeStr
+
+
+@dataclass(frozen=True, slots=True)
 class ClaimedJob:
     job_id: JobId
     spec: JobSpec
@@ -107,6 +119,14 @@ class JobQueue(Protocol):
         """Dead jobs of a tenant with their last failure reason."""
         ...
 
+    def unrouted_dead_letters(self, kinds: Collection[str], *, limit: int = 100) -> list[DeadJob]:
+        """Dead jobs of ``kinds`` whose subject has not yet been routed to an exception state."""
+        ...
+
+    def mark_routed(self, job_id: JobId) -> None:
+        """Record that a dead job's subject was routed. Idempotent."""
+        ...
+
 
 def exponential_backoff(attempt: int) -> timedelta:
     """Delay before retry after ``attempt`` failures: 2s, 4s, 8s ... capped at 10 minutes."""
@@ -124,6 +144,7 @@ class _Job:
     lease_token: str | None = None
     lease_expires_at: datetime | None = None
     last_reason: SafeStr | None = None
+    routed: bool = False
 
 
 class InMemoryJobQueue:
@@ -224,6 +245,23 @@ class InMemoryJobQueue:
         if job is None:
             raise JobNotFoundError("unknown job")
         return job.state
+
+    def unrouted_dead_letters(self, kinds: Collection[str], *, limit: int = 100) -> list[DeadJob]:
+        dead = [
+            j
+            for j in sorted(self._jobs.values(), key=lambda j: j.enqueued_at)
+            if j.state is JobState.DEAD and not j.routed and j.spec.kind in kinds
+        ]
+        return [
+            DeadJob(j.job_id, j.spec, j.attempts, j.last_reason or SafeStr("unknown"))
+            for j in dead[:limit]
+        ]
+
+    def mark_routed(self, job_id: JobId) -> None:
+        job = self._jobs.get(job_id)
+        if job is None:
+            raise JobNotFoundError("unknown job")
+        job.routed = True
 
     def dead_letters(self, tenant: TenantId) -> list[tuple[JobId, SafeStr]]:
         return [

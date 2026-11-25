@@ -7,7 +7,8 @@ from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, inspect, text
 
-import ocricr.core.tables  # noqa: F401  (registers core tables)
+import ocricr.core.tables
+import ocricr.pipeline.tables  # noqa: F401
 from ocricr.core.db import metadata
 
 from ..conftest import PgDatabase, alembic_config, migrate
