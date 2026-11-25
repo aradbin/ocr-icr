@@ -15,7 +15,8 @@ ISC, libpng, IJG, libtiff, FTL, BSD-3-Clause-Open-MPI, and the GCC Runtime Libra
 WITH LLVM-exception for all scopes; CC-BY-4.0 for data and documentation files inside packages;
 libquadmath (LGPL-2.1-or-later) as an unmodified GCC runtime library bundled in wheels; the Mozilla CA
 bundle (MPL-2.0 data, `certifi` and botocore's `cacert.pem`), never trusted at runtime; base image system
-libraries (glibc LGPL-2.1, GCC runtime) in minimal images without GPL userland. Releases must
+libraries (glibc LGPL-2.1, GCC runtime) in minimal images without GPL userland.
+**Approved 2026-11-25 (ADR 0019 addendum):** MIT-0 (MIT No Attribution) for all scopes. Releases must
 ship a third-party notices file (Phase 3).
 Anything else needs explicit human approval, recorded in the *Status* column with the date.
 
@@ -35,7 +36,7 @@ decision; see the linked question), `rejected`.
 | asn1crypto | MIT | runtime | scramp ← pg8000 | allowed |
 | boto3 | Apache-2.0 | runtime | direct (S3 storage client, ADR 0004 addendum) | allowed |
 | botocore | Apache-2.0; vendors `cacert.pem` (Mozilla CA bundle, MPL-2.0 data, never trusted at runtime) | runtime | boto3 | allowed; CA bundle approved 2026-11-24 (ADR 0019) |
-| cffi | **MIT-0** (MIT No Attribution, since 2.0) | runtime | cryptography | **pending**: not on the allowlist; asked 2026-11-24 |
+| cffi | MIT-0 (MIT No Attribution, since 2.0) | runtime | cryptography | allowed (MIT-0 approved 2026-11-25, ADR 0019) |
 | cryptography | Apache-2.0 OR BSD-3-Clause; wheels bundle OpenSSL (Apache-2.0) | runtime | direct (envelope encryption, ADR 0021) | allowed |
 | jmespath | MIT | runtime | botocore | allowed |
 | Mako | MIT | runtime | alembic (migration templates) | allowed |
@@ -49,7 +50,7 @@ decision; see the linked question), `rejected`.
 | python-dotenv | BSD-3-Clause | runtime | pydantic-settings | allowed |
 | PyYAML | MIT | runtime | direct (Form Definitions, ADR 0006) | allowed |
 | s3transfer | Apache-2.0 | runtime | boto3 | allowed |
-| scramp | **MIT-0** (MIT No Attribution) | runtime | pg8000 (SCRAM authentication) | **pending**: not on the allowlist; asked 2026-11-24 |
+| scramp | MIT-0 (MIT No Attribution) | runtime | pg8000 (SCRAM authentication) | allowed (MIT-0 approved 2026-11-25, ADR 0019) |
 | SQLAlchemy | MIT | runtime | direct (database access, ADR 0020) | allowed |
 | six | MIT | runtime | python-dateutil | allowed |
 | typing-inspection | MIT | runtime | pydantic | allowed |

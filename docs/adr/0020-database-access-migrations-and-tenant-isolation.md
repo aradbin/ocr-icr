@@ -116,7 +116,8 @@ Tested on PostgreSQL 18.7 locally; CI runs 18 and 19.0 in service containers.
 8. **PostgreSQL 18** is the target; CI also tests 19. Service images are referenced by tag for now and
    pinned by digest with the container image policy (Phase 1 step 18).
 
-**Pending human decision:** `scramp` (pg8000's SCRAM-SHA-256 implementation) is licensed **MIT-0**,
+**Resolved 2026-11-25 (ADR 0019 addendum: MIT-0 approved).** `scramp` (pg8000's SCRAM-SHA-256
+implementation) is licensed **MIT-0**,
 the MIT license without the attribution clause, which makes it more permissive than MIT. It is not on
 the allowlist, so it is marked `pending` in `licenses/policy.toml`. The gate reports it, but it does not
 fail. If MIT-0 is not approved, the alternatives are psycopg (LGPL, needs approval) or asyncpg (would
