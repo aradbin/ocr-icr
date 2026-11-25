@@ -40,4 +40,4 @@ fi
 
 echo "Installed into ${bin}:"
 "${bin}/gitleaks" version
-"${bin}/osv-scanner" --version | head -1
+"${bin}/osv-scanner" --version | sed -n 1p  # not head: SIGPIPE under pipefail (exit 141)

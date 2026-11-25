@@ -72,3 +72,9 @@ license = "MIT-0"
 status = "pending"
 scope = "runtime"
 reference = "ADR 0020: MIT No Attribution, more permissive than MIT; awaiting human approval"
+
+[packages.cffi]
+license = "MIT-0"
+status = "pending"
+scope = "runtime"
+reference = "ADR 0021: cffi 2.x is MIT No Attribution (needed by cryptography); awaiting human approval"

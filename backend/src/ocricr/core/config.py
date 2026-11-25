@@ -29,11 +29,40 @@ class LoggingSettings(BaseModel):
     """Raise on unsafe log values. Default: on, except in production."""
 
 
+class S3Settings(BaseModel):
+    """S3-compatible storage: the bank's own, or bundled SeaweedFS (ADR 0004)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    endpoint_url: str = "https://s3.internal"
+    bucket: str = "ocricr"
+    region: str = "us-east-1"
+    access_key_file: Path | None = None
+    secret_key_file: Path | None = None
+    ca_file: Path | None = None
+    """CA bundle of the bank's PKI; required for https endpoints (never a public trust store)."""
+    addressing_style: Literal["path", "virtual"] = "path"
+    part_size_mb: int = Field(default=16, ge=5, le=512)
+    """Objects larger than this are uploaded in parts of this size."""
+
+
 class StorageSettings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     backend: Literal["filesystem", "s3"] = "filesystem"
     filesystem_root: Path = Path("/var/lib/ocricr/objects")
+    s3: S3Settings = S3Settings()
+
+
+class KeySettings(BaseModel):
+    """Key-encryption keys for envelope encryption (ADR 0021)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kek_file: Path = Path("/run/secrets/ocricr_kek")
+    """Current key-encryption key: 32 bytes, base64. Wraps new data-encryption keys."""
+    old_kek_files: tuple[Path, ...] = ()
+    """Retired key-encryption keys, kept only to unwrap data keys created before a rotation."""
 
 
 class DatabaseSettings(BaseModel):
@@ -73,6 +102,7 @@ class Settings(BaseSettings):
     logging: LoggingSettings = LoggingSettings()
     storage: StorageSettings = StorageSettings()
     database: DatabaseSettings = DatabaseSettings()
+    keys: KeySettings = KeySettings()
 
     @property
     def log_strict(self) -> bool:

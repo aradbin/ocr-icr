@@ -32,6 +32,7 @@ jobs:
     env:
       OCRICR_TEST_PG: postgresql+pg8000://postgres:ci-only-not-secret@localhost:5432/postgres
       OCRICR_TEST_PG_REQUIRED: "1" # database tests must run in CI, never skip
+      OCRICR_TEST_S3_REQUIRED: "1" # storage tests on SeaweedFS must run in CI, never skip
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,6 +45,8 @@ jobs:
         run: uv sync --locked --all-groups
       - name: Install Tesseract (OCR baseline tests)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-eng
+      - name: Start test S3 server (SeaweedFS, pinned and checksum-verified)
+        run: scripts/start-test-s3.sh | sed 's/^export //' >> "$GITHUB_ENV"
       - name: Format
         run: uv run --frozen ruff format --check .
       - name: Lint
