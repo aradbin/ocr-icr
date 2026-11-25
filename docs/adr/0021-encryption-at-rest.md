@@ -109,5 +109,5 @@ bank.
   runbook, and the installer will refuse to start without a KEK.
 - **CPU cost:** AES-GCM runs at GB/s with AES-NI. It is measured with the pipeline benchmarks (step 4
   onwards).
-- **Licensing:** `cryptography` 50 depends on `cffi` 2.x, which is now **MIT-0**, the same pending
-  question as `scramp` (ADR 0020). Both are marked `pending` until you decide.
+- **Licensing:** `cryptography` 50 depends on `cffi` 2.x, which is **MIT-0**. MIT-0 was approved on
+  2026-11-25 (ADR 0019 addendum).

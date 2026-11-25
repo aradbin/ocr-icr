@@ -64,3 +64,13 @@ Approved by the human as recommended:
   NumPy.
 - The third-party notices file for releases (Phase 3) must include the BSL-1.0, Unicode, AGG and LLVM
   notices, and the written offer for LGPL system library source.
+
+## Addendum (2026-11-25): MIT-0
+
+Two runtime dependencies turned out to be licensed **MIT-0** (the MIT license without the attribution
+clause, so more permissive than MIT):
+- `scramp`: pg8000's SCRAM-SHA-256 authentication (ADR 0020);
+- `cffi` 2.x: required by `cryptography` (ADR 0021).
+
+**Approved by the human on 2026-11-25 for all scopes.** `MIT-0` is on the allowlist in
+`licenses/policy.toml`, and the two `pending` entries are removed.

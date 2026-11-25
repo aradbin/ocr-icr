@@ -31,6 +31,8 @@ allowed = [
   "Unicode-3.0",
   "LicenseRef-AGG-2.3",
   "CC-BY-4.0",
+  # MIT No Attribution: scramp (pg8000) and cffi (cryptography) (approved 2026-11-25, ADR 0019).
+  "MIT-0",
 ]
 # Weak copyleft, allowed only for development and CI tools that are never shipped and never
 # modified (approved 2026-11-24, ADR 0013). In the runtime closure these still fail.
@@ -66,15 +68,3 @@ scope = "dev"
 license = "BSD-3-Clause"
 note = "Classifier says only 'BSD License'; LICENSE file contains the 3-clause text (checked 2026-11-24)."
 scope = "dev"
-
-[packages.scramp]
-license = "MIT-0"
-status = "pending"
-scope = "runtime"
-reference = "ADR 0020: MIT No Attribution, more permissive than MIT; awaiting human approval"
-
-[packages.cffi]
-license = "MIT-0"
-status = "pending"
-scope = "runtime"
-reference = "ADR 0021: cffi 2.x is MIT No Attribution (needed by cryptography); awaiting human approval"
