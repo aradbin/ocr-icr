@@ -1,5 +1,5 @@
 # Developer shortcuts. CI runs the same commands (.github/workflows/ci.yml).
-.PHONY: sync fmt lint types imports test gates scan schemas check migrate migration-sql
+.PHONY: sync fmt lint types imports test gates scan schemas openapi check migrate migration-sql
 
 sync:
 	uv sync --locked --all-groups
@@ -25,9 +25,13 @@ gates:
 	uv run --frozen python tools/ci/check_licenses.py
 	uv run --frozen python tools/ci/check_media_provenance.py
 	uv run --frozen python tools/ci/export_schemas.py --check
+	uv run --frozen python tools/ci/export_openapi.py --check
 
 schemas:
 	uv run --frozen python tools/ci/export_schemas.py
+
+openapi:
+	uv run --frozen python tools/ci/export_openapi.py
 
 scan:
 	./scripts/install-ci-tools.sh

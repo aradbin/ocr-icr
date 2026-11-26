@@ -32,12 +32,18 @@ decision; see the linked question), `rejected`.
 | Package | License | Scope | Pulled in by | Status |
 |---|---|---|---|---|
 | alembic | MIT | runtime | direct (migrations, ADR 0020) | allowed |
+| annotated-doc | MIT | runtime | fastapi | allowed |
 | annotated-types | MIT | runtime | pydantic | allowed |
+| anyio | MIT | runtime | starlette | allowed |
 | asn1crypto | MIT | runtime | scramp ← pg8000 | allowed |
 | boto3 | Apache-2.0 | runtime | direct (S3 storage client, ADR 0004 addendum) | allowed |
 | botocore | Apache-2.0; vendors `cacert.pem` (Mozilla CA bundle, MPL-2.0 data, never trusted at runtime) | runtime | boto3 | allowed; CA bundle approved 2026-11-24 (ADR 0019) |
 | cffi | MIT-0 (MIT No Attribution, since 2.0) | runtime | cryptography | allowed (MIT-0 approved 2026-11-25, ADR 0019) |
+| click | BSD-3-Clause | runtime | uvicorn; also import-linter (dev) | allowed |
 | cryptography | Apache-2.0 OR BSD-3-Clause; wheels bundle OpenSSL (Apache-2.0) | runtime | direct (envelope encryption, ADR 0021) | allowed |
+| fastapi | MIT | runtime | direct (HTTP API, BUILD_PLAN §2; ADR 0037) | allowed |
+| h11 | MIT | runtime | uvicorn | allowed |
+| idna | BSD-3-Clause | runtime | anyio | allowed |
 | jmespath | MIT | runtime | botocore | allowed |
 | Mako | MIT | runtime | alembic (migration templates) | allowed |
 | MarkupSafe | BSD-3-Clause | runtime | Mako | allowed |
@@ -58,10 +64,12 @@ decision; see the linked question), `rejected`.
 | scramp | MIT-0 (MIT No Attribution) | runtime | pg8000 (SCRAM authentication) | allowed (MIT-0 approved 2026-11-25, ADR 0019) |
 | SQLAlchemy | MIT | runtime | direct (database access, ADR 0020) | allowed |
 | six | MIT | runtime | python-dateutil | allowed |
+| starlette | BSD-3-Clause | runtime | fastapi | allowed |
 | typing-inspection | MIT | runtime | pydantic | allowed |
 | typing_extensions | PSF-2.0 | runtime | pydantic, pydantic_core | allowed |
 | tzdata | Apache-2.0 | runtime | python-dateutil | allowed |
 | urllib3 | MIT | runtime | botocore | allowed |
+| uvicorn | BSD-3-Clause | runtime | direct (ASGI server, ADR 0037) | allowed |
 | zxing-cpp | Apache-2.0; self-contained wheel (one extension module, no bundled third-party libraries) | runtime | direct (QR decoding, ADR 0025) | allowed |
 
 ## Python development and build dependencies
@@ -74,11 +82,12 @@ changed between versions.
 | ast_serialize | MIT | dev | mypy | allowed |
 | atheris | Apache-2.0 (LICENSE file; metadata empty); bundles libFuzzer (Apache-2.0 WITH LLVM-exception) | dev | direct (coverage-guided fuzzing of the decoder, ADR 0022) | allowed |
 | cfgv | MIT | dev | pre-commit | allowed |
-| click | BSD-3-Clause | dev | import-linter | allowed |
 | coverage | Apache-2.0 | dev | direct | allowed |
 | distlib | PSF-2.0 | dev | virtualenv ← pre-commit | allowed |
 | filelock | MIT | dev | virtualenv | allowed |
 | grimp | BSD-2-Clause | dev | import-linter | allowed |
+| httpcore2 | BSD-3-Clause | dev | httpx2 | allowed |
+| httpx2 | BSD-3-Clause | dev | direct (Starlette TestClient) | allowed |
 | hypothesis | MPL-2.0 | dev | direct (property-based tests) | dev-only |
 | hatchling | MIT | build | build backend | allowed |
 | identify | MIT | dev | pre-commit | allowed |
@@ -106,6 +115,7 @@ changed between versions.
 | segno | BSD-3-Clause | dev | synthgen (QR codes on synthetic templates) | allowed |
 | sortedcontainers | Apache-2.0 | dev | hypothesis | allowed |
 | ruff | MIT | dev | direct | allowed |
+| truststore | MIT | dev | httpx2 | allowed |
 | types-PyYAML | Apache-2.0 | dev | direct (mypy stubs) | allowed |
 | uniseg | MIT | dev | evalharness (Unicode 15.1 grapheme clusters for CER/WER, incl. Bangla conjuncts) | allowed |
 | virtualenv | MIT | dev | pre-commit | allowed |

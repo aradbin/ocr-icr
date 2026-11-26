@@ -63,6 +63,8 @@ jobs:
         run: uv run --frozen python tools/ci/check_media_provenance.py
       - name: JSON Schemas up to date
         run: uv run --frozen python tools/ci/export_schemas.py --check
+      - name: OpenAPI document up to date
+        run: uv run --frozen python tools/ci/export_openapi.py --check
 
   database-compat:
     name: Database (PostgreSQL ${{ matrix.postgres }})

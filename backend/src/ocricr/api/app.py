@@ -1,0 +1,88 @@
+"""The FastAPI application factory (Phase 1 plan §5.9; ADR 0037).
+
+``create_app`` builds the app from explicit collaborators, so tests and the OpenAPI export need no
+database. Feature routers are mounted under ``/api/v1``; the health probes sit at the root. The app
+refuses to start if any route lacks a permission declaration.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Final
+
+from fastapi import APIRouter, FastAPI
+from prometheus_client import CollectorRegistry
+from sqlalchemy import Engine
+
+from ocricr.api import db, health, problems
+from ocricr.api.middleware import ApiMetrics, RequestContext
+from ocricr.api.problems import Problem
+from ocricr.api.ratelimit import RateLimiter
+from ocricr.api.security import Authenticator, NoAuthenticator, check_routes, route_templates
+
+API_PREFIX: Final = "/api/v1"
+API_VERSION: Final = "0.1.0"
+"""Version of the ``/api/v1`` contract in the OpenAPI document; 1.0.0 at the Phase 1 freeze."""
+
+_PROBLEM: Final = {"model": Problem, "content": {"application/problem+json": {}}}
+COMMON_RESPONSES: Final[dict[int | str, dict[str, Any]]] = {
+    status: {**_PROBLEM, "description": description}
+    for status, description in (
+        (401, "Not authenticated"),
+        (403, "Missing permission"),
+        (422, "Invalid request (field paths and error types only, never values)"),
+        (429, "Rate limited; see Retry-After"),
+        (500, "Internal error; quote the request ID"),
+        (503, "Query timeout or dependency unavailable"),
+    )
+}
+
+
+@dataclass(frozen=True)
+class ApiConfig:
+    rate_limiter: RateLimiter
+    registry: CollectorRegistry
+    authenticator: Authenticator = field(default_factory=NoAuthenticator)
+    engine: Engine | None = None
+    readiness: Mapping[str, Any] = field(default_factory=dict)
+    statement_timeout_ms: int = 5_000
+    max_page_size: int = 100
+    docs: bool = False
+    """Serve the OpenAPI document and Swagger UI. Development only."""
+
+
+def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
+    app = FastAPI(
+        title="OCR/ICR data capture API",
+        version=API_VERSION,
+        openapi_url=f"{API_PREFIX}/openapi.json" if config.docs else None,
+        docs_url=f"{API_PREFIX}/docs" if config.docs else None,
+        redoc_url=None,
+        swagger_ui_oauth2_redirect_url=None,
+    )
+    app.state.authenticator = config.authenticator
+    app.state.rate_limiter = config.rate_limiter
+    app.state.engine = config.engine
+    app.state.readiness = config.readiness
+    app.state.statement_timeout_ms = config.statement_timeout_ms
+    app.state.max_page_size = config.max_page_size
+    problems.install(app)
+    db.install(app)
+    app.include_router(health.router)
+    v1 = APIRouter(prefix=API_PREFIX, responses=COMMON_RESPONSES)
+    for router in routers:
+        v1.include_router(router)
+    app.include_router(v1)
+    framework = frozenset(p for p in (app.openapi_url, app.docs_url) if p is not None)
+    app.add_middleware(
+        RequestContext, metrics=ApiMetrics(config.registry), framework_paths=framework
+    )
+    check_routes(app)
+    app.state.route_templates = route_templates(app)
+    return app
+
+
+def routers() -> Sequence[APIRouter]:
+    """The feature routers of this release (added from step 10 on)."""
+    return ()

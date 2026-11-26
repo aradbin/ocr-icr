@@ -26,9 +26,12 @@ from __future__ import annotations
 import json
 import logging
 import re
+import secrets
 import sys
 import traceback
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 from types import TracebackType
@@ -45,6 +48,29 @@ REDACTED: Final = "[redacted]"
 MAX_FRAMES: Final = 30
 
 _strict = True
+_request_id: ContextVar[str | None] = ContextVar("ocricr_request_id", default=None)
+_REQUEST_ID_RE: Final = re.compile(r"^req_[0-9a-f]{24}$")
+
+
+def new_request_id() -> str:
+    """A server-generated request ID (never taken from the client: it is logged)."""
+    return "req_" + secrets.token_hex(12)
+
+
+@contextmanager
+def request_scope(request_id: str) -> Iterator[str]:
+    """Every log record written inside carries ``request_id``."""
+    if not _REQUEST_ID_RE.fullmatch(request_id):
+        raise UnsafeValueError("request IDs come from new_request_id()")
+    token = _request_id.set(request_id)
+    try:
+        yield request_id
+    finally:
+        _request_id.reset(token)
+
+
+def current_request_id() -> str | None:
+    return _request_id.get()
 
 
 def set_strict(strict: bool) -> None:
@@ -183,6 +209,9 @@ class JsonFormatter(logging.Formatter):
         tenant = current_tenant()
         if tenant is not None:
             out["tenant_id"] = str(tenant)
+        request_id = _request_id.get()
+        if request_id is not None:
+            out["request_id"] = request_id
         if record.exc_info and record.exc_info[1] is not None:
             exc = record.exc_info[1]
             out["exception"] = _exception_info(type(exc), exc)
