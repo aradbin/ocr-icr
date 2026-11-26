@@ -50,6 +50,14 @@ def downgrade() -> None:
     op.drop_constraint(op.f("ck_pipeline_pages_identified"), "pipeline_pages", type_="check")
     op.drop_constraint(op.f("ck_pipeline_pages_role"), "pipeline_pages", type_="check")
     op.drop_constraint(op.f("ck_pipeline_pages_status"), "pipeline_pages", type_="check")
+    # Identification results fall back to preprocessed: it runs again after a re-upgrade.
+    # Every tenant's rows: the owner is exempt from row security only while it is not forced.
+    op.execute("ALTER TABLE pipeline_pages NO FORCE ROW LEVEL SECURITY")
+    op.execute(
+        "UPDATE pipeline_pages SET status = 'preprocessed', reason = NULL"
+        " WHERE status IN ('identified', 'unidentified', 'needs_classification')"
+    )
+    op.execute("ALTER TABLE pipeline_pages FORCE ROW LEVEL SECURITY")
     op.create_check_constraint(
         op.f("ck_pipeline_pages_status"), "pipeline_pages", f"status IN ({_OLD_STATES})"
     )

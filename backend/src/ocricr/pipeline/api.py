@@ -25,6 +25,7 @@ from ocricr.pipeline.stages import (
     IdentifyHandler,
     PreprocessHandler,
     QaHandler,
+    RegisterHandler,
 )
 
 __all__ = [
@@ -46,5 +47,6 @@ __all__ = [
     "PreprocessHandler",
     "QaHandler",
     "QaThresholds",
+    "RegisterHandler",
     "TransactionalQueue",
 ]

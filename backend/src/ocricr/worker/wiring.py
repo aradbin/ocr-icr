@@ -32,6 +32,7 @@ from ocricr.pipeline.api import (
     PageRegistry,
     PreprocessHandler,
     QaHandler,
+    RegisterHandler,
 )
 
 
@@ -89,4 +90,5 @@ def handlers(services: Services, clock: Clock) -> Sequence[JobHandler]:
         PreprocessHandler(engine, store, queue, clock),
         IdentifyHandler(engine, store, queue, clock, services.catalog),
         AssembleHandler(engine, queue, clock, services.catalog),
+        RegisterHandler(engine, store, queue, clock, services.catalog),
     )

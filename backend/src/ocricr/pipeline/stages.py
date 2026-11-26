@@ -33,7 +33,7 @@ from ocricr.core.safe import SafeStr
 from ocricr.core.schemas.lifecycle import DocumentState
 from ocricr.core.storage import ObjectExistsError, ObjectKey, ObjectStore
 from ocricr.pipeline.assembly import WAITING, AssemblyPage, assemble, ready
-from ocricr.pipeline.catalog import FormCatalog
+from ocricr.pipeline.catalog import CatalogPageNotFoundError, FormCatalog, catalog_page
 from ocricr.pipeline.documents import DocumentLifecycle, TransactionalQueue
 from ocricr.pipeline.identify import IdentifyOutcome, identify
 from ocricr.pipeline.pages import PageRegistry, PageStatus, PageView
@@ -45,7 +45,8 @@ from ocricr.pipeline.quality import (
     assess,
     normalize,
 )
-from ocricr.pipeline.tables import pipeline_pages
+from ocricr.pipeline.registration import register
+from ocricr.pipeline.tables import pipeline_documents, pipeline_pages
 
 log = get_logger(__name__)
 
@@ -54,6 +55,9 @@ PREPROCESS_JOB: Final = "pipeline.preprocess"
 IDENTIFY_JOB: Final = "pipeline.identify"
 ASSEMBLE_JOB: Final = "pipeline.assemble"
 REGISTER_JOB: Final = "pipeline.register"
+CROP_JOB: Final = "pipeline.crop"
+DPI_MISMATCH: Final = 0.05
+"""Relative difference between file DPI and registered scale that earns a warning."""
 
 
 def page_job(kind: str, tenant: TenantId, page_id: PageId) -> JobSpec:
@@ -363,3 +367,146 @@ class AssembleHandler:
                 .where(pipeline_pages.c.id == page_id)
                 .values(document_id=document_id, role=str(role))
             )
+
+
+class RegisterHandler(_PageStage):
+    """Align a form page to its template; send failures to manual alignment (ADR 0024)."""
+
+    kind = REGISTER_JOB
+    ACTOR: Final = SafeStr("job:pipeline.register")
+
+    def __init__(
+        self,
+        engine: Engine,
+        store: ObjectStore,
+        queue: TransactionalQueue,
+        clock: Clock,
+        catalog: FormCatalog,
+    ) -> None:
+        self.engine, self.store, self.queue, self.clock = engine, store, queue, clock
+        self.pages = PageRegistry(clock)
+        self.catalog = catalog
+        self.lifecycle = DocumentLifecycle(queue, clock)
+
+    def _document(self, ctx: JobContext) -> DocumentId:
+        document_id = ctx.payload.get("document_id")
+        if not isinstance(document_id, DocumentId):
+            raise PermanentJobError(SafeStr("bad_payload"))
+        return document_id
+
+    def run(self, ctx: JobContext) -> None:
+        page = self._page(ctx)
+        document_id = self._document(ctx)
+        if page.status is PageStatus.IDENTIFIED and page.normalized_key is not None:
+            self._register(ctx, page, document_id)
+        with tenant_transaction(self.engine) as conn:
+            self._advance_document(conn, ctx.tenant, document_id)
+
+    def _register(self, ctx: JobContext, page: PageView, document_id: DocumentId) -> None:
+        if page.form is None or page.form_page is None or page.normalized_key is None:
+            raise PermanentJobError(SafeStr("page_not_identified"))
+        try:
+            form, template = catalog_page(
+                self.catalog.forms(), str(page.form[0]), str(page.form[1]), page.form_page
+            )
+        except CatalogPageNotFoundError:
+            raise PermanentJobError(SafeStr("form_page_not_in_catalog")) from None
+        page_def = next(p for p in form.definition.pages if p.number == page.form_page)
+        dpi = page.record.dpi_x or 300.0
+        result = register(
+            self._gray(ctx, page.normalized_key),
+            dpi,
+            page.skew_degrees or 0.0,
+            template.image,
+            template.dpi,
+            page_def,
+        )
+        warnings: list[str] = [str(w) for w in page.qa_warnings]
+        if any(a.kind == "corner_mark" for a in page_def.anchors) and result.marks_found < 2:
+            warnings.append("corner_marks_missing")
+        if page.record.dpi_x and abs(result.measured_dpi / dpi - 1) > DPI_MISMATCH:
+            warnings.append("resolution_mismatch")
+        status = PageStatus.REGISTERED if result.accepted else PageStatus.ALIGNMENT_FAILED
+        with tenant_transaction(self.engine) as conn:
+            self._lock_document(conn, document_id)
+            conn.execute(
+                update(pipeline_pages)
+                .where(
+                    pipeline_pages.c.id == page.page_id,
+                    pipeline_pages.c.status == PageStatus.IDENTIFIED.value,
+                )
+                .values(
+                    status=status.value,
+                    reason=None if result.accepted else "alignment_failed",
+                    qa_warnings=warnings,
+                    homography=[float(v) for v in result.homography.ravel()],
+                    alignment_method=result.method.value,
+                    alignment_agreement=result.agreement,
+                    alignment_residual_mm=result.mark_residual_mm,
+                    marks_found=result.marks_found,
+                    measured_dpi=result.measured_dpi,
+                )
+            )
+        log.info(
+            "page.registered",
+            page_id=page.page_id,
+            status=status,
+            method=result.method,
+            agreement=result.agreement,
+            marks_found=result.marks_found,
+        )
+
+    @staticmethod
+    def _lock_document(conn: Connection, document_id: DocumentId) -> None:
+        conn.execute(
+            select(pipeline_documents.c.id)
+            .where(pipeline_documents.c.id == document_id)
+            .with_for_update()
+        ).one_or_none()
+
+    def _advance_document(
+        self, conn: Connection, tenant: TenantId, document_id: DocumentId
+    ) -> None:
+        """Last form page done: crop the document, or send it to manual alignment."""
+        self._lock_document(conn, document_id)
+        if self.lifecycle.get(conn, document_id).state is not DocumentState.CLASSIFIED:
+            return  # already moved on
+        statuses = [
+            PageStatus(s)
+            for s in conn.execute(
+                select(pipeline_pages.c.status).where(
+                    pipeline_pages.c.document_id == document_id,
+                    pipeline_pages.c.role == "form_page",
+                )
+            ).scalars()
+        ]
+        if PageStatus.IDENTIFIED in statuses:
+            return  # another form page is still being registered
+        if PageStatus.REGISTERED in statuses and all(s is PageStatus.REGISTERED for s in statuses):
+            self.queue.enqueue(
+                JobSpec(
+                    CROP_JOB, tenant, f"{CROP_JOB}:{document_id}", {"document_id": document_id}
+                ),
+                conn=conn,
+            )
+            return
+        reason = "alignment_failed" if PageStatus.ALIGNMENT_FAILED in statuses else "page_failed"
+        self.lifecycle.transition(
+            conn, document_id, DocumentState.IN_REVIEW, actor=self.ACTOR, reason=SafeStr(reason)
+        )
+
+    def on_dead_letter(self, ctx: JobContext, reason: SafeStr) -> None:
+        page = self._page(ctx)
+        document_id = self._document(ctx)
+        with tenant_transaction(self.engine) as conn:
+            self._lock_document(conn, document_id)
+            conn.execute(
+                update(pipeline_pages)
+                .where(
+                    pipeline_pages.c.id == page.page_id,
+                    pipeline_pages.c.status == PageStatus.IDENTIFIED.value,
+                )
+                .values(status=PageStatus.FAILED.value, reason=reason)
+            )
+            self.lifecycle.route_failure(conn, document_id, reason=reason, actor=self.ACTOR)
+        log.info("page.failed", page_id=page.page_id, reason=reason)

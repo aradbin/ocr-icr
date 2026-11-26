@@ -81,7 +81,7 @@ pipeline_stage_runs = Table(
 
 _PAGE_STATES = (
     "'decoded', 'checked', 'preprocessed', 'identified', 'unidentified', 'needs_classification', "
-    "'rejected', 'blank', 'failed'"
+    "'registered', 'alignment_failed', 'rejected', 'blank', 'failed'"
 )
 
 pipeline_pages = Table(
@@ -114,6 +114,12 @@ pipeline_pages = Table(
     Column("identify_method", String(16)),
     Column("identify_score", Float),
     Column("role", String(16)),
+    Column("homography", ARRAY(Float)),
+    Column("alignment_method", String(16)),
+    Column("alignment_agreement", Float),
+    Column("alignment_residual_mm", Float),
+    Column("marks_found", Integer),
+    Column("measured_dpi", Float),
     UniqueConstraint("upload_id", "source_index"),
     CheckConstraint(f"status IN ({_PAGE_STATES})", name="status"),
     CheckConstraint("role IN ('form_page', 'attachment')", name="role"),

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import io
 import os
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -23,6 +25,7 @@ from ocricr.core.pgqueue import PostgresJobQueue
 from ocricr.core.safe import SafeStr
 from ocricr.core.tenancy import tenant_scope
 from ocricr.ingestion.api import Channel, DecodeHandler, Intake, SafetyCheckHandler, SandboxDecoder
+from ocricr.pipeline import registration
 from ocricr.pipeline.api import (
     AssembleHandler,
     DirectoryFormCatalog,
@@ -33,7 +36,9 @@ from ocricr.pipeline.api import (
     PageView,
     PreprocessHandler,
     QaHandler,
+    RegisterHandler,
 )
+from ocricr.pipeline.registration import Registration
 from ocricr.worker.runner import Worker, WorkerMetrics
 from synthgen.pages import attachment
 from synthgen.scan import PROFILES, scan
@@ -55,13 +60,19 @@ class Env:
         self.queue = PostgresJobQueue(engine, clock)
         self.intake = Intake(engine, self.store, self.queue, ValueCipher(keys), clock)
         self.engine, self.clock = engine, clock
-        self.handlers: list[JobHandler] = [
-            SafetyCheckHandler(self.intake),
-            DecodeHandler(self.intake, SandboxDecoder(), PageRegistry(clock)),
+        self.page_stages: list[JobHandler] = [
             QaHandler(engine, self.store, self.queue, clock),
             PreprocessHandler(engine, self.store, self.queue, clock),
             IdentifyHandler(engine, self.store, self.queue, clock, CATALOG),
-            AssembleHandler(engine, self.queue, clock, CATALOG),
+        ]
+        self.assemble = AssembleHandler(engine, self.queue, clock, CATALOG)
+        self.register = RegisterHandler(engine, self.store, self.queue, clock, CATALOG)
+        self.handlers: list[JobHandler] = [
+            SafetyCheckHandler(self.intake),
+            DecodeHandler(self.intake, SandboxDecoder(), PageRegistry(clock)),
+            *self.page_stages,
+            self.assemble,
+            self.register,
         ]
         self.worker = Worker(self.queue, self.handlers, clock, WorkerMetrics(CollectorRegistry()))
 
@@ -135,7 +146,7 @@ def test_stages_are_idempotent(env: Env, tenant: TenantId) -> None:
         JobId.new(), "pipeline.qa", tenant, {"page_id": page.page_id}, 2, env.clock.now()
     )
     with tenant_scope(tenant):
-        for handler in env.handlers[2:-1]:  # the page stages
+        for handler in env.page_stages:
             handler.run(ctx)  # a repeated delivery changes nothing
     (again,) = env.pages(tenant, upload_id)
     assert again == page
@@ -155,7 +166,7 @@ class Broken:
 
 
 def test_a_dead_lettered_page_is_marked_failed(env: Env, tenant: TenantId) -> None:
-    qa = env.handlers[2]
+    qa = env.page_stages[0]
     assert isinstance(qa, QaHandler)
     handlers = [*env.handlers[:2], Broken(qa)]
     worker = Worker(env.queue, handlers, env.clock, WorkerMetrics(CollectorRegistry()))
@@ -217,7 +228,7 @@ def documents_of(env: Env, tenant: TenantId, upload_id: UploadId) -> dict[object
     return grouped
 
 
-def test_a_complete_form_with_attachment_becomes_one_classified_document(
+def test_a_complete_form_with_attachment_becomes_one_registered_document(
     env: Env, tenant: TenantId
 ) -> None:
     upload_id = env.upload(tenant, batch_file(["p1", "blank", "p2", "attachment"]))
@@ -239,11 +250,18 @@ def test_a_complete_form_with_attachment_becomes_one_classified_document(
         "demo_bank.aof_individual",
         "1.0.0",
     )
-    register = [
-        env.queue.claim(["pipeline.register"], lease=timedelta(seconds=30)) for _ in range(3)
-    ]
-    claimed = {c.spec.payload["page_id"] for c in register if c is not None}
-    assert claimed == {pages[0].page_id, pages[1].page_id}
+    for page in pages[:2]:
+        assert page.status is PageStatus.REGISTERED
+        assert page.alignment_method == "corner_marks"
+        assert page.alignment_agreement is not None
+        assert page.alignment_agreement >= 0.85
+        assert page.homography is not None
+        assert len(page.homography) == 9
+    assert pages[2].status is PageStatus.UNIDENTIFIED  # attachments are not registered
+    crop = env.queue.claim(["pipeline.crop"], lease=timedelta(seconds=30))
+    assert crop is not None
+    assert crop.spec.payload == {"document_id": document_id}
+    assert env.queue.claim(["pipeline.crop"], lease=timedelta(seconds=30)) is None
 
 
 @pytest.mark.parametrize(
@@ -275,5 +293,49 @@ def test_assembly_happens_once(env: Env, tenant: TenantId) -> None:
         JobId.new(), "pipeline.assemble", tenant, {"upload_id": upload_id}, 2, env.clock.now()
     )
     with tenant_scope(tenant):
-        env.handlers[-1].run(ctx)
+        env.assemble.run(ctx)
     assert documents_of(env, tenant, upload_id) == before
+
+
+def test_a_page_that_fails_registration_sends_its_document_to_review(
+    env: Env, tenant: TenantId, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = registration.register
+
+    def misaligned(*args: Any) -> Registration:
+        result = real(*args)
+        if args[-1].number == 2:  # the template page definition
+            return replace(result, accepted=False, agreement=0.5)
+        return result
+
+    monkeypatch.setattr("ocricr.pipeline.stages.register", misaligned)
+    upload_id = env.upload(tenant, batch_file(["p1", "p2"]))
+    env.run_all()
+    ((document_id, pages),) = documents_of(env, tenant, upload_id).items()
+    assert [(p.status, p.reason) for p in pages] == [
+        (PageStatus.REGISTERED, None),
+        (PageStatus.ALIGNMENT_FAILED, "alignment_failed"),
+    ]
+    with tenant_scope(tenant), tenant_transaction(env.engine) as conn:
+        view = DocumentLifecycle(env.queue, env.clock).get(conn, document_id)  # type: ignore[arg-type]
+    assert (view.state.value, view.reason) == ("in_review", "alignment_failed")
+    assert env.queue.claim(["pipeline.crop"], lease=timedelta(seconds=30)) is None
+
+
+def test_registration_is_idempotent(env: Env, tenant: TenantId) -> None:
+    upload_id = env.upload(tenant, batch_file(["p1", "p2"]))
+    env.run_all()
+    before = env.pages(tenant, upload_id)
+    ctx = JobContext(
+        JobId.new(),
+        "pipeline.register",
+        tenant,
+        {"page_id": before[0].page_id, "document_id": before[0].document_id},
+        2,
+        env.clock.now(),
+    )
+    with tenant_scope(tenant):
+        env.register.run(ctx)
+    assert env.pages(tenant, upload_id) == before
+    assert env.queue.claim(["pipeline.crop"], lease=timedelta(seconds=30)) is not None
+    assert env.queue.claim(["pipeline.crop"], lease=timedelta(seconds=30)) is None
