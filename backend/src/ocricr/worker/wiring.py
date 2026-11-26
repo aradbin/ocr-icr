@@ -24,7 +24,7 @@ from ocricr.ingestion.api import (
     SandboxDecoder,
     SocketDecoder,
 )
-from ocricr.pipeline.api import PageRegistry
+from ocricr.pipeline.api import PageRegistry, PreprocessHandler, QaHandler
 
 
 class WiringError(ValueError):
@@ -71,7 +71,10 @@ def build_services(settings: Settings, engine: Engine, clock: Clock) -> Services
 
 def handlers(services: Services, clock: Clock) -> Sequence[JobHandler]:
     """The job handlers of all modules. Pipeline stages are added here as they are built."""
+    engine, store, queue = services.intake.engine, services.store, services.queue
     return (
         SafetyCheckHandler(services.intake),
         DecodeHandler(services.intake, services.decoder, PageRegistry(clock)),
+        QaHandler(engine, store, queue, clock),
+        PreprocessHandler(engine, store, queue, clock),
     )

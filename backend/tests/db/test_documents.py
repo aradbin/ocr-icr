@@ -253,7 +253,12 @@ def test_worker_startup_checks_and_queue_metrics(
     registry = CollectorRegistry()
     worker, engine = build_worker(settings, registry)
     try:
-        assert list(worker.kinds) == ["intake.decode", "intake.safety"]
+        assert list(worker.kinds) == [
+            "intake.decode",
+            "intake.safety",
+            "pipeline.preprocess",
+            "pipeline.qa",
+        ]
         queue.enqueue(stage_job(tenant, DocumentId.new()))
         assert (
             registry.get_sample_value("ocricr_queue_jobs", {"kind": STAGE, "state": "queued"}) == 1

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from sqlalchemy import (
+    ARRAY,
     BigInteger,
     CheckConstraint,
     Column,
@@ -95,7 +96,19 @@ pipeline_pages = Table(
     Column("dpi_y", Float),
     Column("document_id", TypedId(DocumentId)),
     Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("status", String(16), nullable=False, server_default="decoded"),
+    Column("reason", String(128)),
+    Column("qa_warnings", ARRAY(String(32))),
+    Column("skew_degrees", Float),
+    Column("blur_score", Float),
+    Column("ink_ratio", Float),
+    Column("normalized_key", String(512)),
     UniqueConstraint("upload_id", "source_index"),
+    CheckConstraint(
+        "status IN ('decoded', 'checked', 'preprocessed', 'rejected', 'blank', 'failed')",
+        name="status",
+    ),
+    CheckConstraint("status NOT IN ('rejected', 'failed') OR reason IS NOT NULL", name="reason"),
     CheckConstraint("mode IN ('L', 'RGB')", name="mode"),
     CheckConstraint("source_bits IN (1, 8, 16)", name="source_bits"),
     CheckConstraint("width > 0 AND height > 0", name="size"),
