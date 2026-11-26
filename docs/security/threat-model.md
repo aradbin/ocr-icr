@@ -140,8 +140,8 @@ Classification per field comes from the Form Definition's `pii` class (ADR 0006)
 | T25 | I | Mass viewing or scraping by an insider (A2, A3) | Rate limits; audit of every view; anomaly alerts to SIEM (mass viewing, unusual hours) | 1–3 | Planned |
 | T26 | T | Insider changes a value for fraud (A2) | Every change audited with user and time; double review for critical fields; supervisor QA sampling; cross-field and master-data validation; reports per operator | 1–3 | Planned |
 | T27 | T | Web attacks: XSS, CSRF, injection | Framework escaping (React); CSRF protection; parameterized SQL only; strict Content Security Policy; SAST (**Done** in CI) | 1 | Partial |
-| T28 | I | PII in error messages or API validation errors (Pydantic echoes inputs) | Logger never logs exception messages (**Done**); API error handler strips input values | 0–1 | Partial |
-| T29 | D | API abuse exhausts workers or database | Rate limits; pagination; query timeouts; pre-fetch limits | 1 | Planned |
+| T28 | I | PII in error messages or API validation errors (Pydantic echoes inputs) | Logger never logs exception messages (**Done**); API error handler strips input values, client-invented keys and validator messages; bare 500s with a request ID (**Done**, ADR 0037) | 0–1 | Done |
+| T29 | D | API abuse exhausts workers or database | Rate limits per principal, cursor pagination with a page cap, 5 s API query timeout (**Done**, ADR 0037); rate limits for public sign-in routes (step 10); pre-fetch limits (review, step 15) | 1 | Partial |
 
 ### 4.4 Configuration and administration (TB4)
 
