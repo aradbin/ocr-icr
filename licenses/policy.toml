@@ -68,3 +68,13 @@ scope = "dev"
 license = "BSD-3-Clause"
 note = "Classifier says only 'BSD License'; LICENSE file contains the 3-clause text (checked 2026-11-24)."
 scope = "dev"
+
+[packages.atheris]
+license = "Apache-2.0"
+note = "Metadata has no license field; dist-info/licenses/LICENSE is Apache-2.0 (checked 2026-11-26)."
+scope = "dev"
+
+[packages.pypdfium2]
+license = "(Apache-2.0 OR BSD-3-Clause) AND BSL-1.0 AND Unicode-3.0 AND LicenseRef-AGG-2.3"
+note = "Metadata says 'BSD-3-Clause, Apache-2.0, dependency licenses'; bundled licenses from the wheel's BUILD_LICENSES, approved in ADR 0019 (checked 2026-11-26)."
+scope = "runtime"

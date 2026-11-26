@@ -47,6 +47,7 @@ decision; see the linked question), `rejected`.
 | pg8000 | BSD-3-Clause | runtime | direct (PostgreSQL driver, ADR 0020) | allowed |
 | prometheus_client | Apache-2.0 AND BSD-2-Clause | runtime | direct (metrics, ADR 0034) | allowed |
 | pycparser | BSD-3-Clause | runtime | cffi | allowed |
+| pypdfium2 | Apache-2.0 OR BSD-3-Clause; bundles PDFium (BSD-3-Clause) and its libraries (libjpeg-turbo, libpng, zlib, libtiff, OpenJPEG, lcms2, FreeType, HarfBuzz, abseil, highway, simdutf, fast_float, ICU (Unicode-3.0), dragonbox (Apache-2.0 WITH LLVM-exception or BSL-1.0), llvm-libc, AGG 2.3); CC-BY-4.0 data files. No V8/JavaScript in the build | runtime | direct (PDF rasterization, ADR 0023) | allowed (bundled licenses approved 2026-11-24, ADR 0019) |
 | pydantic | MIT | runtime | direct (ADR 0012) | allowed |
 | python-dateutil | Apache-2.0 OR BSD-3-Clause (2.9; botocore needs < 3.0) | runtime | pg8000, botocore | allowed |
 | pydantic_core | MIT | runtime | pydantic | allowed |
@@ -70,6 +71,7 @@ changed between versions.
 | Package | License | Scope | Pulled in by | Status |
 |---|---|---|---|---|
 | ast_serialize | MIT | dev | mypy | allowed |
+| atheris | Apache-2.0 (LICENSE file; metadata empty); bundles libFuzzer (Apache-2.0 WITH LLVM-exception) | dev | direct (coverage-guided fuzzing of the decoder, ADR 0022) | allowed |
 | cfgv | MIT | dev | pre-commit | allowed |
 | click | BSD-3-Clause | dev | import-linter | allowed |
 | coverage | Apache-2.0 | dev | direct | allowed |
@@ -93,6 +95,7 @@ changed between versions.
 | pluggy | MIT | dev | pytest | allowed |
 | pre-commit | MIT | dev | direct | allowed |
 | Pygments | BSD-2-Clause | dev | pytest, rich | allowed |
+| pypdf | BSD-3-Clause | dev | direct (PDF rasterization comparison and test PDFs, ADR 0023) | allowed |
 | numpy | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0; wheels bundle OpenBLAS (BSD-3-Clause), LAPACK (BSD-3-Clause-Open-MPI), libgfortran (GPL-3.0-or-later WITH GCC-exception-3.1) | dev (runtime from Phase 1) | synthgen | allowed (ADR 0014) |
 | pillow | MIT-CMU; wheels bundle libjpeg-turbo (IJG, BSD-3-Clause, Zlib), libpng (libpng), zlib, libtiff (libtiff), FreeType (FTL chosen), HarfBuzz (MIT), lcms2 (MIT), OpenJPEG (BSD-2-Clause), libwebp/libavif (BSD), brotli (MIT), zstd (BSD-3-Clause), xz (0BSD), libxcb/libXau (MIT) | dev (runtime from Phase 1) | synthgen | allowed (ADR 0014) |
 | pytest | MIT | dev | direct | allowed |
