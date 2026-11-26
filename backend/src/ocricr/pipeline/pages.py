@@ -7,6 +7,7 @@ decode job that registers the same pages again changes nothing.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import Connection, Row, select
@@ -14,6 +15,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from ocricr.core.clock import Clock
 from ocricr.core.ids import DocumentId, PageId, UploadId
+from ocricr.core.safe import SafeStr
 from ocricr.core.storage import ObjectKey
 from ocricr.core.tenancy import require_tenant
 from ocricr.pipeline.tables import pipeline_pages
@@ -37,11 +39,27 @@ class PageRecord:
     dpi_y: float | None
 
 
+class PageStatus(StrEnum):
+    DECODED = "decoded"
+    CHECKED = "checked"
+    PREPROCESSED = "preprocessed"
+    REJECTED = "rejected"
+    BLANK = "blank"
+    FAILED = "failed"
+
+
 @dataclass(frozen=True, slots=True)
 class PageView:
     page_id: PageId
     record: PageRecord
     document_id: DocumentId | None
+    status: PageStatus
+    reason: SafeStr | None
+    qa_warnings: tuple[SafeStr, ...]
+    skew_degrees: float | None
+    blur_score: float | None
+    ink_ratio: float | None
+    normalized_key: ObjectKey | None
 
 
 class PageRegistry:
@@ -109,4 +127,15 @@ class PageRegistry:
             r.dpi_x,
             r.dpi_y,
         )
-        return PageView(r.id, record, r.document_id)
+        return PageView(
+            r.id,
+            record,
+            r.document_id,
+            PageStatus(r.status),
+            None if r.reason is None else SafeStr(r.reason),
+            tuple(SafeStr(w) for w in r.qa_warnings or ()),
+            r.skew_degrees,
+            r.blur_score,
+            r.ink_ratio,
+            None if r.normalized_key is None else ObjectKey(r.normalized_key),
+        )

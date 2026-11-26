@@ -618,6 +618,7 @@ Numbers are provisional. Every ADR verifies licenses and records evidence (BUILD
 | 0032 | Export and webhook security | HMAC vs asymmetric signatures; mTLS |
 | 0033 | Container images, base image, runtime hardening | Distroless-style vs slim Debian vs Wolfi-based |
 | 0034 | Observability | — |
+| 0035 | Page quality checks and preprocessing | Projection profile vs Hough for skew; local flattening vs global stretch |
 
 ### 6.2 License findings so far (checked 2026-11-24)
 
@@ -808,7 +809,8 @@ numbers are measured and compared.
 **Progress (2026-11-24):** plan approved (PR #18, ADR 0019). Step 1 done (ADR 0020). Step 2 done
 (ADR 0005 addendum: own PostgreSQL queue adapter on pg8000). Step 3 done (ADR 0004 addendum, ADR 0021). MIT-0 approved (ADR 0019 addendum). Step 4 done (ADR 0034;
 event-table partitioning moved to step 11). Step 5 done: 5a (decoding and isolation, ADRs 0022,
-0023) and 5b (upload records and intake jobs, ADR 0022 addendum).
+0023) and 5b (upload records and intake jobs, ADR 0022 addendum). Step 6 done (ADR 0035; the
+corner-mark check moves to step 8).
 
 Each step is one small pull request or a few, each passing CI.
 
