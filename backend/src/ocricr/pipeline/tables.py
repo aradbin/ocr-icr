@@ -5,6 +5,7 @@ from __future__ import annotations
 from sqlalchemy import (
     ARRAY,
     BigInteger,
+    Boolean,
     CheckConstraint,
     Column,
     DateTime,
@@ -12,6 +13,8 @@ from sqlalchemy import (
     Identity,
     Index,
     Integer,
+    LargeBinary,
+    PrimaryKeyConstraint,
     SmallInteger,
     String,
     Table,
@@ -132,4 +135,38 @@ pipeline_pages = Table(
     CheckConstraint("source_bits IN (1, 8, 16)", name="source_bits"),
     CheckConstraint("width > 0 AND height > 0", name="size"),
     comment="Decoded pages, one per page of an upload (images are encrypted objects).",
+)
+
+
+pipeline_field_crops = Table(
+    "pipeline_field_crops",
+    metadata,
+    Column("tenant_id", TypedId(TenantId), nullable=False),
+    Column("document_id", TypedId(DocumentId), nullable=False),
+    Column("field_name", String(64), nullable=False),
+    Column("page_id", TypedId(PageId), nullable=False),
+    Column("crop_key", String(512), nullable=False),
+    Column("crop_dpi", Float, nullable=False),
+    Column("margin_mm", Float, nullable=False),
+    Column("quad", ARRAY(Float), nullable=False),
+    Column("shift_x_mm", Float, nullable=False),
+    Column("shift_y_mm", Float, nullable=False),
+    Column("outside_scan", Boolean, nullable=False),
+    Column("recognizer", String(64)),
+    Column("recognizer_version", String(64)),
+    Column("calibrated", Boolean),
+    Column("confidence", Float),
+    Column("candidates", LargeBinary),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    PrimaryKeyConstraint("document_id", "field_name"),
+    CheckConstraint("cardinality(quad) = 8", name="quad"),
+    CheckConstraint(
+        "(recognizer IS NULL) = (candidates IS NULL) "
+        "AND (recognizer IS NULL) = (confidence IS NULL)",
+        name="recognition",
+    ),
+    comment=(
+        "One crop per field of a document: encrypted image object, its quad in page pixels "
+        "(FieldLocation) and the recognizer's candidates, sealed with ValueCipher (ADR 0036)."
+    ),
 )

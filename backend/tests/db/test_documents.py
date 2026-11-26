@@ -257,6 +257,7 @@ def test_worker_startup_checks_and_queue_metrics(
             "intake.decode",
             "intake.safety",
             "pipeline.assemble",
+            "pipeline.crop",
             "pipeline.identify",
             "pipeline.preprocess",
             "pipeline.qa",

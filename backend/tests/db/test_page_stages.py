@@ -19,17 +19,20 @@ from ocricr.core.clock import FakeClock
 from ocricr.core.crypto import AesKek, DataKeyRing, EncryptedObjectStore, KekRing, ValueCipher
 from ocricr.core.db import tenant_transaction
 from ocricr.core.fsstore import FilesystemObjectStore
-from ocricr.core.ids import JobId, TenantId, UploadId
+from ocricr.core.ids import DocumentId, JobId, TenantId, UploadId
 from ocricr.core.jobs import JobContext, JobHandler, PermanentJobError
 from ocricr.core.pgqueue import PostgresJobQueue
 from ocricr.core.safe import SafeStr
+from ocricr.core.storage import ObjectNotFoundError
 from ocricr.core.tenancy import tenant_scope
 from ocricr.ingestion.api import Channel, DecodeHandler, Intake, SafetyCheckHandler, SandboxDecoder
 from ocricr.pipeline import registration
 from ocricr.pipeline.api import (
     AssembleHandler,
+    CropHandler,
     DirectoryFormCatalog,
     DocumentLifecycle,
+    FieldCrops,
     IdentifyHandler,
     PageRegistry,
     PageStatus,
@@ -37,8 +40,10 @@ from ocricr.pipeline.api import (
     PreprocessHandler,
     QaHandler,
     RegisterHandler,
+    crop_key,
 )
 from ocricr.pipeline.registration import Registration
+from ocricr.recognition.api import default_recognizers
 from ocricr.worker.runner import Worker, WorkerMetrics
 from synthgen.pages import attachment
 from synthgen.scan import PROFILES, scan
@@ -58,7 +63,8 @@ class Env:
         keys = DataKeyRing(engine, KekRing(AesKek(os.urandom(32))))
         self.store = EncryptedObjectStore(FilesystemObjectStore(root), keys)
         self.queue = PostgresJobQueue(engine, clock)
-        self.intake = Intake(engine, self.store, self.queue, ValueCipher(keys), clock)
+        self.cipher = ValueCipher(keys)
+        self.intake = Intake(engine, self.store, self.queue, self.cipher, clock)
         self.engine, self.clock = engine, clock
         self.page_stages: list[JobHandler] = [
             QaHandler(engine, self.store, self.queue, clock),
@@ -67,12 +73,16 @@ class Env:
         ]
         self.assemble = AssembleHandler(engine, self.queue, clock, CATALOG)
         self.register = RegisterHandler(engine, self.store, self.queue, clock, CATALOG)
+        self.crop = CropHandler(
+            engine, self.store, self.queue, clock, CATALOG, self.cipher, default_recognizers()
+        )
         self.handlers: list[JobHandler] = [
             SafetyCheckHandler(self.intake),
             DecodeHandler(self.intake, SandboxDecoder(), PageRegistry(clock)),
             *self.page_stages,
             self.assemble,
             self.register,
+            self.crop,
         ]
         self.worker = Worker(self.queue, self.handlers, clock, WorkerMetrics(CollectorRegistry()))
 
@@ -246,7 +256,7 @@ def test_a_complete_form_with_attachment_becomes_one_registered_document(
     with tenant_scope(tenant), tenant_transaction(env.engine) as conn:
         view = DocumentLifecycle(env.queue, env.clock).get(conn, document_id)  # type: ignore[arg-type]
     assert (view.state.value, view.form_id, view.form_version) == (
-        "classified",
+        "extracted",
         "demo_bank.aof_individual",
         "1.0.0",
     )
@@ -258,10 +268,11 @@ def test_a_complete_form_with_attachment_becomes_one_registered_document(
         assert page.homography is not None
         assert len(page.homography) == 9
     assert pages[2].status is PageStatus.UNIDENTIFIED  # attachments are not registered
-    crop = env.queue.claim(["pipeline.crop"], lease=timedelta(seconds=30))
-    assert crop is not None
-    assert crop.spec.payload == {"document_id": document_id}
-    assert env.queue.claim(["pipeline.crop"], lease=timedelta(seconds=30)) is None
+    with tenant_scope(tenant), tenant_transaction(env.engine) as conn:
+        crops = FieldCrops(env.cipher).for_document(conn, document_id)  # type: ignore[arg-type]
+    form = CATALOG.forms()[0].definition
+    assert [c.field_name for c in crops] == sorted(f.name for f in form.fields)
+    assert {c.page_id for c in crops} == {pages[0].page_id, pages[1].page_id}
 
 
 @pytest.mark.parametrize(
@@ -278,7 +289,7 @@ def test_problem_documents_go_to_review_with_a_reason(
         views = [DocumentLifecycle(env.queue, env.clock).get(conn, d) for d in grouped]  # type: ignore[arg-type]
     if problem is None:  # p1, p1, p2: the second page 1 starts a document lacking page 2
         assert sorted((v.state.value, v.reason) for v in views) == [
-            ("classified", None),
+            ("extracted", None),
             ("in_review", "page_missing"),
         ]
     else:
@@ -337,5 +348,85 @@ def test_registration_is_idempotent(env: Env, tenant: TenantId) -> None:
     with tenant_scope(tenant):
         env.register.run(ctx)
     assert env.pages(tenant, upload_id) == before
-    assert env.queue.claim(["pipeline.crop"], lease=timedelta(seconds=30)) is not None
     assert env.queue.claim(["pipeline.crop"], lease=timedelta(seconds=30)) is None
+
+
+def document_of(env: Env, tenant: TenantId, kinds: list[str]) -> DocumentId:
+    upload_id = env.upload(tenant, batch_file(kinds))
+    env.run_all()
+    ((document_id, _),) = documents_of(env, tenant, upload_id).items()
+    assert isinstance(document_id, DocumentId)
+    return document_id
+
+
+def test_crops_are_encrypted_located_and_read(env: Env, tenant: TenantId) -> None:
+    document_id = document_of(env, tenant, ["p1", "p2"])
+    form = CATALOG.forms()[0].definition
+    with tenant_scope(tenant), tenant_transaction(env.engine) as conn:
+        crops = {c.field_name: c for c in FieldCrops(env.cipher).for_document(conn, document_id)}
+        signature = FieldCrops(env.cipher).candidates(
+            conn, tenant, document_id, "applicant_signature"
+        )
+        nid = FieldCrops(env.cipher).candidates(conn, tenant, document_id, "nid_number")
+        stored = conn.execute(
+            text("SELECT candidates FROM pipeline_field_crops WHERE field_name = 'gender'")
+        ).scalar_one()
+    assert stored is None  # no recognizer reads radio groups yet
+    for f in form.fields:
+        crop = crops[f.name]
+        assert crop.crop_key == crop_key(document_id, f.name)
+        assert not crop.outside_scan
+        assert max(abs(v) for v in crop.shift_mm) <= 0.4
+        assert len(crop.quad) == 4
+        image = Image.open(io.BytesIO(env.store.get(tenant, crop.crop_key)))
+        px = crop.crop_dpi / 25.4
+        assert image.size == (
+            round((f.region.width + 2 * crop.margin_mm) * px),
+            round((f.region.height + 2 * crop.margin_mm) * px),
+        )
+    # The scanned pages are blank templates: every photo and signature is absent.
+    assert crops["applicant_signature"].recognizer == "presence.ink_ratio"
+    assert crops["applicant_signature"].calibrated is False
+    assert signature[0].value is False
+    assert crops["nid_number"].recognizer is None
+    assert nid == ()
+    with pytest.raises(ObjectNotFoundError):  # crops are tenant-scoped like every object
+        env.store.get(TenantId.new(), crops["nid_number"].crop_key)
+
+
+def test_cropping_is_idempotent(env: Env, tenant: TenantId) -> None:
+    document_id = document_of(env, tenant, ["p1", "p2"])
+    with tenant_scope(tenant), tenant_transaction(env.engine) as conn:
+        before = FieldCrops(env.cipher).for_document(conn, document_id)
+        conn.execute(  # as if a crash had happened after the crops, before the state change
+            text("UPDATE pipeline_documents SET state = 'classified' WHERE id = :id"),
+            {"id": document_id.uuid},
+        )
+    ctx = JobContext(
+        JobId.new(), "pipeline.crop", tenant, {"document_id": document_id}, 2, env.clock.now()
+    )
+    with tenant_scope(tenant):
+        env.crop.run(ctx)
+        env.crop.run(ctx)
+    with tenant_scope(tenant), tenant_transaction(env.engine) as conn:
+        after = FieldCrops(env.cipher).for_document(conn, document_id)
+        view = DocumentLifecycle(env.queue, env.clock).get(conn, document_id)
+    assert after == before
+    assert view.state.value == "extracted"
+
+
+def test_a_dead_lettered_crop_fails_the_document(env: Env, tenant: TenantId) -> None:
+    document_id = document_of(env, tenant, ["p1", "p2"])
+    with tenant_scope(tenant), tenant_transaction(env.engine) as conn:
+        conn.execute(
+            text("UPDATE pipeline_documents SET state = 'classified' WHERE id = :id"),
+            {"id": document_id.uuid},
+        )
+    ctx = JobContext(
+        JobId.new(), "pipeline.crop", tenant, {"document_id": document_id}, 5, env.clock.now()
+    )
+    with tenant_scope(tenant):
+        env.crop.on_dead_letter(ctx, SafeStr("crop_store_conflict"))
+    with tenant_scope(tenant), tenant_transaction(env.engine) as conn:
+        view = DocumentLifecycle(env.queue, env.clock).get(conn, document_id)
+    assert (view.state.value, view.reason) == ("failed", "crop_store_conflict")

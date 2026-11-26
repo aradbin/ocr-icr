@@ -812,8 +812,9 @@ event-table partitioning moved to step 11). Step 5 done: 5a (decoding and isolat
 0023) and 5b (upload records and intake jobs, ADR 0022 addendum). Step 6 done (ADR 0035; the
 corner-mark check moves to step 8). Step 7 done (ADR 0025; assembly per upload, per batch with
 step 13). Step 8a done: registration and alignment quality (ADR 0024; NumPy and Pillow only, no
-feature library; agreement threshold 0.92 instead of 0.85, approved). Step 8b (field
-crops, presence detection, `Recognizer`) next.
+feature library; agreement threshold 0.92 instead of 0.85, approved). Step 8b done: field
+crops, the `Recognizer` interface and presence detection (ADR 0036; documents stop at `extracted`
+until review tasks exist, step 13).
 
 Each step is one small pull request or a few, each passing CI.
 
