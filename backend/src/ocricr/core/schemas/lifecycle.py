@@ -39,7 +39,8 @@ DOCUMENT_TRANSITIONS: Final[Mapping[DocumentState, frozenset[DocumentState]]] = 
     _D.RECEIVED: frozenset({_D.PREPROCESSED, _D.REJECTED, _D.FAILED}),
     # Unknown form types go straight to human classification.
     _D.PREPROCESSED: frozenset({_D.CLASSIFIED, _D.IN_REVIEW, _D.REJECTED, _D.FAILED}),
-    _D.CLASSIFIED: frozenset({_D.EXTRACTED, _D.REJECTED, _D.FAILED}),
+    # CLASSIFIED -> IN_REVIEW: a page failed registration; a supervisor aligns it (ADR 0024).
+    _D.CLASSIFIED: frozenset({_D.EXTRACTED, _D.IN_REVIEW, _D.REJECTED, _D.FAILED}),
     # EXTRACTED -> VERIFIED is straight-through processing (no human touch).
     _D.EXTRACTED: frozenset({_D.IN_REVIEW, _D.VERIFIED, _D.FAILED}),
     _D.IN_REVIEW: frozenset({_D.CLASSIFIED, _D.VERIFIED, _D.REJECTED, _D.FAILED}),

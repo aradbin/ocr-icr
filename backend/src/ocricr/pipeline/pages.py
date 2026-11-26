@@ -46,6 +46,8 @@ class PageStatus(StrEnum):
     IDENTIFIED = "identified"
     UNIDENTIFIED = "unidentified"
     NEEDS_CLASSIFICATION = "needs_classification"
+    REGISTERED = "registered"
+    ALIGNMENT_FAILED = "alignment_failed"
     REJECTED = "rejected"
     BLANK = "blank"
     FAILED = "failed"
@@ -69,6 +71,10 @@ class PageView:
     identify_method: SafeStr | None = None
     identify_score: float | None = None
     role: SafeStr | None = None
+    homography: tuple[float, ...] | None = None
+    """Template mm → page px, row-major 3x3, once registered."""
+    alignment_method: SafeStr | None = None
+    alignment_agreement: float | None = None
 
 
 class PageRegistry:
@@ -165,4 +171,7 @@ class PageRegistry:
             None if r.identify_method is None else SafeStr(r.identify_method),
             r.identify_score,
             None if r.role is None else SafeStr(r.role),
+            None if r.homography is None else tuple(r.homography),
+            None if r.alignment_method is None else SafeStr(r.alignment_method),
+            r.alignment_agreement,
         )

@@ -70,6 +70,21 @@ class CatalogForm:
         return self.definition.form_id, self.definition.version
 
 
+class CatalogPageNotFoundError(LookupError):
+    pass
+
+
+def catalog_page(
+    forms: Sequence[CatalogForm], form_id: str, version: str, number: int
+) -> tuple[CatalogForm, TemplatePage]:
+    for form in forms:
+        if form.key == (form_id, version):
+            for page in form.pages:
+                if page.page == number:
+                    return form, page
+    raise CatalogPageNotFoundError("form page is not in the catalog")
+
+
 class FormCatalog(Protocol):
     def forms(self) -> Sequence[CatalogForm]:
         """Published forms that incoming pages may belong to."""
