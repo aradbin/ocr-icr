@@ -24,7 +24,15 @@ from ocricr.ingestion.api import (
     SandboxDecoder,
     SocketDecoder,
 )
-from ocricr.pipeline.api import PageRegistry, PreprocessHandler, QaHandler
+from ocricr.pipeline.api import (
+    AssembleHandler,
+    DirectoryFormCatalog,
+    FormCatalog,
+    IdentifyHandler,
+    PageRegistry,
+    PreprocessHandler,
+    QaHandler,
+)
 
 
 class WiringError(ValueError):
@@ -38,6 +46,7 @@ class Services:
     queue: PostgresJobQueue
     intake: Intake
     decoder: Decoder
+    catalog: FormCatalog
 
 
 def build_store(settings: Settings, keys: DataKeyRing) -> ObjectStore:
@@ -66,7 +75,8 @@ def build_services(settings: Settings, engine: Engine, clock: Clock) -> Services
     store = build_store(settings, keys)
     queue = PostgresJobQueue(engine, clock)
     intake = Intake(engine, store, queue, ValueCipher(keys), clock)
-    return Services(store, keys, queue, intake, build_decoder(settings))
+    catalog = DirectoryFormCatalog(settings.pipeline.forms_dir)
+    return Services(store, keys, queue, intake, build_decoder(settings), catalog)
 
 
 def handlers(services: Services, clock: Clock) -> Sequence[JobHandler]:
@@ -77,4 +87,6 @@ def handlers(services: Services, clock: Clock) -> Sequence[JobHandler]:
         DecodeHandler(services.intake, services.decoder, PageRegistry(clock)),
         QaHandler(engine, store, queue, clock),
         PreprocessHandler(engine, store, queue, clock),
+        IdentifyHandler(engine, store, queue, clock, services.catalog),
+        AssembleHandler(engine, queue, clock, services.catalog),
     )

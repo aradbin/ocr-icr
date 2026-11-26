@@ -608,7 +608,7 @@ Numbers are provisional. Every ADR verifies licenses and records evidence (BUILD
 | 0022 | File intake limits and decoder isolation | Separate container vs in-worker sandbox |
 | 0023 | PDF rasterization | pypdfium2 vs pypdf image extraction |
 | 0024 | Image library and registration | scikit-image vs OpenCV (PyPI wheel or own minimal build) |
-| 0025 | QR decoding | zxing-cpp vs OpenCV QR detector |
+| 0025 | Form identification and page assembly (incl. QR decoding) | zxing-cpp vs OpenCV QR detector; thumbnail correlation tuning |
 | 0026 | Authentication and sessions | Authlib vs own flow on joserfc; SAML approach if needed |
 | 0027 | Authorization, roles, masking | — |
 | 0028 | Audit log | Per-tenant hash chain vs a global chain; anchoring |
@@ -810,7 +810,8 @@ numbers are measured and compared.
 (ADR 0005 addendum: own PostgreSQL queue adapter on pg8000). Step 3 done (ADR 0004 addendum, ADR 0021). MIT-0 approved (ADR 0019 addendum). Step 4 done (ADR 0034;
 event-table partitioning moved to step 11). Step 5 done: 5a (decoding and isolation, ADRs 0022,
 0023) and 5b (upload records and intake jobs, ADR 0022 addendum). Step 6 done (ADR 0035; the
-corner-mark check moves to step 8).
+corner-mark check moves to step 8). Step 7 done (ADR 0025; assembly per upload, per batch with
+step 13).
 
 Each step is one small pull request or a few, each passing CI.
 
