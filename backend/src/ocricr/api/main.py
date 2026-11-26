@@ -6,18 +6,88 @@ internal address only.
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import uvicorn
 from fastapi import FastAPI
 from prometheus_client import CollectorRegistry, start_http_server
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, select, text
 
+from ocricr.admin.api import SessionPolicy, SessionStore
 from ocricr.api.app import ApiConfig, create_app, routers
+from ocricr.api.auth import AuthContext, SessionAuthenticator
+from ocricr.api.oidc.flow import OidcClient, OidcConfig
+from ocricr.api.oidc.transport import Urllib3Transport
 from ocricr.api.ratelimit import TokenBucketLimiter
+from ocricr.api.security import NoAuthenticator
+from ocricr.core.clock import SystemClock
 from ocricr.core.config import Environment, Settings, load_settings
-from ocricr.core.db import check_app_role, check_database_encoding, make_engine
+from ocricr.core.crypto import AesKek, DataKeyRing, KekRing, ValueCipher
+from ocricr.core.db import check_app_role, check_database_encoding, make_engine, system_transaction
+from ocricr.core.ids import TenantId
 from ocricr.core.log import configure_logging, get_logger
+from ocricr.core.secrets import read_key, read_secret
+from ocricr.core.tables import core_tenants
 
 log = get_logger(__name__)
+
+
+class StartupError(RuntimeError):
+    pass
+
+
+def build_auth(settings: Settings, engine: Engine) -> AuthContext:
+    """Sign-in from the ``oidc`` settings. Refuses an unknown or suspended tenant."""
+    oidc = settings.oidc
+    if oidc is None:
+        raise StartupError("oidc settings missing")
+    tenant = TenantId.parse(oidc.tenant)
+    with system_transaction(engine) as conn:
+        status = conn.execute(
+            select(core_tenants.c.status).where(core_tenants.c.id == tenant)
+        ).scalar_one_or_none()
+    if status != "active":
+        raise StartupError("oidc.tenant is not an active tenant")
+    keys = DataKeyRing(
+        engine,
+        KekRing(
+            AesKek(read_key(settings.keys.kek_file)),
+            [AesKek(read_key(p)) for p in settings.keys.old_kek_files],
+        ),
+    )
+    clock = SystemClock()
+    client = OidcClient(
+        OidcConfig(
+            issuer=oidc.issuer,
+            client_id=oidc.client_id,
+            client_secret=read_secret(oidc.client_secret_file).get_secret_value(),
+            redirect_uri=oidc.redirect_uri,
+            scopes=oidc.scopes,
+            mfa_acr_values=frozenset(oidc.mfa_acr_values),
+            mfa_amr_values=frozenset(oidc.mfa_amr_values),
+            reauth_max_age=oidc.reauth_max_age_seconds,
+            clock_skew=oidc.clock_skew_seconds,
+        ),
+        Urllib3Transport(
+            ca_file=oidc.ca_file,
+            timeout_seconds=oidc.http_timeout_seconds,
+            allow_http=oidc.allow_http,
+        ),
+        lambda: int(clock.now().timestamp()),
+    )
+    policy = SessionPolicy(
+        idle=timedelta(minutes=settings.api.session_idle_minutes),
+        absolute=timedelta(hours=settings.api.session_absolute_hours),
+    )
+    return AuthContext(
+        oidc=client,
+        store=SessionStore(engine, ValueCipher(keys), clock, policy),
+        tenant=tenant,
+        issuer=oidc.issuer,
+        groups_claim=oidc.groups_claim,
+        clock=clock,
+        absolute=policy.absolute,
+    )
 
 
 def build_app(settings: Settings, registry: CollectorRegistry) -> tuple[FastAPI, Engine]:
@@ -33,11 +103,18 @@ def build_app(settings: Settings, registry: CollectorRegistry) -> tuple[FastAPI,
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
 
+    try:
+        auth = build_auth(settings, engine) if settings.oidc is not None else None
+    except Exception:
+        engine.dispose()
+        raise
     config = ApiConfig(
         rate_limiter=TokenBucketLimiter(
             settings.api.rate_limit_per_minute, settings.api.rate_limit_burst
         ),
         registry=registry,
+        authenticator=SessionAuthenticator(auth.store) if auth else NoAuthenticator(),
+        auth=auth,
         engine=engine,
         readiness={"database": database},
         statement_timeout_ms=settings.api.statement_timeout_ms,

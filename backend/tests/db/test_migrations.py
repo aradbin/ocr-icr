@@ -7,6 +7,7 @@ from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, inspect, text
 
+from ocricr.admin import tables as _admin_tables  # noqa: F401 (registers tables)
 from ocricr.core import tables as _core_tables  # noqa: F401 (registers tables)
 from ocricr.core.db import metadata
 from ocricr.ingestion import tables as _ingestion_tables  # noqa: F401 (registers tables)

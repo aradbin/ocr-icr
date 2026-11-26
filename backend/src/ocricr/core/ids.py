@@ -145,6 +145,10 @@ class UserId(EntityId):
     prefix = "usr"
 
 
+class SessionId(EntityId):
+    prefix = "ses"
+
+
 class UploadId(EntityId):
     """One received file (a batch holds many)."""
 
