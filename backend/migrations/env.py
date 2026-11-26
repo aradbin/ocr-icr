@@ -10,10 +10,11 @@ from __future__ import annotations
 from alembic import context
 from sqlalchemy import Connection
 
-import ocricr.core.tables
-import ocricr.pipeline.tables  # noqa: F401
+from ocricr.core import tables as _core_tables  # noqa: F401 (registers tables)
 from ocricr.core.config import load_settings
 from ocricr.core.db import make_engine, metadata
+from ocricr.ingestion import tables as _ingestion_tables  # noqa: F401 (registers tables)
+from ocricr.pipeline import tables as _pipeline_tables  # noqa: F401 (registers tables)
 
 # Every module's tables are imported above, so drift checks see them.
 

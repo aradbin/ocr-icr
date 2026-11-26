@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import base64
+import os
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from prometheus_client import CollectorRegistry
@@ -222,16 +225,35 @@ def test_routing_leaves_ended_documents_alone(
 
 
 def test_worker_startup_checks_and_queue_metrics(
-    migrated: PgDatabase, queue: PostgresJobQueue, clock: FakeClock, tenant: TenantId
+    migrated: PgDatabase,
+    queue: PostgresJobQueue,
+    clock: FakeClock,
+    tenant: TenantId,
+    tmp_path: Path,
 ) -> None:
-    from ocricr.core.config import Environment, Settings
+    from ocricr.core.config import (
+        Environment,
+        IngestionSettings,
+        KeySettings,
+        Settings,
+        StorageSettings,
+    )
     from ocricr.worker.main import build_worker
+    from ocricr.worker.wiring import WiringError, build_decoder
 
-    settings = Settings(environment=Environment.TEST, database=migrated.settings)
+    kek = tmp_path / "kek"
+    kek.write_text(base64.b64encode(os.urandom(32)).decode(), encoding="utf-8")
+    settings = Settings(
+        environment=Environment.TEST,
+        database=migrated.settings,
+        keys=KeySettings(kek_file=kek),
+        storage=StorageSettings(filesystem_root=tmp_path / "objects"),
+        ingestion=IngestionSettings(decoder="local"),
+    )
     registry = CollectorRegistry()
     worker, engine = build_worker(settings, registry)
     try:
-        assert list(worker.kinds) == []  # no pipeline stages registered yet
+        assert list(worker.kinds) == ["intake.decode", "intake.safety"]
         queue.enqueue(stage_job(tenant, DocumentId.new()))
         assert (
             registry.get_sample_value("ocricr_queue_jobs", {"kind": STAGE, "state": "queued"}) == 1
@@ -249,4 +271,7 @@ def test_worker_startup_checks_and_queue_metrics(
         }
     )
     with pytest.raises(Exception, match="must not be a superuser"):
-        build_worker(Settings(environment=Environment.TEST, database=owner), CollectorRegistry())
+        build_worker(settings.model_copy(update={"database": owner}), CollectorRegistry())
+    prod = settings.model_copy(update={"environment": Environment.PROD})
+    with pytest.raises(WiringError, match="refused in production"):
+        build_decoder(prod)

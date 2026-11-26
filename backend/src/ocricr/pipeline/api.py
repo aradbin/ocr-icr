@@ -10,6 +10,7 @@ from ocricr.pipeline.documents import (
     DocumentView,
     TransactionalQueue,
 )
+from ocricr.pipeline.pages import PageNotFoundError, PageRecord, PageRegistry, PageView
 from ocricr.pipeline.routing import DocumentFailureRouting
 
 __all__ = [
@@ -18,5 +19,9 @@ __all__ = [
     "DocumentLifecycle",
     "DocumentNotFoundError",
     "DocumentView",
+    "PageNotFoundError",
+    "PageRecord",
+    "PageRegistry",
+    "PageView",
     "TransactionalQueue",
 ]

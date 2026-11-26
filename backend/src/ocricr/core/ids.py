@@ -143,3 +143,9 @@ class JobId(EntityId):
 
 class UserId(EntityId):
     prefix = "usr"
+
+
+class UploadId(EntityId):
+    """One received file (a batch holds many)."""
+
+    prefix = "upl"

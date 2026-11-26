@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import signal
 import threading
-from collections.abc import Sequence
 from types import FrameType
 
 from prometheus_client import CollectorRegistry, start_http_server
@@ -17,18 +16,12 @@ from sqlalchemy import Engine
 from ocricr.core.clock import SystemClock
 from ocricr.core.config import Settings, load_settings
 from ocricr.core.db import check_app_role, check_database_encoding, make_engine
-from ocricr.core.jobs import JobHandler
 from ocricr.core.log import configure_logging, get_logger
-from ocricr.core.pgqueue import PostgresJobQueue
 from ocricr.worker.metrics import QueueCollector
 from ocricr.worker.runner import Worker, WorkerMetrics
+from ocricr.worker.wiring import build_services, handlers
 
 log = get_logger(__name__)
-
-
-def handlers(engine: Engine) -> Sequence[JobHandler]:
-    """The job handlers of all modules. Pipeline stages are added here as they are built."""
-    return ()
 
 
 def build_worker(settings: Settings, registry: CollectorRegistry) -> tuple[Worker, Engine]:
@@ -36,13 +29,13 @@ def build_worker(settings: Settings, registry: CollectorRegistry) -> tuple[Worke
     try:
         check_app_role(engine)
         check_database_encoding(engine)
+        clock = SystemClock()
+        services = build_services(settings, engine, clock)
     except Exception:
         engine.dispose()
         raise
-    clock = SystemClock()
-    queue = PostgresJobQueue(engine, clock)
-    registry.register(QueueCollector(queue, clock))
-    worker = Worker(queue, handlers(engine), clock, WorkerMetrics(registry))
+    registry.register(QueueCollector(services.queue, clock))
+    worker = Worker(services.queue, handlers(services, clock), clock, WorkerMetrics(registry))
     return worker, engine
 
 
