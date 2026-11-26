@@ -7,16 +7,19 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     DateTime,
+    Float,
     Identity,
     Index,
+    Integer,
     SmallInteger,
     String,
     Table,
+    UniqueConstraint,
     func,
 )
 
 from ocricr.core.db import TypedId, metadata
-from ocricr.core.ids import BatchId, DocumentId, JobId, TenantId
+from ocricr.core.ids import BatchId, DocumentId, JobId, PageId, TenantId, UploadId
 
 _STATES = (
     "'received', 'preprocessed', 'classified', 'extracted', 'in_review', 'verified', 'exported', "
@@ -73,4 +76,28 @@ pipeline_stage_runs = Table(
     CheckConstraint("finished_at >= started_at", name="timing"),
     Index("ix_pipeline_stage_runs_document", "document_id", "id"),
     comment="Timing of every stage run per document (StageRun in results; BUILD_PLAN 6.2).",
+)
+
+pipeline_pages = Table(
+    "pipeline_pages",
+    metadata,
+    Column("id", TypedId(PageId), primary_key=True),
+    Column("tenant_id", TypedId(TenantId), nullable=False),
+    Column("upload_id", TypedId(UploadId), nullable=False),
+    Column("source_index", Integer, nullable=False),
+    Column("image_key", String(512), nullable=False),
+    Column("sha256", String(64), nullable=False),
+    Column("width", Integer, nullable=False),
+    Column("height", Integer, nullable=False),
+    Column("mode", String(4), nullable=False),
+    Column("source_bits", SmallInteger, nullable=False),
+    Column("dpi_x", Float),
+    Column("dpi_y", Float),
+    Column("document_id", TypedId(DocumentId)),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    UniqueConstraint("upload_id", "source_index"),
+    CheckConstraint("mode IN ('L', 'RGB')", name="mode"),
+    CheckConstraint("source_bits IN (1, 8, 16)", name="source_bits"),
+    CheckConstraint("width > 0 AND height > 0", name="size"),
+    comment="Decoded pages, one per page of an upload (images are encrypted objects).",
 )

@@ -293,7 +293,9 @@ def test_service_answers_garbage_with_a_reason(service: Path) -> None:
         sock.connect(str(service))
         sock.sendall(b"not a frame at all")
         sock.shutdown(socket.SHUT_WR)
-        reply = sock.recv(1000)
+        reply = b""
+        while chunk := sock.recv(1000):  # the reply may arrive in several pieces
+            reply += chunk
     assert b"decoder_protocol_error" in reply
 
 

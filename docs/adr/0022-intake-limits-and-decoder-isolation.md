@@ -72,8 +72,8 @@ reasons are permanent.
 **Fuzzing:**
 - **atheris** (Apache-2.0, dev only) drives the in-process `decode` with coverage guidance
   (`tools/fuzz/fuzz_decoder.py`).
-- It runs in CI as bounded sessions: `scripts/fuzz-decoder.sh`, 6 × 30,000 inputs, with a time limit
-  per input and a memory limit. Any crash, hang or unexpected exception fails the job and uploads the
+- It runs in CI as bounded sessions: `scripts/fuzz-decoder.sh`, 18 × 10,000 inputs, with a time
+  limit per input, a memory limit per session and a 1 GB limit on any single allocation. Any crash, hang or unexpected exception fails the job and uploads the
   reproducer.
 
 ## Evidence (tests in CI)
@@ -104,6 +104,9 @@ reasons are permanent.
     so it grew without bound on mutated files. The decoder now ignores library warnings.
   - **The rest is atheris' own bookkeeping**, about 40 KB per input. 30,000 mutated decodes without
     atheris stay flat at 56 MB. Hence the bounded sessions.
+  - **On CI**, the fourth of six 30,000-input sessions crossed 3 GB once the shared corpus held more
+    PDFs. The input libFuzzer saved used 96 MB on its own. Sessions were shortened to 10,000 inputs,
+    keeping the total, and a single-allocation limit keeps catching genuine oversized allocations.
 
 ## Consequences
 
@@ -113,3 +116,44 @@ reasons are permanent.
 - Pages leave the decoder at most at the size limits above, so later stages can trust page
   dimensions.
 - The intake job handlers that call the decoder, and the upload records, come in step 5b.
+
+## Addendum (2026-11-26): intake records and jobs (Phase 1 step 5b)
+
+**Flow:**
+1. `Intake.receive` streams the original into `EncryptedObjectStore` (write-once, opaque content type)
+   while counting bytes. A file over the size limit is rejected **during** the stream: nothing is
+   stored, and the upload is recorded as `rejected` with `file_too_large`.
+2. Otherwise the upload is recorded as `received`, and `intake.safety` is enqueued in the same
+   transaction.
+3. **`intake.safety`** reads the first 1 KiB, decides the type by content and checks the size. It
+   either rejects (`file_type_unsupported`, `file_too_large`) or accepts the file and enqueues
+   `intake.decode`.
+4. **`intake.decode`** sends the original to the decoder (`SocketDecoder` in production,
+   `SandboxDecoder` only in development and tests: the worker refuses `local` in production). Each
+   page is stored encrypted at `uploads/<upload>/pages/<nnnn>.png`. Then, in one transaction:
+   - the pages are registered in `pipeline_pages`;
+   - each gets a `pipeline.qa` job;
+   - the upload becomes `decoded` with its page count.
+
+   Decoder rejections become `rejected` with the reason. `decoder_unavailable` is retried; when it
+   finally dead-letters, the upload becomes `failed`.
+
+**Upload states:** `received → accepted → decoded`. They end as `rejected` (a property of the file,
+with a reason) or `failed` (the system gave up, with the job's reason). Supervisors' exception queue
+(step 16) lists both.
+
+**Idempotency:**
+- Each step acts only from its expected state.
+- Pages are registered once per `(upload, position)`.
+- Page objects written by an earlier attempt are reused.
+- QA jobs have stable idempotency keys.
+
+A test repeats a decode after a simulated crash and finds no duplicate pages or jobs.
+
+**Privacy:** original file names often name the customer. They are sealed with `ValueCipher` (bound
+to the upload row) and never logged. A test with a customer-like file name checks the logs and the
+stored column.
+
+**Known gap:** objects can be left without a record in two cases: when the database write after
+storing an original fails, and for the pages of a file that is rejected part-way through decoding.
+They are encrypted and unreachable; the retention purge (Phase 3) removes unreferenced objects.

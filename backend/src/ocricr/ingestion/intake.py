@@ -1,0 +1,393 @@
+"""Receiving files and turning them into pages (Phase 1 plan §4.3, §5.4; ADRs 0022, 0034).
+
+``Intake.receive`` stores the original, encrypted and write-once, and records the upload. It then
+enqueues the two intake stages:
+
+1. ``intake.safety``: type by content, size limit. Unsupported files are rejected with a reason.
+2. ``intake.decode``: the sandboxed decoder turns the file into pages. Each page is stored
+   encrypted, registered with ``pipeline``, and gets a ``pipeline.qa`` job. Rejections (bombs,
+   encrypted PDFs, broken files) are recorded on the upload with their reason.
+
+Every upload ends ``decoded``, ``rejected`` (a property of the file, with a reason) or ``failed``
+(the system gave up, with the job's reason): never silently.
+
+Original file names are personal data on scanned forms (people name files after customers). They
+are sealed with ``ValueCipher`` and never logged (threat T06).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Final
+
+from sqlalchemy import Engine, insert, select, update
+
+from ocricr.core.clock import Clock
+from ocricr.core.crypto import ValueCipher
+from ocricr.core.db import tenant_transaction
+from ocricr.core.ids import BatchId, PageId, TenantId, UploadId
+from ocricr.core.jobs import JobContext, PermanentJobError, RetryableJobError
+from ocricr.core.log import get_logger
+from ocricr.core.queue import JobSpec
+from ocricr.core.safe import SafeStr
+from ocricr.core.storage import ObjectExistsError, ObjectKey, ObjectStore
+from ocricr.core.tenancy import require_tenant, tenant_scope
+from ocricr.ingestion.decoding import DecodedPage, DecodeRejected
+from ocricr.ingestion.limits import DEFAULT_LIMITS, IntakeLimits
+from ocricr.ingestion.sandbox import Decoder
+from ocricr.ingestion.sniff import SNIFF_BYTES, FileKind, detect_kind
+from ocricr.ingestion.tables import ingestion_batches, ingestion_uploads
+from ocricr.pipeline.api import PageRecord, PageRegistry, TransactionalQueue
+
+log = get_logger(__name__)
+
+SAFETY_JOB: Final = "intake.safety"
+DECODE_JOB: Final = "intake.decode"
+QA_JOB: Final = "pipeline.qa"
+ORIGINAL_CONTENT_TYPE: Final = "application/octet-stream"
+"""The original is stored as opaque bytes: its declared type is never trusted."""
+
+
+class Channel(StrEnum):
+    UPLOAD = "upload"
+    API = "api"
+    WATCHED_FOLDER = "watched_folder"
+
+
+class UploadStatus(StrEnum):
+    RECEIVED = "received"
+    ACCEPTED = "accepted"
+    DECODED = "decoded"
+    REJECTED = "rejected"
+    FAILED = "failed"
+
+
+class UploadNotFoundError(LookupError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class UploadView:
+    upload_id: UploadId
+    batch_id: BatchId
+    status: UploadStatus
+    reason: SafeStr | None
+    kind: FileKind | None
+    size: int
+    sha256: str | None
+    object_key: ObjectKey | None
+    page_count: int | None
+
+
+class _TooLarge(Exception):  # noqa: N818 - internal signal
+    pass
+
+
+def _name_context(upload_id: UploadId) -> str:
+    return f"ingestion_uploads:{upload_id}:original_name"
+
+
+def original_key(upload_id: UploadId) -> ObjectKey:
+    return ObjectKey.of("uploads", upload_id, "original")
+
+
+def page_key(upload_id: UploadId, index: int) -> ObjectKey:
+    return ObjectKey.of("uploads", upload_id, "pages", f"{index:04d}.png")
+
+
+class Intake:
+    def __init__(
+        self,
+        engine: Engine,
+        store: ObjectStore,
+        queue: TransactionalQueue,
+        names: ValueCipher,
+        clock: Clock,
+        limits: IntakeLimits = DEFAULT_LIMITS,
+    ) -> None:
+        self.engine = engine
+        self.store = store
+        self.queue = queue
+        self._names = names
+        self.clock = clock
+        self.limits = limits
+
+    # ---------------------------------------------------------------- receiving
+
+    def create_batch(self, tenant: TenantId, channel: Channel, *, actor: SafeStr) -> BatchId:
+        batch_id = BatchId.new(self.clock)
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            conn.execute(
+                insert(ingestion_batches).values(
+                    id=batch_id,
+                    tenant_id=tenant,
+                    channel=channel.value,
+                    created_by=actor,
+                    created_at=self.clock.now(),
+                )
+            )
+        return batch_id
+
+    def receive(
+        self,
+        tenant: TenantId,
+        batch_id: BatchId,
+        chunks: Iterable[bytes],
+        *,
+        original_name: str | None = None,
+    ) -> UploadId:
+        """Store one file and queue its intake. Too-large files are rejected while streaming."""
+        upload_id = UploadId.new(self.clock)
+        key = original_key(upload_id)
+        received = 0
+
+        def guarded() -> Iterator[bytes]:
+            nonlocal received
+            for chunk in chunks:
+                received += len(chunk)
+                if received > self.limits.max_file_bytes:
+                    raise _TooLarge
+                yield chunk
+
+        stored: tuple[ObjectKey, str] | None = None
+        try:
+            info = self.store.put_stream(tenant, key, guarded(), content_type=ORIGINAL_CONTENT_TYPE)
+            stored = (key, info.sha256)
+            received = info.size
+        except _TooLarge:
+            pass
+        now = self.clock.now()
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            conn.execute(
+                insert(ingestion_uploads).values(
+                    id=upload_id,
+                    tenant_id=tenant,
+                    batch_id=batch_id,
+                    object_key=None if stored is None else stored[0].value,
+                    size=received,
+                    sha256=None if stored is None else stored[1],
+                    status=(UploadStatus.RECEIVED if stored else UploadStatus.REJECTED).value,
+                    reason=None if stored else "file_too_large",
+                    original_name=(
+                        None
+                        if original_name is None
+                        else self._names.seal(
+                            tenant, _name_context(upload_id), original_name.encode()
+                        )
+                    ),
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            if stored is not None:
+                self.queue.enqueue(_job(SAFETY_JOB, tenant, upload_id), conn=conn)
+        log.info(
+            "intake.received",
+            upload_id=upload_id,
+            batch_id=batch_id,
+            size_mb=round(received / 1_048_576, 2),
+            accepted_for_checks=stored is not None,
+        )
+        return upload_id
+
+    # ---------------------------------------------------------------- reading
+
+    def get(self, upload_id: UploadId) -> UploadView:
+        """Inside ``tenant_scope``."""
+        with tenant_transaction(self.engine) as conn:
+            row = conn.execute(
+                select(ingestion_uploads).where(ingestion_uploads.c.id == upload_id)
+            ).one_or_none()
+        if row is None:
+            raise UploadNotFoundError("upload not found")
+        return UploadView(
+            row.id,
+            row.batch_id,
+            UploadStatus(row.status),
+            None if row.reason is None else SafeStr(row.reason),
+            None if row.kind is None else FileKind(row.kind),
+            row.size,
+            row.sha256,
+            None if row.object_key is None else ObjectKey(row.object_key),
+            row.page_count,
+        )
+
+    def original_name(self, upload_id: UploadId) -> str | None:
+        """For supervisors matching an exception to a paper batch. Inside ``tenant_scope``."""
+        with tenant_transaction(self.engine) as conn:
+            sealed = conn.execute(
+                select(ingestion_uploads.c.original_name).where(ingestion_uploads.c.id == upload_id)
+            ).scalar_one_or_none()
+        if sealed is None:
+            return None
+        return self._names.open(require_tenant(), _name_context(upload_id), sealed).decode()
+
+    def finish(
+        self,
+        upload_id: UploadId,
+        status: UploadStatus,
+        *,
+        reason: str | None = None,
+        expected: UploadStatus | None = None,
+    ) -> bool:
+        """Set a final status. With ``expected``, only from that status (idempotent retries)."""
+        with tenant_transaction(self.engine) as conn:
+            statement = update(ingestion_uploads).where(ingestion_uploads.c.id == upload_id)
+            if expected is not None:
+                statement = statement.where(ingestion_uploads.c.status == expected.value)
+            result = conn.execute(
+                statement.values(status=status.value, reason=reason, updated_at=self.clock.now())
+            )
+        return bool(result.rowcount)
+
+
+def _job(kind: str, tenant: TenantId, upload_id: UploadId) -> JobSpec:
+    return JobSpec(kind, tenant, f"{kind}:{upload_id}", {"upload_id": upload_id})
+
+
+def _upload_id(ctx: JobContext) -> UploadId:
+    value = ctx.payload.get("upload_id")
+    if not isinstance(value, UploadId):
+        raise PermanentJobError(SafeStr("bad_payload"))
+    return value
+
+
+class _UploadFailureRouting:
+    intake: Intake
+
+    def on_dead_letter(self, ctx: JobContext, reason: SafeStr) -> None:
+        upload_id = _upload_id(ctx)
+        upload = self.intake.get(upload_id)
+        if upload.status in (UploadStatus.RECEIVED, UploadStatus.ACCEPTED):
+            self.intake.finish(upload_id, UploadStatus.FAILED, reason=reason)
+            log.info("intake.failed", upload_id=upload_id, reason=reason)
+
+
+class SafetyCheckHandler(_UploadFailureRouting):
+    """``intake.safety``: decide the type from content; enforce the size limit."""
+
+    kind = SAFETY_JOB
+
+    def __init__(self, intake: Intake) -> None:
+        self.intake = intake
+
+    def run(self, ctx: JobContext) -> None:
+        upload_id = _upload_id(ctx)
+        upload = self.intake.get(upload_id)
+        if upload.status is not UploadStatus.RECEIVED or upload.object_key is None:
+            return  # already checked by an earlier attempt
+        head = b""
+        for chunk in self.intake.store.get_stream(ctx.tenant, upload.object_key):
+            head += chunk
+            if len(head) >= SNIFF_BYTES:
+                break
+        kind = detect_kind(head[:SNIFF_BYTES])
+        if kind is None:
+            reason = "file_type_unsupported"
+        elif upload.size > self.intake.limits.max_file_bytes:
+            reason = "file_too_large"
+        else:
+            reason = None
+        with tenant_transaction(self.intake.engine) as conn:
+            changed = conn.execute(
+                update(ingestion_uploads)
+                .where(
+                    ingestion_uploads.c.id == upload_id,
+                    ingestion_uploads.c.status == UploadStatus.RECEIVED.value,
+                )
+                .values(
+                    status=(UploadStatus.REJECTED if reason else UploadStatus.ACCEPTED).value,
+                    reason=reason,
+                    kind=None if kind is None else kind.value,
+                    updated_at=self.intake.clock.now(),
+                )
+            ).rowcount
+            if changed and reason is None:
+                self.intake.queue.enqueue(_job(DECODE_JOB, ctx.tenant, upload_id), conn=conn)
+        log.info(
+            "intake.checked",
+            upload_id=upload_id,
+            kind=kind,
+            reason=None if reason is None else SafeStr(reason),
+        )
+
+
+class DecodeHandler(_UploadFailureRouting):
+    """``intake.decode``: pages from the sandboxed decoder, stored, registered and queued."""
+
+    kind = DECODE_JOB
+
+    def __init__(self, intake: Intake, decoder: Decoder, pages: PageRegistry) -> None:
+        self.intake = intake
+        self._decoder = decoder
+        self._pages = pages
+
+    def run(self, ctx: JobContext) -> None:
+        upload_id = _upload_id(ctx)
+        upload = self.intake.get(upload_id)
+        if upload.status is not UploadStatus.ACCEPTED or upload.kind is None:
+            return  # decoded or rejected by an earlier attempt
+        if upload.object_key is None:
+            raise PermanentJobError(SafeStr("original_missing"))
+        data = self.intake.store.get(ctx.tenant, upload.object_key)
+        records: list[PageRecord] = []
+        try:
+            for page in self._decoder.decode(data, upload.kind, self.intake.limits):
+                records.append(self._store_page(ctx.tenant, upload_id, page))
+        except DecodeRejected as rejected:
+            if rejected.reason == "decoder_unavailable":
+                raise RetryableJobError(SafeStr(rejected.reason)) from None
+            self.intake.finish(
+                upload_id,
+                UploadStatus.REJECTED,
+                reason=rejected.reason,
+                expected=UploadStatus.ACCEPTED,
+            )
+            log.info("intake.rejected", upload_id=upload_id, reason=SafeStr(rejected.reason))
+            return
+        with tenant_transaction(self.intake.engine) as conn:
+            page_ids: list[PageId] = [self._pages.register(conn, record) for record in records]
+            changed = conn.execute(
+                update(ingestion_uploads)
+                .where(
+                    ingestion_uploads.c.id == upload_id,
+                    ingestion_uploads.c.status == UploadStatus.ACCEPTED.value,
+                )
+                .values(
+                    status=UploadStatus.DECODED.value,
+                    page_count=len(records),
+                    updated_at=self.intake.clock.now(),
+                )
+            ).rowcount
+            if changed:
+                for page_id in page_ids:
+                    self.intake.queue.enqueue(
+                        JobSpec(QA_JOB, ctx.tenant, f"{QA_JOB}:{page_id}", {"page_id": page_id}),
+                        conn=conn,
+                    )
+        log.info("intake.decoded", upload_id=upload_id, pages=len(records))
+
+    def _store_page(self, tenant: TenantId, upload_id: UploadId, page: DecodedPage) -> PageRecord:
+        key = page_key(upload_id, page.source_index)
+        try:
+            info = self.intake.store.put(tenant, key, page.png, content_type="image/png")
+            sha256 = info.sha256
+        except ObjectExistsError:
+            existing = self.intake.store.head(tenant, key)
+            if existing is None:  # deleted between the two calls
+                raise RetryableJobError(SafeStr("page_store_conflict")) from None
+            sha256 = existing.sha256  # stored by an earlier attempt of this job
+        return PageRecord(
+            upload_id,
+            page.source_index,
+            key,
+            sha256,
+            page.width,
+            page.height,
+            page.mode,
+            page.source_bits,
+            page.dpi_x,
+            page.dpi_y,
+        )

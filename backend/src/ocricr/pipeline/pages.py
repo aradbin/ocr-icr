@@ -1,0 +1,112 @@
+"""Decoded pages: registration and lookup (Phase 1 plan §4.3, §7).
+
+A page is registered once per ``(upload, position)``. Registration is idempotent, so a retried
+decode job that registers the same pages again changes nothing.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy import Connection, Row, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+from ocricr.core.clock import Clock
+from ocricr.core.ids import DocumentId, PageId, UploadId
+from ocricr.core.storage import ObjectKey
+from ocricr.core.tenancy import require_tenant
+from ocricr.pipeline.tables import pipeline_pages
+
+
+class PageNotFoundError(LookupError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class PageRecord:
+    upload_id: UploadId
+    source_index: int
+    image_key: ObjectKey
+    sha256: str
+    width: int
+    height: int
+    mode: str
+    source_bits: int
+    dpi_x: float | None
+    dpi_y: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class PageView:
+    page_id: PageId
+    record: PageRecord
+    document_id: DocumentId | None
+
+
+class PageRegistry:
+    def __init__(self, clock: Clock) -> None:
+        self._clock = clock
+
+    def register(self, conn: Connection, record: PageRecord) -> PageId:
+        """Register a decoded page, or return the page already registered at this position."""
+        inserted = conn.execute(
+            pg_insert(pipeline_pages)
+            .values(
+                id=PageId.new(self._clock),
+                tenant_id=require_tenant(),
+                upload_id=record.upload_id,
+                source_index=record.source_index,
+                image_key=record.image_key.value,
+                sha256=record.sha256,
+                width=record.width,
+                height=record.height,
+                mode=record.mode,
+                source_bits=record.source_bits,
+                dpi_x=record.dpi_x,
+                dpi_y=record.dpi_y,
+                created_at=self._clock.now(),
+            )
+            .on_conflict_do_nothing(index_elements=["upload_id", "source_index"])
+            .returning(pipeline_pages.c.id)
+        ).scalar_one_or_none()
+        if inserted is not None:
+            return inserted  # type: ignore[no-any-return]
+        return conn.execute(  # type: ignore[no-any-return]
+            select(pipeline_pages.c.id).where(
+                pipeline_pages.c.upload_id == record.upload_id,
+                pipeline_pages.c.source_index == record.source_index,
+            )
+        ).scalar_one()
+
+    def get(self, conn: Connection, page_id: PageId) -> PageView:
+        row = conn.execute(
+            select(pipeline_pages).where(pipeline_pages.c.id == page_id)
+        ).one_or_none()
+        if row is None:
+            raise PageNotFoundError("page not found")
+        return self._view(row)
+
+    def for_upload(self, conn: Connection, upload_id: UploadId) -> list[PageView]:
+        rows = conn.execute(
+            select(pipeline_pages)
+            .where(pipeline_pages.c.upload_id == upload_id)
+            .order_by(pipeline_pages.c.source_index)
+        ).all()
+        return [self._view(r) for r in rows]
+
+    @staticmethod
+    def _view(r: Row[Any]) -> PageView:
+        record = PageRecord(
+            r.upload_id,
+            r.source_index,
+            ObjectKey(r.image_key),
+            r.sha256,
+            r.width,
+            r.height,
+            r.mode,
+            r.source_bits,
+            r.dpi_x,
+            r.dpi_y,
+        )
+        return PageView(r.id, record, r.document_id)

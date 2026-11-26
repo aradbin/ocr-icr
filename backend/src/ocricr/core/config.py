@@ -88,6 +88,15 @@ class DatabaseSettings(BaseModel):
     pool_size: int = Field(default=5, ge=1, le=100)
 
 
+class IngestionSettings(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    decoder: Literal["service", "local"] = "service"
+    """``service``: the isolated decoder container (ADR 0022). ``local``: a sandboxed child process
+    of the worker, for development and tests only; refused in production."""
+    decoder_socket: Path = Path("/run/ocricr/decoder/decoder.sock")
+
+
 class WorkerSettings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -112,6 +121,7 @@ class Settings(BaseSettings):
     database: DatabaseSettings = DatabaseSettings()
     keys: KeySettings = KeySettings()
     worker: WorkerSettings = WorkerSettings()
+    ingestion: IngestionSettings = IngestionSettings()
 
     @property
     def log_strict(self) -> bool:

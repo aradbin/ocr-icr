@@ -112,7 +112,7 @@ jobs:
         run: uv sync --locked --all-groups
       - name: Fuzz the decoder (ADR 0022; bounded sessions, any crash or hang fails)
         working-directory: ${{ runner.temp }}
-        run: FUZZ_CORPUS="${RUNNER_TEMP}/corpus" "${GITHUB_WORKSPACE}/scripts/fuzz-decoder.sh" 6 30000
+        run: FUZZ_CORPUS="${RUNNER_TEMP}/corpus" "${GITHUB_WORKSPACE}/scripts/fuzz-decoder.sh" 18 10000
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
