@@ -530,6 +530,18 @@ wheels = [
 ]
 
 [[package]]
+name = "joserfc"
+version = "1.8.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/74/31/5c3f27e82c92a7bbe1f028033ff19e0251540395c9be244c01a50de42bdb/joserfc-1.8.0.tar.gz", hash = "sha256:cbf03cb2c6db8cc5289f1ef8718842e53dba244b4c0de5fefa0c0eaee4bde8db", size = 241023, upload-time = "2026-11-03T10:45:57.948Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5e/7e/7ffaae13415e8f51c8e8d5d1845f2de7a27ebf2717e97a38d7e7446d6030/joserfc-1.8.0-py3-none-any.whl", hash = "sha256:176b836ac7ed9a46a88629e24076314b475f33a75d0bad7f26146e572eed7c79", size = 73147, upload-time = "2026-11-03T10:45:56.531Z" },
+]
+
+[[package]]
 name = "labeling"
 version = "0.1.0"
 source = { editable = "tools/labeling" }
@@ -751,6 +763,7 @@ dependencies = [
     { name = "boto3" },
     { name = "cryptography" },
     { name = "fastapi" },
+    { name = "joserfc" },
     { name = "numpy" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-sdk" },
@@ -762,6 +775,7 @@ dependencies = [
     { name = "pypdfium2" },
     { name = "pyyaml" },
     { name = "sqlalchemy" },
+    { name = "urllib3" },
     { name = "uvicorn" },
     { name = "zxing-cpp" },
 ]
@@ -772,6 +786,7 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.44.10,<1.45" },
     { name = "cryptography", specifier = ">=50.0.2,<51" },
     { name = "fastapi", specifier = ">=0.165.0" },
+    { name = "joserfc", specifier = ">=1.8.0" },
     { name = "numpy", specifier = ">=2.5.5,<3" },
     { name = "opentelemetry-api", specifier = ">=1.45.2,<2" },
     { name = "opentelemetry-sdk", specifier = ">=1.45.2,<2" },
@@ -783,6 +798,7 @@ requires-dist = [
     { name = "pypdfium2", specifier = ">=5.15.2,<6" },
     { name = "pyyaml", specifier = ">=6.0.4,<7" },
     { name = "sqlalchemy", specifier = ">=2.1.9,<2.2" },
+    { name = "urllib3", specifier = ">=2.5" },
     { name = "uvicorn", specifier = ">=0.54.0" },
     { name = "zxing-cpp", specifier = ">=3.2.0,<4" },
 ]

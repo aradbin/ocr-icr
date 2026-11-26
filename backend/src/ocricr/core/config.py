@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from enum import StrEnum
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -134,6 +134,40 @@ class ApiSettings(BaseModel):
     max_page_size: int = Field(default=100, ge=1, le=1000)
 
 
+class OidcSettings(BaseModel):
+    """Sign-in through the bank's OpenID Connect provider (Phase 1 plan §5.10; ADR 0026)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    issuer: str
+    """Exactly as the provider publishes it, e.g. ``https://idp.bank.local/realms/ocr``."""
+    client_id: str = Field(min_length=1, max_length=255)
+    client_secret_file: Path
+    redirect_uri: str
+    """This app's callback, e.g. ``https://ocr.bank.local/api/v1/auth/callback``."""
+    scopes: tuple[str, ...] = ("openid",)
+    groups_claim: str = "groups"
+    """ID-token claim listing the user's IdP groups (mapped to roles in step 11)."""
+    mfa_acr_values: tuple[str, ...] = ()
+    """Any of these ``acr`` values proves multi-factor sign-in."""
+    mfa_amr_values: tuple[str, ...] = ()
+    """Or any of these ``amr`` entries (e.g. ``otp``, ``hwk``)."""
+    reauth_max_age_seconds: int = Field(default=300, ge=30, le=3600)
+    """Sensitive actions need a sign-in this recent (``prompt=login`` with ``max_age``)."""
+    clock_skew_seconds: int = Field(default=60, ge=0, le=300)
+    ca_file: Path | None = None
+    """The bank's CA for the IdP's certificate; the system store if unset."""
+    http_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
+    allow_http: bool = False
+    """Plain-HTTP provider URLs, for local development only; refused in production."""
+
+    @model_validator(mode="after")
+    def _openid_scope(self) -> Self:
+        if "openid" not in self.scopes:
+            raise ValueError("oidc.scopes must include 'openid'")
+        return self
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="OCRICR_",
@@ -153,6 +187,23 @@ class Settings(BaseSettings):
     ingestion: IngestionSettings = IngestionSettings()
     pipeline: PipelineSettings = PipelineSettings()
     api: ApiSettings = ApiSettings()
+    oidc: OidcSettings | None = None
+    """Unset: no sign-in (protected routes answer 401). Required for a usable installation."""
+
+    @model_validator(mode="after")
+    def _production_sign_in(self) -> Self:
+        if self.environment is Environment.PROD and self.oidc is not None:
+            oidc = self.oidc
+            if oidc.allow_http:
+                raise ValueError("oidc.allow_http is refused in production")
+            if not (oidc.mfa_acr_values or oidc.mfa_amr_values):
+                raise ValueError(
+                    "production sign-in requires MFA: set oidc.mfa_acr_values or mfa_amr_values"
+                )
+            for url in (oidc.issuer, oidc.redirect_uri):
+                if not url.startswith("https://"):
+                    raise ValueError("oidc issuer and redirect_uri must be https in production")
+        return self
 
     @property
     def log_strict(self) -> bool:
