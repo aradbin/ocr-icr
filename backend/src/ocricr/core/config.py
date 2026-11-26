@@ -97,6 +97,14 @@ class IngestionSettings(BaseModel):
     decoder_socket: Path = Path("/run/ocricr/decoder/decoder.sock")
 
 
+class PipelineSettings(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    forms_dir: Path = Path("/var/lib/ocricr/forms")
+    """Published Form Definitions (``<form>/form.yaml`` and templates) until the registry with
+    maker-checker publishing replaces this directory (Phase 1 step 12)."""
+
+
 class WorkerSettings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -122,6 +130,7 @@ class Settings(BaseSettings):
     keys: KeySettings = KeySettings()
     worker: WorkerSettings = WorkerSettings()
     ingestion: IngestionSettings = IngestionSettings()
+    pipeline: PipelineSettings = PipelineSettings()
 
     @property
     def log_strict(self) -> bool:

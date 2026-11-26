@@ -1,31 +1,41 @@
-"""Page stages: ``pipeline.qa`` and ``pipeline.preprocess`` (Phase 1 plan §4.3, §5.5; ADR 0035).
+"""Page stages and assembly (Phase 1 plan §4.3, §5.5, §5.6; ADRs 0025, 0035).
 
-Both read page images written by the sandboxed decoder: PNGs encoded by our own code and
-authenticated by the encrypted store, never the uploaded bytes themselves (ADR 0022).
+``pipeline.qa`` → ``pipeline.preprocess`` → ``pipeline.identify`` per page, then
+``pipeline.assemble`` per upload once every page is settled.
 
-Every page ends ``preprocessed`` (and goes on to ``pipeline.identify``), ``rejected`` or ``blank``
-(a property of the scan), or ``failed`` (the system gave up), each with a reason where it stopped.
+The page stages read page images written by the sandboxed decoder: PNGs encoded by our own code
+and authenticated by the encrypted store, never the uploaded bytes themselves (ADR 0022).
+
+A page settles as ``identified``, ``unidentified``, ``rejected`` or ``blank`` (properties of the
+scan), or ``failed`` (the system gave up), each with a reason where it stopped. A page that
+``needs_classification`` waits for a supervisor. Whichever stage settles the last page of an
+upload queues its assembly.
 """
 
 from __future__ import annotations
 
 import io
 import time
-from typing import Final
+from collections.abc import Mapping
+from typing import Any, Final
 
 import numpy as np
 from PIL import Image
-from sqlalchemy import Engine, update
+from sqlalchemy import Connection, Engine, select, update
 
 from ocricr.core.clock import Clock
 from ocricr.core.db import tenant_transaction
-from ocricr.core.ids import PageId, TenantId
+from ocricr.core.ids import DocumentId, PageId, TenantId, UploadId
 from ocricr.core.jobs import JobContext, PermanentJobError, RetryableJobError
 from ocricr.core.log import get_logger
 from ocricr.core.queue import JobSpec
 from ocricr.core.safe import SafeStr
+from ocricr.core.schemas.lifecycle import DocumentState
 from ocricr.core.storage import ObjectExistsError, ObjectKey, ObjectStore
-from ocricr.pipeline.documents import TransactionalQueue
+from ocricr.pipeline.assembly import WAITING, AssemblyPage, assemble, ready
+from ocricr.pipeline.catalog import FormCatalog
+from ocricr.pipeline.documents import DocumentLifecycle, TransactionalQueue
+from ocricr.pipeline.identify import IdentifyOutcome, identify
 from ocricr.pipeline.pages import PageRegistry, PageStatus, PageView
 from ocricr.pipeline.quality import (
     DEFAULT_THRESHOLDS,
@@ -42,10 +52,29 @@ log = get_logger(__name__)
 QA_JOB: Final = "pipeline.qa"
 PREPROCESS_JOB: Final = "pipeline.preprocess"
 IDENTIFY_JOB: Final = "pipeline.identify"
+ASSEMBLE_JOB: Final = "pipeline.assemble"
+REGISTER_JOB: Final = "pipeline.register"
 
 
 def page_job(kind: str, tenant: TenantId, page_id: PageId) -> JobSpec:
     return JobSpec(kind, tenant, f"{kind}:{page_id}", {"page_id": page_id})
+
+
+def assemble_job(tenant: TenantId, upload_id: UploadId) -> JobSpec:
+    return JobSpec(ASSEMBLE_JOB, tenant, f"{ASSEMBLE_JOB}:{upload_id}", {"upload_id": upload_id})
+
+
+def assemble_if_ready(
+    conn: Connection, queue: TransactionalQueue, tenant: TenantId, upload_id: UploadId
+) -> bool:
+    """Queue the upload's assembly if no page is still in progress. Call under ``lock_upload``."""
+    statuses = conn.execute(
+        select(pipeline_pages.c.status).where(pipeline_pages.c.upload_id == upload_id)
+    ).scalars()
+    if any(status in WAITING for status in statuses):
+        return False
+    queue.enqueue(assemble_job(tenant, upload_id), conn=conn)
+    return True
 
 
 def normalized_key(page: PageView) -> ObjectKey:
@@ -73,15 +102,37 @@ class _PageStage:
         with Image.open(io.BytesIO(data), formats=["PNG"]) as image:
             return np.asarray(image.convert("L"), dtype=np.uint8)
 
+    def _settle(
+        self,
+        ctx: JobContext,
+        page: PageView,
+        expected: PageStatus,
+        values: Mapping[str, Any],
+        next_job: str | None = None,
+    ) -> bool:
+        """Move the page from ``expected``; queue ``next_job``, or assembly if it settled."""
+        with tenant_transaction(self.engine) as conn:
+            self.pages.lock_upload(conn, page.record.upload_id)
+            changed = conn.execute(
+                update(pipeline_pages)
+                .where(
+                    pipeline_pages.c.id == page.page_id,
+                    pipeline_pages.c.status == expected.value,
+                )
+                .values(values)
+            ).rowcount
+            if changed and next_job is not None:
+                self.queue.enqueue(page_job(next_job, ctx.tenant, page.page_id), conn=conn)
+            elif changed:
+                assemble_if_ready(conn, self.queue, ctx.tenant, page.record.upload_id)
+        return bool(changed)
+
     def on_dead_letter(self, ctx: JobContext, reason: SafeStr) -> None:
         page = self._page(ctx)
-        if page.status in (PageStatus.DECODED, PageStatus.CHECKED):
-            with tenant_transaction(self.engine) as conn:
-                conn.execute(
-                    update(pipeline_pages)
-                    .where(pipeline_pages.c.id == page.page_id)
-                    .values(status=PageStatus.FAILED.value, reason=reason)
-                )
+        if page.status in (PageStatus.DECODED, PageStatus.CHECKED, PageStatus.PREPROCESSED):
+            self._settle(
+                ctx, page, page.status, {"status": PageStatus.FAILED.value, "reason": reason}
+            )
             log.info("page.failed", page_id=page.page_id, reason=reason)
 
 
@@ -114,24 +165,20 @@ class QaHandler(_PageStage):
             QaOutcome.REJECTED: PageStatus.REJECTED,
             QaOutcome.BLANK: PageStatus.BLANK,
         }[result.outcome]
-        with tenant_transaction(self.engine) as conn:
-            changed = conn.execute(
-                update(pipeline_pages)
-                .where(
-                    pipeline_pages.c.id == page.page_id,
-                    pipeline_pages.c.status == PageStatus.DECODED.value,
-                )
-                .values(
-                    status=status.value,
-                    reason=result.reason,
-                    qa_warnings=list(result.warnings),
-                    skew_degrees=result.skew_degrees,
-                    blur_score=result.blur_score,
-                    ink_ratio=result.ink_ratio,
-                )
-            ).rowcount
-            if changed and status is PageStatus.CHECKED:
-                self.queue.enqueue(page_job(PREPROCESS_JOB, ctx.tenant, page.page_id), conn=conn)
+        self._settle(
+            ctx,
+            page,
+            PageStatus.DECODED,
+            {
+                "status": status.value,
+                "reason": result.reason,
+                "qa_warnings": list(result.warnings),
+                "skew_degrees": result.skew_degrees,
+                "blur_score": result.blur_score,
+                "ink_ratio": result.ink_ratio,
+            },
+            next_job=PREPROCESS_JOB if status is PageStatus.CHECKED else None,
+        )
         log.info(
             "page.checked",
             page_id=page.page_id,
@@ -168,15 +215,151 @@ class PreprocessHandler(_PageStage):
         except ObjectExistsError:
             if self.store.head(ctx.tenant, key) is None:
                 raise RetryableJobError(SafeStr("page_store_conflict")) from None
-        with tenant_transaction(self.engine) as conn:
-            changed = conn.execute(
-                update(pipeline_pages)
-                .where(
-                    pipeline_pages.c.id == page.page_id,
-                    pipeline_pages.c.status == PageStatus.CHECKED.value,
-                )
-                .values(status=PageStatus.PREPROCESSED.value, normalized_key=key.value)
-            ).rowcount
-            if changed:
-                self.queue.enqueue(page_job(IDENTIFY_JOB, ctx.tenant, page.page_id), conn=conn)
+        self._settle(
+            ctx,
+            page,
+            PageStatus.CHECKED,
+            {"status": PageStatus.PREPROCESSED.value, "normalized_key": key.value},
+            next_job=IDENTIFY_JOB,
+        )
         log.info("page.preprocessed", page_id=page.page_id)
+
+
+class IdentifyHandler(_PageStage):
+    """QR code first, then template matching, against the published forms (ADR 0025)."""
+
+    kind = IDENTIFY_JOB
+
+    def __init__(
+        self,
+        engine: Engine,
+        store: ObjectStore,
+        queue: TransactionalQueue,
+        clock: Clock,
+        catalog: FormCatalog,
+    ) -> None:
+        self.engine, self.store, self.queue, self.clock = engine, store, queue, clock
+        self.pages = PageRegistry(clock)
+        self.catalog = catalog
+
+    def run(self, ctx: JobContext) -> None:
+        page = self._page(ctx)
+        if page.status is not PageStatus.PREPROCESSED or page.normalized_key is None:
+            return  # identified by an earlier attempt
+        gray = self._gray(ctx, page.normalized_key)
+        result = identify(gray, page.skew_degrees or 0.0, self.catalog.forms())
+        status = {
+            IdentifyOutcome.IDENTIFIED: PageStatus.IDENTIFIED,
+            IdentifyOutcome.UNIDENTIFIED: PageStatus.UNIDENTIFIED,
+            IdentifyOutcome.NEEDS_CLASSIFICATION: PageStatus.NEEDS_CLASSIFICATION,
+        }[result.outcome]
+        self._settle(
+            ctx,
+            page,
+            PageStatus.PREPROCESSED,
+            {
+                "status": status.value,
+                "form_id": result.form_id,
+                "form_version": result.form_version,
+                "form_page": result.form_page,
+                "identify_method": None if result.method is None else result.method.value,
+                "identify_score": result.score,
+            },
+        )
+        log.info(
+            "page.identified",
+            page_id=page.page_id,
+            status=status,
+            method=result.method,
+            form_page=result.form_page,
+            score=result.score,
+        )
+
+
+class AssembleHandler:
+    """Group an upload's settled pages into documents and start each one (ADR 0025)."""
+
+    kind = ASSEMBLE_JOB
+    ACTOR: Final = SafeStr("job:pipeline.assemble")
+
+    def __init__(
+        self, engine: Engine, queue: TransactionalQueue, clock: Clock, catalog: FormCatalog
+    ) -> None:
+        self.engine, self.queue, self.clock, self.catalog = engine, queue, clock, catalog
+        self.pages = PageRegistry(clock)
+        self.lifecycle = DocumentLifecycle(queue, clock)
+
+    def run(self, ctx: JobContext) -> None:
+        upload_id = ctx.payload.get("upload_id")
+        if not isinstance(upload_id, UploadId):
+            raise PermanentJobError(SafeStr("bad_payload"))
+        required = {
+            f.key: frozenset(p.number for p in f.definition.pages if p.required)
+            for f in self.catalog.forms()
+        }
+        with tenant_transaction(self.engine) as conn:
+            self.pages.lock_upload(conn, upload_id)
+            views = self.pages.for_upload(conn, upload_id)
+            if any(v.document_id is not None for v in views):
+                return  # assembled by an earlier attempt
+            pages = [
+                AssemblyPage(
+                    v.page_id,
+                    v.record.source_index,
+                    v.status.value,
+                    None if v.form is None else (str(v.form[0]), str(v.form[1])),
+                    v.form_page,
+                )
+                for v in views
+            ]
+            if not ready(pages):
+                return  # a page is still in progress; its stage queues assembly again
+            plans = assemble(pages, required)
+            for plan in plans:
+                self._start(conn, ctx.tenant, plan.form, plan.problem, plan.pages)
+        log.info("upload.assembled", upload_id=upload_id, documents=len(plans))
+
+    def _start(
+        self,
+        conn: Connection,
+        tenant: TenantId,
+        form: tuple[str, str] | None,
+        problem: str | None,
+        pages: list[tuple[PageId, Any, int | None]],
+    ) -> None:
+        document_id = DocumentId.new(self.clock)
+        self.lifecycle.create(conn, document_id, actor=self.ACTOR)
+        self.lifecycle.transition(conn, document_id, DocumentState.PREPROCESSED, actor=self.ACTOR)
+        if problem is not None or form is None:
+            self.lifecycle.transition(
+                conn,
+                document_id,
+                DocumentState.IN_REVIEW,
+                actor=self.ACTOR,
+                reason=SafeStr(problem or "form_unknown"),
+            )
+        else:
+            register = [
+                JobSpec(
+                    REGISTER_JOB,
+                    tenant,
+                    f"{REGISTER_JOB}:{page_id}",
+                    {"page_id": page_id, "document_id": document_id},
+                )
+                for page_id, role, _ in pages
+                if role == "form_page"
+            ]
+            self.lifecycle.transition(
+                conn,
+                document_id,
+                DocumentState.CLASSIFIED,
+                actor=self.ACTOR,
+                form=(SafeStr(form[0]), SafeStr(form[1])),
+                next_jobs=register,
+            )
+        for page_id, role, _ in pages:
+            conn.execute(
+                update(pipeline_pages)
+                .where(pipeline_pages.c.id == page_id)
+                .values(document_id=document_id, role=str(role))
+            )

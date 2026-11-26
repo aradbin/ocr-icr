@@ -62,6 +62,7 @@ decision; see the linked question), `rejected`.
 | typing_extensions | PSF-2.0 | runtime | pydantic, pydantic_core | allowed |
 | tzdata | Apache-2.0 | runtime | python-dateutil | allowed |
 | urllib3 | MIT | runtime | botocore | allowed |
+| zxing-cpp | Apache-2.0; self-contained wheel (one extension module, no bundled third-party libraries) | runtime | direct (QR decoding, ADR 0025) | allowed |
 
 ## Python development and build dependencies
 

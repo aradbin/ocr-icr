@@ -1,0 +1,129 @@
+"""Form identification against synthetic scans of the demo form (ADR 0025)."""
+
+from __future__ import annotations
+
+import shutil
+from dataclasses import replace
+from functools import cache
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from ocricr.pipeline.catalog import CatalogError, CatalogForm, DirectoryFormCatalog
+from ocricr.pipeline.identify import IdentifyOutcome, Method, identify, read_qr_codes
+from ocricr.pipeline.quality import assess, normalize
+from synthgen.pages import attachment, blank_back
+from synthgen.scan import PROFILES, scan
+
+FORMS = Path(__file__).resolve().parents[3] / "forms"
+FORM = ("demo_bank.aof_individual", "1.0.0")
+
+
+@cache
+def forms() -> tuple[CatalogForm, ...]:
+    return tuple(DirectoryFormCatalog(FORMS).forms())
+
+
+@cache
+def template(page: int) -> Image.Image:
+    return Image.open(FORMS / "demo-aof" / "template" / f"page-{page}.png").convert("L")
+
+
+def scanned(image: Image.Image, profile: str, dpi: int, seed: int) -> tuple[np.ndarray, float]:
+    damage = replace(PROFILES[profile], rotation_sd_deg=2.0)
+    result = scan(image, 300, damage, np.random.default_rng(seed), dpi=dpi)
+    gray = np.asarray(result.image.convert("L"))
+    return normalize(gray, dpi), assess(gray, dpi, 8).skew_degrees
+
+
+CASES = [(p, d, s) for p in ("typical", "harsh") for d in (200, 300) for s in range(3)]
+
+
+@pytest.mark.parametrize(("profile", "dpi", "seed"), CASES)
+def test_page_one_is_identified_by_its_qr_code(profile: str, dpi: int, seed: int) -> None:
+    gray, skew = scanned(template(1), profile, dpi, seed)
+    result = identify(gray, skew, forms())
+    assert (result.outcome, (result.form_id, result.form_version)) == (
+        IdentifyOutcome.IDENTIFIED,
+        FORM,
+    )
+    assert (result.form_page, result.method) == (1, Method.QR_CODE)
+
+
+@pytest.mark.parametrize(("profile", "dpi", "seed"), CASES)
+def test_page_two_is_identified_by_template_matching(profile: str, dpi: int, seed: int) -> None:
+    gray, skew = scanned(template(2), profile, dpi, seed)
+    result = identify(gray, skew, forms())
+    assert (result.outcome, result.form_page, result.method) == (
+        IdentifyOutcome.IDENTIFIED,
+        2,
+        Method.TEMPLATE,
+    )
+
+
+def test_page_one_with_an_unreadable_qr_is_still_identified() -> None:
+    page = np.asarray(template(1)).copy()
+
+    def px(mm: float) -> int:
+        return round(mm * 300 / 25.4)
+
+    region = page[px(11) : px(33), px(170) : px(192)]  # the QR anchor
+    noise = np.random.default_rng(1).random(region.shape) < 0.5
+    page[px(11) : px(33), px(170) : px(192)] = np.where(noise, 0, 255)  # scrambled modules
+    gray, skew = scanned(Image.fromarray(page), "typical", 300, 1)
+    assert read_qr_codes(gray) == []
+    result = identify(gray, skew, forms())
+    assert (result.outcome, result.form_page, result.method) == (
+        IdentifyOutcome.IDENTIFIED,
+        1,
+        Method.TEMPLATE,
+    )
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_attachments_are_not_mistaken_for_form_pages(seed: int) -> None:
+    card = attachment(template(1).size, 300, np.random.default_rng(seed))
+    gray, skew = scanned(card, "typical", 300, seed)
+    assert identify(gray, skew, forms()).outcome is IdentifyOutcome.UNIDENTIFIED
+
+
+def test_a_qr_code_of_an_unknown_form_falls_back_to_templates() -> None:
+    renamed = [
+        replace(
+            f,
+            definition=f.definition.model_copy(
+                update={
+                    "identification": f.definition.identification.model_copy(
+                        update={"qr_payload": "SOME-OTHER-FORM"}
+                    )
+                }
+            ),
+        )
+        for f in forms()
+    ]
+    gray, skew = scanned(template(1), "clean", 300, 0)
+    result = identify(gray, skew, renamed)
+    assert (result.form_page, result.method) == (1, Method.TEMPLATE)
+
+
+def test_blank_back_with_show_through_is_blank_before_identification() -> None:
+    back = blank_back(template(1), np.random.default_rng(3))
+    result = scan(back, 300, PROFILES["typical"], np.random.default_rng(3), dpi=300)
+    assert assess(np.asarray(result.image.convert("L")), 300, 8).outcome.value == "blank"
+
+
+def test_catalog_refuses_a_template_that_does_not_match_its_hash(tmp_path: Path) -> None:
+    copy = tmp_path / "demo-aof"
+    shutil.copytree(FORMS / "demo-aof", copy)
+    (copy / "template" / "page-2.png").write_bytes(b"\x89PNG tampered")
+    with pytest.raises(CatalogError, match="SHA-256"):
+        DirectoryFormCatalog(tmp_path)
+
+
+def test_catalog_refuses_two_definitions_of_the_same_version(tmp_path: Path) -> None:
+    shutil.copytree(FORMS / "demo-aof", tmp_path / "a")
+    shutil.copytree(FORMS / "demo-aof", tmp_path / "b")
+    with pytest.raises(CatalogError, match="same form ID and version"):
+        DirectoryFormCatalog(tmp_path)

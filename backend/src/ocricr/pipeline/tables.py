@@ -79,6 +79,11 @@ pipeline_stage_runs = Table(
     comment="Timing of every stage run per document (StageRun in results; BUILD_PLAN 6.2).",
 )
 
+_PAGE_STATES = (
+    "'decoded', 'checked', 'preprocessed', 'identified', 'unidentified', 'needs_classification', "
+    "'rejected', 'blank', 'failed'"
+)
+
 pipeline_pages = Table(
     "pipeline_pages",
     metadata,
@@ -103,10 +108,18 @@ pipeline_pages = Table(
     Column("blur_score", Float),
     Column("ink_ratio", Float),
     Column("normalized_key", String(512)),
+    Column("form_id", String(64)),
+    Column("form_version", String(32)),
+    Column("form_page", Integer),
+    Column("identify_method", String(16)),
+    Column("identify_score", Float),
+    Column("role", String(16)),
     UniqueConstraint("upload_id", "source_index"),
+    CheckConstraint(f"status IN ({_PAGE_STATES})", name="status"),
+    CheckConstraint("role IN ('form_page', 'attachment')", name="role"),
     CheckConstraint(
-        "status IN ('decoded', 'checked', 'preprocessed', 'rejected', 'blank', 'failed')",
-        name="status",
+        "status <> 'identified' OR (form_id IS NOT NULL AND form_page IS NOT NULL)",
+        name="identified",
     ),
     CheckConstraint("status NOT IN ('rejected', 'failed') OR reason IS NOT NULL", name="reason"),
     CheckConstraint("mode IN ('L', 'RGB')", name="mode"),

@@ -43,6 +43,9 @@ class PageStatus(StrEnum):
     DECODED = "decoded"
     CHECKED = "checked"
     PREPROCESSED = "preprocessed"
+    IDENTIFIED = "identified"
+    UNIDENTIFIED = "unidentified"
+    NEEDS_CLASSIFICATION = "needs_classification"
     REJECTED = "rejected"
     BLANK = "blank"
     FAILED = "failed"
@@ -60,6 +63,12 @@ class PageView:
     blur_score: float | None
     ink_ratio: float | None
     normalized_key: ObjectKey | None
+    form: tuple[SafeStr, SafeStr] | None = None
+    """(form ID, version) once identified."""
+    form_page: int | None = None
+    identify_method: SafeStr | None = None
+    identify_score: float | None = None
+    role: SafeStr | None = None
 
 
 class PageRegistry:
@@ -105,6 +114,19 @@ class PageRegistry:
             raise PageNotFoundError("page not found")
         return self._view(row)
 
+    def lock_upload(self, conn: Connection, upload_id: UploadId) -> None:
+        """Lock every page of an upload, in a fixed order, for the rest of the transaction.
+
+        Stages that settle a page take this lock first, so the last one to finish sees every other
+        page settled and queues assembly exactly once, and concurrent stages never deadlock.
+        """
+        conn.execute(
+            select(pipeline_pages.c.id)
+            .where(pipeline_pages.c.upload_id == upload_id)
+            .order_by(pipeline_pages.c.id)
+            .with_for_update()
+        ).all()
+
     def for_upload(self, conn: Connection, upload_id: UploadId) -> list[PageView]:
         rows = conn.execute(
             select(pipeline_pages)
@@ -138,4 +160,9 @@ class PageRegistry:
             r.blur_score,
             r.ink_ratio,
             None if r.normalized_key is None else ObjectKey(r.normalized_key),
+            None if r.form_id is None else (SafeStr(r.form_id), SafeStr(r.form_version)),
+            r.form_page,
+            None if r.identify_method is None else SafeStr(r.identify_method),
+            r.identify_score,
+            None if r.role is None else SafeStr(r.role),
         )

@@ -256,6 +256,8 @@ def test_worker_startup_checks_and_queue_metrics(
         assert list(worker.kinds) == [
             "intake.decode",
             "intake.safety",
+            "pipeline.assemble",
+            "pipeline.identify",
             "pipeline.preprocess",
             "pipeline.qa",
         ]
