@@ -141,6 +141,14 @@ class PageRegistry:
         ).all()
         return [self._view(r) for r in rows]
 
+    def for_document(self, conn: Connection, document_id: DocumentId) -> list[PageView]:
+        rows = conn.execute(
+            select(pipeline_pages)
+            .where(pipeline_pages.c.document_id == document_id)
+            .order_by(pipeline_pages.c.upload_id, pipeline_pages.c.source_index)
+        ).all()
+        return [self._view(r) for r in rows]
+
     @staticmethod
     def _view(r: Row[Any]) -> PageView:
         record = PageRecord(

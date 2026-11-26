@@ -11,6 +11,7 @@ from ocricr.pipeline.documents import (
     DocumentView,
     TransactionalQueue,
 )
+from ocricr.pipeline.fields import CropHandler, FieldCrops, FieldCropView, crop_key
 from ocricr.pipeline.pages import (
     PageNotFoundError,
     PageRecord,
@@ -31,12 +32,15 @@ from ocricr.pipeline.stages import (
 __all__ = [
     "AssembleHandler",
     "CatalogForm",
+    "CropHandler",
     "DirectoryFormCatalog",
     "DocumentEvent",
     "DocumentFailureRouting",
     "DocumentLifecycle",
     "DocumentNotFoundError",
     "DocumentView",
+    "FieldCropView",
+    "FieldCrops",
     "FormCatalog",
     "IdentifyHandler",
     "PageNotFoundError",
@@ -49,4 +53,5 @@ __all__ = [
     "QaThresholds",
     "RegisterHandler",
     "TransactionalQueue",
+    "crop_key",
 ]

@@ -26,6 +26,7 @@ from ocricr.ingestion.api import (
 )
 from ocricr.pipeline.api import (
     AssembleHandler,
+    CropHandler,
     DirectoryFormCatalog,
     FormCatalog,
     IdentifyHandler,
@@ -34,6 +35,7 @@ from ocricr.pipeline.api import (
     QaHandler,
     RegisterHandler,
 )
+from ocricr.recognition.api import Recognizers, default_recognizers
 
 
 class WiringError(ValueError):
@@ -48,6 +50,8 @@ class Services:
     intake: Intake
     decoder: Decoder
     catalog: FormCatalog
+    cipher: ValueCipher
+    recognizers: Recognizers
 
 
 def build_store(settings: Settings, keys: DataKeyRing) -> ObjectStore:
@@ -75,9 +79,12 @@ def build_services(settings: Settings, engine: Engine, clock: Clock) -> Services
     keys = DataKeyRing(engine, keks)
     store = build_store(settings, keys)
     queue = PostgresJobQueue(engine, clock)
-    intake = Intake(engine, store, queue, ValueCipher(keys), clock)
+    cipher = ValueCipher(keys)
+    intake = Intake(engine, store, queue, cipher, clock)
     catalog = DirectoryFormCatalog(settings.pipeline.forms_dir)
-    return Services(store, keys, queue, intake, build_decoder(settings), catalog)
+    return Services(
+        store, keys, queue, intake, build_decoder(settings), catalog, cipher, default_recognizers()
+    )
 
 
 def handlers(services: Services, clock: Clock) -> Sequence[JobHandler]:
@@ -91,4 +98,7 @@ def handlers(services: Services, clock: Clock) -> Sequence[JobHandler]:
         IdentifyHandler(engine, store, queue, clock, services.catalog),
         AssembleHandler(engine, queue, clock, services.catalog),
         RegisterHandler(engine, store, queue, clock, services.catalog),
+        CropHandler(
+            engine, store, queue, clock, services.catalog, services.cipher, services.recognizers
+        ),
     )
