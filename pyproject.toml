@@ -21,6 +21,8 @@ dev = [
   "pre-commit>=4.7.0,<5",
   "hypothesis>=6.170.17,<7",
   "types-pyyaml>=6.0.12.20261122",
+  "pypdf>=7.1.1,<8",
+  "atheris>=3.1.0,<4",
 ]
 
 [tool.uv]
@@ -42,7 +44,7 @@ anonymize = { workspace = true }
 [tool.ruff]
 line-length = 100
 target-version = "py313"
-src = ["backend/src", "backend/tests", "backend/migrations", "tools/ci", "tools/synthgen/src", "tools/synthgen/tests", "tools/evalharness/src", "tools/evalharness/tests", "tools/perfbench/src", "tools/perfbench/tests", "tools/labeling/src", "tools/labeling/tests", "tools/anonymize/src", "tools/anonymize/tests"]
+src = ["backend/src", "backend/tests", "backend/migrations", "tools/fuzz", "tools/ci", "tools/synthgen/src", "tools/synthgen/tests", "tools/evalharness/src", "tools/evalharness/tests", "tools/perfbench/src", "tools/perfbench/tests", "tools/labeling/src", "tools/labeling/tests", "tools/anonymize/src", "tools/anonymize/tests"]
 
 [tool.ruff.lint]
 select = [
@@ -69,7 +71,7 @@ select = [
 strict = true
 python_version = "3.13"
 mypy_path = ["backend/src", "backend/migrations", "tools/ci", "tools/synthgen/src", "tools/evalharness/src", "tools/perfbench/src", "tools/labeling/src", "tools/anonymize/src"]
-files = ["backend/src", "backend/tests", "backend/migrations", "tools/ci", "tools/synthgen/src", "tools/synthgen/tests", "tools/evalharness/src", "tools/evalharness/tests", "tools/perfbench/src", "tools/perfbench/tests", "tools/labeling/src", "tools/labeling/tests", "tools/anonymize/src", "tools/anonymize/tests"]
+files = ["backend/src", "backend/tests", "backend/migrations", "tools/fuzz", "tools/ci", "tools/synthgen/src", "tools/synthgen/tests", "tools/evalharness/src", "tools/evalharness/tests", "tools/perfbench/src", "tools/perfbench/tests", "tools/labeling/src", "tools/labeling/tests", "tools/anonymize/src", "tools/anonymize/tests"]
 explicit_package_bases = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
@@ -78,6 +80,10 @@ plugins = ["pydantic.mypy"]
 [[tool.mypy.overrides]]
 module = ["boto3", "boto3.*", "botocore", "botocore.*"]
 ignore_missing_imports = true  # no inline types; wrapped in ocricr.core.s3store
+
+[[tool.mypy.overrides]]
+module = ["pypdfium2", "pypdfium2.*", "atheris", "atheris.*"]
+ignore_missing_imports = true  # no type information published; wrapped in ocricr.ingestion
 
 [[tool.mypy.overrides]]
 module = ["uniseg.*"]

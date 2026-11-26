@@ -73,6 +73,7 @@ uv run python -m ocricr.worker   # worker loop; Prometheus metrics on 127.0.0.1:
 make migration-sql             # full migration SQL for a DBA to review, no connection needed
 OCRICR_TEST_PG=postgresql+pg8000://<superuser>@localhost/postgres uv run pytest backend/tests/db
 eval "$(scripts/start-test-s3.sh)"   # local SeaweedFS for the S3 storage tests (ADR 0004)
+scripts/fuzz-decoder.sh [sessions] [runs]   # atheris fuzzing of the intake decoder (ADR 0022)
 uv add --package ocricr <pkg>   # runtime dependency: record it in docs/licenses.md first
 uv add --dev <pkg>              # development tool: same rule
 ```
@@ -95,6 +96,8 @@ Kernel conventions (ADR 0012):
   `RetryableJobError(SafeStr reason)`. Document state changes go through
   `pipeline.api.DocumentLifecycle`, with next jobs enqueued in the same transaction (ADR 0034).
 - New storage or queue backends must pass the contract tests in `backend/tests/core/`.
+- Untrusted file bytes are parsed only in the sandboxed decoder (`ingestion.api.SocketDecoder` /
+  `SandboxDecoder`, ADR 0022), never in the API or worker process.
 - Personal data at rest goes through `EncryptedObjectStore` (objects) or `ValueCipher` (database
   values), ADR 0021. Secrets are read from files (`ocricr.core.secrets`), never env variables.
 
