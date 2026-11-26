@@ -1,7 +1,7 @@
 # 0024. Page registration and alignment quality
 
-- **Status:** Accepted, except the agreement threshold (0.92), which needs human approval
-  (CLAUDE.md: threshold changes). Thresholds are provisional until calibrated on real scans in 1b.
+- **Status:** Accepted. The agreement threshold of 0.92 (instead of the plan's 0.85) was approved by
+  the human on 2026-11-26. Thresholds are provisional until calibrated on real scans in 1b.
 - **Date:** 2026-11-26
 - **Deciders:** human (Phase 1 plan approval, §5.7); agent
 - **Related:** Phase 1 plan §5.7 and step 8; BUILD_PLAN §2.4 (corner marks and QR per form); ADRs
@@ -98,7 +98,7 @@ Whole-page agreement did not separate them: during development a page 3 mm off a
      the transform puts it) must be at most 0.5 mm.
 6. **Thresholds** (provisional): worst-region agreement ≥ **0.92**, mark residual ≤ 0.5 mm. The 0.92
    sits in the middle of the measured gap; the plan's initial 0.85 would accept 1–2 mm misalignments.
-   **This change needs human approval.**
+   Approved by the human on 2026-11-26.
 7. The stage (`pipeline.register`, one job per form page) stores the homography, method, agreement,
    residual, marks found and measured DPI on the page:
    - It adds `corner_marks_missing` when a form with marks had fewer than 2 found, and

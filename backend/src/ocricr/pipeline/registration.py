@@ -49,8 +49,8 @@ MIN_CELL_LINES: Final = 0.02
 MIN_AGREEMENT: Final = 0.92
 """Worst-region template-line agreement needed to accept a registration. Provisional (ADR 0024):
 on synthetic scans correct registrations score 0.947 or more, the same pages misaligned by 1-2 mm
-0.862 or less. The plan's initial 0.85 accepted such misalignments. Calibrated on real scans in
-1b."""
+0.862 or less. The plan's initial 0.85 accepted such misalignments. Approved 2026-11-26;
+calibrated on real scans in 1b."""
 MAX_MARK_RESIDUAL_MM: Final = 0.5
 
 
