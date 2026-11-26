@@ -50,6 +50,8 @@ class ApiConfig:
     max_page_size: int = 100
     docs: bool = False
     """Serve the OpenAPI document and Swagger UI. Development only."""
+    auth: Any = None
+    """``auth.AuthContext`` for the sign-in routes; None if sign-in is not configured."""
 
 
 def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
@@ -67,6 +69,7 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
     app.state.readiness = config.readiness
     app.state.statement_timeout_ms = config.statement_timeout_ms
     app.state.max_page_size = config.max_page_size
+    app.state.auth = config.auth
     problems.install(app)
     db.install(app)
     app.include_router(health.router)
@@ -84,5 +87,7 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
 
 
 def routers() -> Sequence[APIRouter]:
-    """The feature routers of this release (added from step 10 on)."""
-    return ()
+    """The feature routers of this release."""
+    from ocricr.api import auth
+
+    return (auth.router,)

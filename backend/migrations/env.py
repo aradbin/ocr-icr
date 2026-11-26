@@ -10,6 +10,7 @@ from __future__ import annotations
 from alembic import context
 from sqlalchemy import Connection
 
+from ocricr.admin import tables as _admin_tables  # noqa: F401 (registers tables)
 from ocricr.core import tables as _core_tables  # noqa: F401 (registers tables)
 from ocricr.core.config import load_settings
 from ocricr.core.db import make_engine, metadata

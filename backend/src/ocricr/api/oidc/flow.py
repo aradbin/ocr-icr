@@ -74,6 +74,18 @@ class OidcClient:
                 self._jwks = self._jwks_factory(self._metadata.jwks_uri)
             return self._metadata, self._jwks
 
+    def logout_url(self) -> str | None:
+        """Where to send the browser to end the IdP's own session too, if it supports that."""
+        metadata, _ = self._provider()
+        if metadata.end_session_endpoint is None:
+            return None
+        separator = "&" if "?" in metadata.end_session_endpoint else "?"
+        return (
+            metadata.end_session_endpoint
+            + separator
+            + urlencode({"client_id": self.config.client_id})
+        )
+
     def begin(self, *, reauth: bool = False) -> tuple[str, PendingLogin]:
         """The IdP URL to redirect the browser to, and what to remember until it comes back."""
         metadata, _ = self._provider()

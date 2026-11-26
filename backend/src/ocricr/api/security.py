@@ -13,6 +13,8 @@ import math
 import re
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
 from typing import Any, Protocol
 
 from fastapi import Depends, FastAPI, Request
@@ -36,6 +38,10 @@ class Principal:
     """A user (``UserId``); API clients get their own ID type with step 11."""
     tenant: TenantId
     permissions: frozenset[Permission]
+    session_id: EntityId | None = None
+    """The sign-in session (``SessionId``); None for machine clients."""
+    auth_time: datetime | None = None
+    """When the user last proved who they are at the IdP (re-authentication, ADR 0026)."""
 
 
 class Authenticator(Protocol):
@@ -55,29 +61,48 @@ class UndeclaredPermissionError(RuntimeError):
     pass
 
 
-class _Requirement:
-    """The dependency behind ``requires`` and ``public``; ``check_routes`` looks for it."""
+class Access(StrEnum):
+    PUBLIC = "public"
+    """No authentication and no rate limit (health probes)."""
+    PUBLIC_LIMITED = "public_limited"
+    """No authentication; rate limited per client address (the sign-in flow)."""
+    AUTHENTICATED = "authenticated"
+    """A signed-in principal, whatever its permissions (its own session, sign-out)."""
+    PERMISSION = "permission"
 
-    def __init__(self, permission: Permission | None) -> None:
-        self.permission = permission
+
+def _limit(request: Request, key: str) -> None:
+    limiter: RateLimiter = request.app.state.rate_limiter
+    wait = limiter.acquire(key)
+    if wait is not None:
+        raise ApiError(429, "rate_limited", headers={"Retry-After": str(math.ceil(wait))})
+
+
+class _Requirement:
+    """The dependency behind ``requires``, ``authenticated`` and ``public``; ``check_routes``
+    looks for it."""
+
+    def __init__(self, access: Access, permission: Permission | None = None) -> None:
+        self.access, self.permission = access, permission
 
     def __repr__(self) -> str:
-        return f"requires({self.permission})" if self.permission else "public()"
+        return f"requires({self.permission})" if self.permission else f"{self.access}()"
 
     async def __call__(self, request: Request) -> AsyncIterator[Principal | None]:
-        if self.permission is None:
+        if self.access is Access.PUBLIC:
+            yield None
+            return
+        if self.access is Access.PUBLIC_LIMITED:
+            _limit(request, f"ip:{request.client.host if request.client else 'unknown'}")
             yield None
             return
         authenticator: Authenticator = request.app.state.authenticator
-        limiter: RateLimiter = request.app.state.rate_limiter
         principal = await run_in_threadpool(authenticator.authenticate, request)
         if principal is None:
             raise ApiError(401, "unauthenticated")
-        if self.permission not in principal.permissions:
+        if self.permission is not None and self.permission not in principal.permissions:
             raise ApiError(403, "forbidden")
-        wait = limiter.acquire(str(principal.subject))
-        if wait is not None:
-            raise ApiError(429, "rate_limited", headers={"Retry-After": str(math.ceil(wait))})
+        _limit(request, str(principal.subject))
         request.state.principal = principal
         with tenant_scope(principal.tenant):
             yield principal
@@ -86,12 +111,17 @@ class _Requirement:
 def requires(permission: Permission) -> Any:
     """``principal: Annotated[Principal, requires(Permission.DOCUMENT_VIEW)]``, or in a route's
     ``dependencies=[...]`` when the route does not need the principal itself."""
-    return Depends(_Requirement(permission))
+    return Depends(_Requirement(Access.PERMISSION, permission))
 
 
-def public() -> Any:
-    """Explicitly no authentication: health checks, and later the sign-in flow."""
-    return Depends(_Requirement(None))
+def authenticated() -> Any:
+    """Any signed-in principal: only for routes about the caller's own session."""
+    return Depends(_Requirement(Access.AUTHENTICATED))
+
+
+def public(*, rate_limited: bool = False) -> Any:
+    """Explicitly no authentication. ``rate_limited`` limits per client address (sign-in)."""
+    return Depends(_Requirement(Access.PUBLIC_LIMITED if rate_limited else Access.PUBLIC))
 
 
 def _requirements(dependant: Dependant) -> Iterator[_Requirement]:
@@ -105,8 +135,9 @@ def _requirements(dependant: Dependant) -> Iterator[_Requirement]:
 class RouteRequirement:
     methods: tuple[str, ...]
     path: str
+    access: Access
     permission: Permission | None
-    """None for ``public()`` routes."""
+    """Set for ``requires(...)`` routes only."""
 
 
 def _effective_dependant(context: RouteContext, route: APIRoute) -> Dependant:
@@ -126,7 +157,8 @@ def route_requirements(app: FastAPI) -> list[RouteRequirement]:
             methods = tuple(sorted(context.methods or ()))
             requirements = list(_requirements(_effective_dependant(context, route)))
             if len(requirements) == 1:
-                found.append(RouteRequirement(methods, path, requirements[0].permission))
+                only = requirements[0]
+                found.append(RouteRequirement(methods, path, only.access, only.permission))
             else:
                 problems.append(
                     f"{','.join(methods)} {path}: {len(requirements)} permission declarations"

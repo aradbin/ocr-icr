@@ -354,6 +354,7 @@ def test_transport_reports_an_unreachable_provider() -> None:
 def _oidc(**changes: Any) -> dict[str, Any]:
     return {
         "issuer": ISSUER,
+        "tenant": "ten_" + "0" * 32,
         "client_id": CLIENT_ID,
         "client_secret_file": Path("/run/secrets/oidc"),
         "redirect_uri": REDIRECT,

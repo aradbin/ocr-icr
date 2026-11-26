@@ -131,6 +131,10 @@ class ApiSettings(BaseModel):
     """Sustained requests per user or API client (T29)."""
     rate_limit_burst: int = Field(default=60, ge=1)
     """Requests allowed at once before the sustained rate applies."""
+    session_idle_minutes: int = Field(default=15, ge=1, le=120)
+    """Approved default (plan §2 item 4): a session ends after 15 minutes without requests."""
+    session_absolute_hours: int = Field(default=10, ge=1, le=24)
+    """Approved default: a session ends 10 hours after sign-in, whatever happens."""
     max_page_size: int = Field(default=100, ge=1, le=1000)
 
 
@@ -141,6 +145,8 @@ class OidcSettings(BaseModel):
 
     issuer: str
     """Exactly as the provider publishes it, e.g. ``https://idp.bank.local/realms/ocr``."""
+    tenant: str = Field(pattern=r"^ten_[0-9a-f]{32}$")
+    """The tenant this provider signs users into (one provider per tenant)."""
     client_id: str = Field(min_length=1, max_length=255)
     client_secret_file: Path
     redirect_uri: str

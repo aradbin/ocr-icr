@@ -134,3 +134,14 @@ decision, and the rest are its own dependencies.
   That is acceptable for Tier S, and recorded for Tier M.
 - FastAPI 0.165's lazy router inclusion meant the startup check and route templates are built on its
   public `iter_route_contexts`. A FastAPI upgrade that changes it fails our tests, not production.
+
+## Addendum (step 10b): two more declarations
+
+- **`authenticated()`:** any signed-in principal, with no specific permission. This is only for
+  routes about the caller's own session (`/auth/session`, `/auth/logout`).
+- **`public(rate_limited=True)`:** no authentication, rate limited per client address (the address
+  nginx reports, through `api.trusted_proxies`). Used by `/auth/login` and `/auth/callback`.
+  Health probes stay `public()` and are never limited.
+
+`route_requirements(app)` now reports each route's `access` kind
+(`public`, `public_limited`, `authenticated`, `permission`) along with the permission.

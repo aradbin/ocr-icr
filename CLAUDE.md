@@ -102,10 +102,12 @@ Kernel conventions (ADR 0012):
   `SandboxDecoder`, ADR 0022), never in the API or worker process.
 - Personal data at rest goes through `EncryptedObjectStore` (objects) or `ValueCipher` (database
   values), ADR 0021. Secrets are read from files (`ocricr.core.secrets`), never env variables.
-- API routes (ADR 0037) declare exactly one `requires(Permission.X)` or `public()` (the app refuses
-  to start otherwise), fail with `ApiError(status, "constant_code")`, never echo input, and query
-  through `ocricr.api.db.transaction` (tenant-scoped, short statement timeout). Lists use
-  `page_params` cursor pagination. New recognizers pass `backend/tests/recognition/` (ADR 0036).
+- API routes (ADR 0037) declare exactly one `requires(Permission.X)`, `authenticated()` (own
+  session only) or `public()` (the app refuses to start otherwise). They fail with
+  `ApiError(status, "constant_code")`, never echo input, and query through
+  `ocricr.api.db.transaction` (tenant-scoped, short statement timeout). Sensitive actions also call
+  `api.auth.require_recent_auth` (ADR 0026). Lists use `page_params` cursor pagination. New
+  recognizers pass `backend/tests/recognition/` (ADR 0036).
 
 Database (ADR 0020): SQLAlchemy Core, no ORM. Each module defines its tables in its own `tables`
 module, prefixed with the module name. Migrations in `backend/migrations/` spell out their DDL, name
