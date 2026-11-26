@@ -45,6 +45,7 @@ decision; see the linked question), `rejected`.
 | h11 | MIT | runtime | uvicorn | allowed |
 | idna | BSD-3-Clause | runtime | anyio | allowed |
 | jmespath | MIT | runtime | botocore | allowed |
+| joserfc | BSD-3-Clause | runtime | direct (ID-token validation, ADR 0026) | allowed |
 | Mako | MIT | runtime | alembic (migration templates) | allowed |
 | MarkupSafe | BSD-3-Clause | runtime | Mako | allowed |
 | opentelemetry-api | Apache-2.0 | runtime | direct (tracing, ADR 0034); also fastapi | allowed |
@@ -68,7 +69,7 @@ decision; see the linked question), `rejected`.
 | typing-inspection | MIT | runtime | pydantic | allowed |
 | typing_extensions | PSF-2.0 | runtime | pydantic, pydantic_core | allowed |
 | tzdata | Apache-2.0 | runtime | python-dateutil | allowed |
-| urllib3 | MIT | runtime | botocore | allowed |
+| urllib3 | MIT | runtime | direct (OIDC provider calls, ADR 0026); also botocore | allowed |
 | uvicorn | BSD-3-Clause | runtime | direct (ASGI server, ADR 0037) | allowed |
 | zxing-cpp | Apache-2.0; self-contained wheel (one extension module, no bundled third-party libraries) | runtime | direct (QR decoding, ADR 0025) | allowed |
 
