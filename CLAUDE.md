@@ -70,6 +70,8 @@ uv run evalharness run --dataset out/synth/manifest.json --predictions <dir> --f
 uv run labeling export|serve|agreement|build ...   # golden-set labeling (ADR 0007, docs/data/labeling-guide.md)
 make migrate   # Alembic upgrade as the migration role (OCRICR_DATABASE__* settings)
 uv run python -m ocricr.worker   # worker loop; Prometheus metrics on 127.0.0.1:9464 (ADR 0034)
+uv run python -m ocricr.api      # HTTP API on 127.0.0.1:8000, metrics on :9465 (ADR 0037)
+make openapi                     # refresh docs/api/openapi.v1.json after changing routes (CI checks it)
 make migration-sql             # full migration SQL for a DBA to review, no connection needed
 OCRICR_TEST_PG=postgresql+pg8000://<superuser>@localhost/postgres uv run pytest backend/tests/db
 eval "$(scripts/start-test-s3.sh)"   # local SeaweedFS for the S3 storage tests (ADR 0004)
@@ -100,6 +102,10 @@ Kernel conventions (ADR 0012):
   `SandboxDecoder`, ADR 0022), never in the API or worker process.
 - Personal data at rest goes through `EncryptedObjectStore` (objects) or `ValueCipher` (database
   values), ADR 0021. Secrets are read from files (`ocricr.core.secrets`), never env variables.
+- API routes (ADR 0037) declare exactly one `requires(Permission.X)` or `public()` (the app refuses
+  to start otherwise), fail with `ApiError(status, "constant_code")`, never echo input, and query
+  through `ocricr.api.db.transaction` (tenant-scoped, short statement timeout). Lists use
+  `page_params` cursor pagination. New recognizers pass `backend/tests/recognition/` (ADR 0036).
 
 Database (ADR 0020): SQLAlchemy Core, no ORM. Each module defines its tables in its own `tables`
 module, prefixed with the module name. Migrations in `backend/migrations/` spell out their DDL, name

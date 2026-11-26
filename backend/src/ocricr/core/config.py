@@ -113,6 +113,27 @@ class WorkerSettings(BaseModel):
     metrics_port: int = Field(default=9464, ge=1, le=65535)
 
 
+class ApiSettings(BaseModel):
+    """The HTTP API (Phase 1 plan §5.9; ADR 0037). It listens on loopback behind nginx."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    address: str = "127.0.0.1"
+    port: int = Field(default=8000, ge=1, le=65535)
+    metrics_address: str = "127.0.0.1"
+    """Internal address for the Prometheus endpoint; never exposed outside the platform network."""
+    metrics_port: int = Field(default=9465, ge=1, le=65535)
+    trusted_proxies: tuple[str, ...] = ("127.0.0.1",)
+    """Addresses whose X-Forwarded-For is believed (nginx)."""
+    statement_timeout_ms: int = Field(default=5_000, ge=100, le=60_000)
+    """Query timeout for request transactions, shorter than the workers' (T29)."""
+    rate_limit_per_minute: int = Field(default=600, ge=1)
+    """Sustained requests per user or API client (T29)."""
+    rate_limit_burst: int = Field(default=60, ge=1)
+    """Requests allowed at once before the sustained rate applies."""
+    max_page_size: int = Field(default=100, ge=1, le=1000)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="OCRICR_",
@@ -131,6 +152,7 @@ class Settings(BaseSettings):
     worker: WorkerSettings = WorkerSettings()
     ingestion: IngestionSettings = IngestionSettings()
     pipeline: PipelineSettings = PipelineSettings()
+    api: ApiSettings = ApiSettings()
 
     @property
     def log_strict(self) -> bool:
