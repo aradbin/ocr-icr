@@ -132,14 +132,14 @@ Classification per field comes from the Form Definition's `pii` class (ADR 0006)
 
 | ID | STRIDE | Threat | Mitigation | Phase | Status |
 |---|---|---|---|---|---|
-| T20 | S | Stolen credentials or session | SSO through the bank IdP with MFA; short sessions; re-authentication for sensitive actions; secure, HttpOnly, SameSite cookies | 1 | Planned |
-| T21 | S | SAML/OIDC implementation flaws (signature wrapping, token confusion, missing audience checks) | Maintained, widely used library chosen by ADR; strict issuer, audience and signature checks; tests against known attack cases | 1 | Planned |
+| T20 | S | Stolen credentials or session | SSO through the bank IdP with MFA (`acr`/`amr` checked; production refuses a configuration without it); server-side sessions storing only a hash of the secret, 15-minute idle and 10-hour absolute timeouts; re-authentication for sensitive actions; `__Host-` Secure, HttpOnly, SameSite=Strict cookie; login bound to the starting browser (**Done**, ADR 0026) | 1 | Done |
+| T21 | S | SAML/OIDC implementation flaws (signature wrapping, token confusion, missing audience checks) | Maintained JOSE library (joserfc) for signatures with an algorithm allowlist; our own OIDC claim checks (issuer, audience, `azp`, expiry, nonce, `at_hash`, `auth_time`), chosen over Authlib by ADR 0026; PKCE, single-use state; test IdP with 20 attack cases (**Done**). SAML, if ever needed, gets its own ADR | 1 | Done |
 | T22 | E | Broken access control: an operator opens documents outside their queue, or another tenant's data (IDOR) | Every query scoped by tenant (`tenant_scope`, tenant-keyed storage: **Done**) and by role and assignment; authorization tests per endpoint; OWASP ASVS L2 | 1 | Partial |
 | T23 | E | Privilege escalation via role changes | Role changes through the IdP or behind maker-checker; audited | 1 | Planned |
 | T24 | I | Over-exposure of PII in the review UI (full NID, full document) | Field-level masking by role; show field crops rather than full pages where possible; no bulk export for operators | 1 | Planned |
 | T25 | I | Mass viewing or scraping by an insider (A2, A3) | Rate limits; audit of every view; anomaly alerts to SIEM (mass viewing, unusual hours) | 1–3 | Planned |
 | T26 | T | Insider changes a value for fraud (A2) | Every change audited with user and time; double review for critical fields; supervisor QA sampling; cross-field and master-data validation; reports per operator | 1–3 | Planned |
-| T27 | T | Web attacks: XSS, CSRF, injection | Framework escaping (React); CSRF protection; parameterized SQL only; strict Content Security Policy; SAST (**Done** in CI) | 1 | Partial |
+| T27 | T | Web attacks: XSS, CSRF, injection | Framework escaping (React); CSRF protection (SameSite=Strict plus a per-session token on every state-changing request, **Done**, ADR 0026); parameterized SQL only; strict Content Security Policy (API responses **Done**, ADR 0037; frontend with step 14); SAST (**Done** in CI) | 1 | Partial |
 | T28 | I | PII in error messages or API validation errors (Pydantic echoes inputs) | Logger never logs exception messages (**Done**); API error handler strips input values, client-invented keys and validator messages; bare 500s with a request ID (**Done**, ADR 0037) | 0–1 | Done |
 | T29 | D | API abuse exhausts workers or database | Rate limits per principal, cursor pagination with a page cap, 5 s API query timeout (**Done**, ADR 0037); rate limits for public sign-in routes (step 10); pre-fetch limits (review, step 15) | 1 | Partial |
 
