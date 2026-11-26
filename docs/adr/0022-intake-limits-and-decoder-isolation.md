@@ -72,8 +72,8 @@ reasons are permanent.
 **Fuzzing:**
 - **atheris** (Apache-2.0, dev only) drives the in-process `decode` with coverage guidance
   (`tools/fuzz/fuzz_decoder.py`).
-- It runs in CI as bounded sessions: `scripts/fuzz-decoder.sh`, 6 × 30,000 inputs, with a time limit
-  per input and a memory limit. Any crash, hang or unexpected exception fails the job and uploads the
+- It runs in CI as bounded sessions: `scripts/fuzz-decoder.sh`, 18 × 10,000 inputs, with a time
+  limit per input, a memory limit per session and a 1 GB limit on any single allocation. Any crash, hang or unexpected exception fails the job and uploads the
   reproducer.
 
 ## Evidence (tests in CI)
@@ -104,6 +104,9 @@ reasons are permanent.
     so it grew without bound on mutated files. The decoder now ignores library warnings.
   - **The rest is atheris' own bookkeeping**, about 40 KB per input. 30,000 mutated decodes without
     atheris stay flat at 56 MB. Hence the bounded sessions.
+  - **On CI**, the fourth of six 30,000-input sessions crossed 3 GB once the shared corpus held more
+    PDFs. The input libFuzzer saved used 96 MB on its own. Sessions were shortened to 10,000 inputs,
+    keeping the total, and a single-allocation limit keeps catching genuine oversized allocations.
 
 ## Consequences
 
