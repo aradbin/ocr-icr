@@ -26,7 +26,11 @@ ingestion_batches = Table(
     Column("channel", String(16), nullable=False),
     Column("created_by", String(128), nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("status", String(16), nullable=False, server_default="submitted"),
+    Column("form_hint", String(64)),
+    Column("submitted_at", DateTime(timezone=True)),
     CheckConstraint("channel IN ('upload', 'api', 'watched_folder')", name="channel"),
+    CheckConstraint("status IN ('open', 'submitted')", name="status"),
     comment="A set of files received together (Phase 1 plan 5.4).",
 )
 

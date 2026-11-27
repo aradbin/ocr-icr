@@ -28,11 +28,11 @@ from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
-from ocricr.admin.api import RoleMappings, SessionStore, SessionView
+from ocricr.admin.api import ApiClients, RoleMappings, SessionStore, SessionView
 from ocricr.api.oidc.flow import OidcClient, PendingLogin
 from ocricr.api.oidc.tokens import LoginError
 from ocricr.api.problems import ApiError
-from ocricr.api.security import Principal, authenticated, public
+from ocricr.api.security import Authenticator, Principal, authenticated, public
 from ocricr.core.clock import Clock
 from ocricr.core.ids import SessionId, TenantId
 from ocricr.core.log import get_logger
@@ -107,6 +107,38 @@ class SessionAuthenticator:
         return Principal(
             view.user_id, tenant, permissions_for(roles), view.session_id, view.auth_time
         )
+
+
+class ApiClientAuthenticator:
+    """``Authorization: Bearer ocr1.<tenant>.<client>.<secret>`` (ADR 0038). Clients may only
+    upload; they never have a session, so re-authentication checks always refuse them."""
+
+    def __init__(self, clients: ApiClients) -> None:
+        self.clients = clients
+
+    def authenticate(self, request: Request) -> Principal | None:
+        header = request.headers.get("authorization", "")
+        scheme, _, token = header.partition(" ")
+        if scheme.lower() != "bearer" or not token:
+            return None
+        found = self.clients.authenticate(token.strip())
+        if found is None:
+            return None
+        tenant, client_id = found
+        return Principal(client_id, tenant, frozenset({Permission.BATCH_UPLOAD}))
+
+
+class CombinedAuthenticator:
+    """A request with an ``Authorization`` header is an API client and nothing else; any other
+    request is resolved from its session cookie. The two are never mixed."""
+
+    def __init__(self, session: Authenticator, clients: ApiClientAuthenticator) -> None:
+        self.session, self.clients = session, clients
+
+    def authenticate(self, request: Request) -> Principal | None:
+        if "authorization" in request.headers:
+            return self.clients.authenticate(request)
+        return self.session.authenticate(request)
 
 
 def require_recent_auth(principal: Principal, now: datetime, max_age: timedelta) -> None:

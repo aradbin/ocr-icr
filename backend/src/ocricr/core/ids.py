@@ -153,6 +153,10 @@ class ChangeRequestId(EntityId):
     prefix = "chg"
 
 
+class ApiClientId(EntityId):
+    prefix = "cli"
+
+
 class UploadId(EntityId):
     """One received file (a batch holds many)."""
 

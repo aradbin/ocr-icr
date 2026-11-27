@@ -44,6 +44,17 @@ CROSS_TENANT_CASES: dict[tuple[str, str], str] = {
         for step in ("approve", "reject", "withdraw")
     },
     ("GET", "/api/v1/forms/{form_id}/{version}"): "db/test_forms.py",
+    **{
+        ("POST", f"/api/v1/change-requests/{kind}/{{change_id}}/{step}"): (
+            "db/test_ingestion_api.py"
+        )
+        for kind in ("api-client-create", "api-client-rotate", "api-client-revoke")
+        for step in ("approve", "reject", "withdraw")
+    },
+    ("POST", "/api/v1/api-clients/{client_id}/token"): "db/test_ingestion_api.py",
+    ("POST", "/api/v1/batches/{batch_id}/files"): "db/test_ingestion_api.py",
+    ("POST", "/api/v1/batches/{batch_id}/submit"): "db/test_ingestion_api.py",
+    ("GET", "/api/v1/batches/{batch_id}"): "db/test_ingestion_api.py",
 }
 """(method, path) -> the test module that calls the route with another tenant's object and expects
 404 (it checks it covers exactly its entries here)."""

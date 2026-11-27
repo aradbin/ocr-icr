@@ -13,13 +13,18 @@ from fastapi import FastAPI
 from prometheus_client import CollectorRegistry, start_http_server
 from sqlalchemy import Engine, select, text
 
-from ocricr.admin.api import RoleMappings, SessionPolicy, SessionStore
+from ocricr.admin.api import ApiClients, RoleMappings, SessionPolicy, SessionStore
 from ocricr.api.app import ApiConfig, create_app, routers
-from ocricr.api.auth import AuthContext, SessionAuthenticator
+from ocricr.api.auth import (
+    ApiClientAuthenticator,
+    AuthContext,
+    CombinedAuthenticator,
+    SessionAuthenticator,
+)
 from ocricr.api.oidc.flow import OidcClient, OidcConfig
 from ocricr.api.oidc.transport import Urllib3Transport
 from ocricr.api.ratelimit import TokenBucketLimiter
-from ocricr.api.security import NoAuthenticator
+from ocricr.api.security import Authenticator
 from ocricr.core.audit import AuditLog
 from ocricr.core.clock import SystemClock
 from ocricr.core.config import Environment, Settings, load_settings
@@ -86,6 +91,16 @@ def build_auth(settings: Settings, engine: Engine, keys: DataKeyRing | None = No
     )
 
 
+def _authenticator(auth: AuthContext | None, engine: Engine, keys: DataKeyRing) -> Authenticator:
+    """API clients by bearer token always; people by session when sign-in is configured."""
+    clients = ApiClientAuthenticator(
+        ApiClients(engine, ValueCipher(keys), SystemClock(), AuditLog(SystemClock()))
+    )
+    if auth is None:
+        return clients
+    return CombinedAuthenticator(SessionAuthenticator(auth.store, RoleMappings(engine)), clients)
+
+
 def build_app(settings: Settings, registry: CollectorRegistry) -> tuple[FastAPI, Engine]:
     engine = make_engine(settings.database, settings.environment)
     try:
@@ -111,9 +126,10 @@ def build_app(settings: Settings, registry: CollectorRegistry) -> tuple[FastAPI,
             settings.api.rate_limit_per_minute, settings.api.rate_limit_burst
         ),
         registry=registry,
-        authenticator=(
-            SessionAuthenticator(auth.store, RoleMappings(engine)) if auth else NoAuthenticator()
-        ),
+        authenticator=_authenticator(auth, engine, keys),
+        cipher=ValueCipher(keys),
+        upload_limiter=TokenBucketLimiter(settings.api.uploads_per_minute, 10),
+        max_pending_pages=settings.api.max_pending_pages,
         auth=auth,
         engine=engine,
         store=store,

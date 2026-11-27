@@ -17,17 +17,18 @@ are sealed with ``ValueCipher`` and never logged (threat T06).
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
-from typing import Final
+from typing import Any, Final
 
-from sqlalchemy import Engine, insert, select, update
+from sqlalchemy import Connection, Engine, func, insert, select, update
 
 from ocricr.core.clock import Clock
 from ocricr.core.crypto import ValueCipher
 from ocricr.core.db import tenant_transaction
-from ocricr.core.ids import BatchId, PageId, TenantId, UploadId
+from ocricr.core.ids import BatchId, EntityId, PageId, TenantId, UploadId
 from ocricr.core.jobs import JobContext, PermanentJobError, RetryableJobError
 from ocricr.core.log import get_logger
 from ocricr.core.queue import JobSpec
@@ -68,6 +69,29 @@ class UploadNotFoundError(LookupError):
     pass
 
 
+class BatchNotFoundError(LookupError):
+    pass
+
+
+class BatchClosedError(RuntimeError):
+    """The batch was submitted: no more files."""
+
+
+class BatchStatus(StrEnum):
+    OPEN = "open"
+    SUBMITTED = "submitted"
+
+
+@dataclass(frozen=True, slots=True)
+class BatchView:
+    batch_id: BatchId
+    channel: Channel
+    status: BatchStatus
+    form_hint: str | None
+    created_at: datetime
+    submitted_at: datetime | None
+
+
 @dataclass(frozen=True, slots=True)
 class UploadView:
     upload_id: UploadId
@@ -97,6 +121,31 @@ def page_key(upload_id: UploadId, index: int) -> ObjectKey:
     return ObjectKey.of("uploads", upload_id, "pages", f"{index:04d}.png")
 
 
+def _upload_view(row: Any) -> UploadView:
+    return UploadView(
+        row.id,
+        row.batch_id,
+        UploadStatus(row.status),
+        None if row.reason is None else SafeStr(row.reason),
+        None if row.kind is None else FileKind(row.kind),
+        row.size,
+        row.sha256,
+        None if row.object_key is None else ObjectKey(row.object_key),
+        row.page_count,
+    )
+
+
+def _batch_view(row: Any) -> BatchView:
+    return BatchView(
+        row.id,
+        Channel(row.channel),
+        BatchStatus(row.status),
+        row.form_hint,
+        row.created_at,
+        row.submitted_at,
+    )
+
+
 class Intake:
     def __init__(
         self,
@@ -116,7 +165,15 @@ class Intake:
 
     # ---------------------------------------------------------------- receiving
 
-    def create_batch(self, tenant: TenantId, channel: Channel, *, actor: SafeStr) -> BatchId:
+    def create_batch(
+        self,
+        tenant: TenantId,
+        channel: Channel,
+        *,
+        actor: EntityId | SafeStr,
+        form_hint: str | None = None,
+    ) -> BatchId:
+        """``actor`` is the user or API client, or a constant name for system channels."""
         batch_id = BatchId.new(self.clock)
         with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
             conn.execute(
@@ -124,11 +181,70 @@ class Intake:
                     id=batch_id,
                     tenant_id=tenant,
                     channel=channel.value,
-                    created_by=actor,
+                    created_by=str(actor),
                     created_at=self.clock.now(),
+                    status=BatchStatus.OPEN.value,
+                    form_hint=form_hint,
                 )
             )
         return batch_id
+
+    def submit_batch(
+        self,
+        tenant: TenantId,
+        batch_id: BatchId,
+        on_submitted: Callable[[Connection], None] | None = None,
+    ) -> BatchView:
+        """Close the batch: every file of it has been sent. ``on_submitted`` runs in the same
+        transaction (for the audit event)."""
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            row = conn.execute(
+                update(ingestion_batches)
+                .where(
+                    ingestion_batches.c.id == batch_id,
+                    ingestion_batches.c.status == BatchStatus.OPEN.value,
+                )
+                .values(status=BatchStatus.SUBMITTED.value, submitted_at=self.clock.now())
+                .returning(ingestion_batches)
+            ).one_or_none()
+            if row is None:
+                self._batch_row(conn, batch_id)  # not found, or:
+                raise BatchClosedError("batch already submitted")
+            if on_submitted is not None:
+                on_submitted(conn)
+        return _batch_view(row)
+
+    @staticmethod
+    def _batch_row(conn: Connection, batch_id: BatchId) -> Any:
+        row = conn.execute(
+            select(ingestion_batches).where(ingestion_batches.c.id == batch_id)
+        ).one_or_none()
+        if row is None:
+            raise BatchNotFoundError("batch not found")
+        return row
+
+    def batch(self, tenant: TenantId, batch_id: BatchId) -> tuple[BatchView, list[UploadView]]:
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            row = self._batch_row(conn, batch_id)
+            uploads = conn.execute(
+                select(ingestion_uploads)
+                .where(ingestion_uploads.c.batch_id == batch_id)
+                .order_by(ingestion_uploads.c.created_at, ingestion_uploads.c.id)
+            ).all()
+        return _batch_view(row), [_upload_view(u) for u in uploads]
+
+    def pending_uploads(self, conn: Connection) -> int:
+        """Uploads received but not decoded yet (their pages are not counted anywhere else)."""
+        count: int = conn.execute(
+            select(func.count())
+            .select_from(ingestion_uploads)
+            .where(
+                ingestion_uploads.c.status.in_(
+                    [UploadStatus.RECEIVED.value, UploadStatus.ACCEPTED.value]
+                )
+            )
+        ).scalar_one()
+        return count
 
     def receive(
         self,
@@ -137,8 +253,14 @@ class Intake:
         chunks: Iterable[bytes],
         *,
         original_name: str | None = None,
+        on_received: Callable[[Connection, UploadId], None] | None = None,
     ) -> UploadId:
-        """Store one file and queue its intake. Too-large files are rejected while streaming."""
+        """Store one file and queue its intake. Too-large files are rejected while streaming.
+        Raises ``BatchNotFoundError`` or ``BatchClosedError`` before reading anything.
+        ``on_received`` runs in the transaction that records the upload (for the audit event)."""
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            if self._batch_row(conn, batch_id).status != BatchStatus.OPEN.value:
+                raise BatchClosedError("batch already submitted")
         upload_id = UploadId.new(self.clock)
         key = original_key(upload_id)
         received = 0
@@ -183,6 +305,8 @@ class Intake:
             )
             if stored is not None:
                 self.queue.enqueue(_job(SAFETY_JOB, tenant, upload_id), conn=conn)
+            if on_received is not None:
+                on_received(conn, upload_id)
         log.info(
             "intake.received",
             upload_id=upload_id,
@@ -202,17 +326,7 @@ class Intake:
             ).one_or_none()
         if row is None:
             raise UploadNotFoundError("upload not found")
-        return UploadView(
-            row.id,
-            row.batch_id,
-            UploadStatus(row.status),
-            None if row.reason is None else SafeStr(row.reason),
-            None if row.kind is None else FileKind(row.kind),
-            row.size,
-            row.sha256,
-            None if row.object_key is None else ObjectKey(row.object_key),
-            row.page_count,
-        )
+        return _upload_view(row)
 
     def original_name(self, upload_id: UploadId) -> str | None:
         """For supervisors matching an exception to a paper batch. Inside ``tenant_scope``."""

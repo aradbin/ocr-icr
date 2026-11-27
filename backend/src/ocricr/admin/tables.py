@@ -18,7 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 
 from ocricr.core.db import TypedId, metadata
-from ocricr.core.ids import ChangeRequestId, SessionId, TenantId, UserId
+from ocricr.core.ids import ApiClientId, ChangeRequestId, SessionId, TenantId, UserId
 
 admin_users = Table(
     "admin_users",
@@ -149,5 +149,29 @@ admin_form_definitions = Table(
         "Form Definitions per tenant (plan 5.8): YAML, its SHA-256 and the template objects. "
         "Content is immutable; status moves draft -> published -> retired through change "
         "requests (ADR 0029)."
+    ),
+)
+
+admin_api_clients = Table(
+    "admin_api_clients",
+    metadata,
+    Column("id", TypedId(ApiClientId), primary_key=True),
+    Column("tenant_id", TypedId(TenantId), nullable=False),
+    Column("name", String(100), nullable=False),
+    Column("status", String(16), nullable=False),
+    Column("secret_hash", LargeBinary(32), nullable=False, unique=True),
+    Column("issued_by_change", TypedId(ChangeRequestId), nullable=False),
+    Column("sealed_token", LargeBinary),
+    Column("token_retrievable_until", DateTime(timezone=True)),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("rotated_at", DateTime(timezone=True)),
+    Column("revoked_at", DateTime(timezone=True)),
+    Column("last_used_at", DateTime(timezone=True)),
+    CheckConstraint("status IN ('active', 'revoked')", name="status"),
+    CheckConstraint("(status = 'revoked') = (revoked_at IS NOT NULL)", name="revoked"),
+    CheckConstraint("(sealed_token IS NULL) = (token_retrievable_until IS NULL)", name="pickup"),
+    comment=(
+        "Machine clients for ingestion (ADR 0038): a SHA-256 of the token secret only; the "
+        "token is sealed until its one pickup by the maker of the approved request."
     ),
 )
