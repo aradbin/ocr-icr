@@ -16,7 +16,7 @@ from fastapi import APIRouter, FastAPI
 from prometheus_client import CollectorRegistry
 from sqlalchemy import Engine
 
-from ocricr.admin.api import ChangeRequests, change_kinds
+from ocricr.admin.api import ChangeRequests, FormRegistry, change_kinds
 from ocricr.api import db, health, problems
 from ocricr.api.middleware import ApiMetrics, RequestContext
 from ocricr.api.problems import Problem
@@ -24,6 +24,7 @@ from ocricr.api.ratelimit import RateLimiter
 from ocricr.api.security import Authenticator, NoAuthenticator, check_routes, route_templates
 from ocricr.core.audit import AuditLog
 from ocricr.core.clock import Clock, SystemClock
+from ocricr.core.storage import ObjectStore
 
 API_PREFIX: Final = "/api/v1"
 API_VERSION: Final = "0.1.0"
@@ -49,6 +50,8 @@ class ApiConfig:
     registry: CollectorRegistry
     authenticator: Authenticator = field(default_factory=NoAuthenticator)
     engine: Engine | None = None
+    store: ObjectStore | None = None
+    """The encrypted object store (Form Definition templates, later crops and pages)."""
     readiness: Mapping[str, Any] = field(default_factory=dict)
     statement_timeout_ms: int = 5_000
     max_page_size: int = 100
@@ -81,6 +84,7 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
     app.state.audit = config.audit
     app.state.clock = config.clock
     app.state.reauth_window = config.reauth_window
+    app.state.forms = FormRegistry(config.store) if config.store is not None else None
     app.state.changes = (
         ChangeRequests(config.engine, config.clock, config.audit, change_kinds())
         if config.engine is not None

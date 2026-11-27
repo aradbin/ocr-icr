@@ -3,7 +3,13 @@
 Other feature modules may import from this file only (ADR 0002).
 """
 
-from ocricr.pipeline.catalog import CatalogForm, DirectoryFormCatalog, FormCatalog
+from ocricr.pipeline.catalog import (
+    CatalogError,
+    CatalogForm,
+    DirectoryFormCatalog,
+    FormCatalog,
+    load_catalog_form,
+)
 from ocricr.pipeline.documents import (
     DocumentEvent,
     DocumentLifecycle,
@@ -31,6 +37,7 @@ from ocricr.pipeline.stages import (
 
 __all__ = [
     "AssembleHandler",
+    "CatalogError",
     "CatalogForm",
     "CropHandler",
     "DirectoryFormCatalog",
@@ -54,4 +61,5 @@ __all__ = [
     "RegisterHandler",
     "TransactionalQueue",
     "crop_key",
+    "load_catalog_form",
 ]

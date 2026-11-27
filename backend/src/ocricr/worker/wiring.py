@@ -9,12 +9,10 @@ from sqlalchemy import Engine
 
 from ocricr.core.clock import Clock
 from ocricr.core.config import Environment, Settings
-from ocricr.core.crypto import AesKek, DataKeyRing, EncryptedObjectStore, KekRing, ValueCipher
-from ocricr.core.fsstore import FilesystemObjectStore
+from ocricr.core.crypto import DataKeyRing, ValueCipher
 from ocricr.core.jobs import JobHandler
 from ocricr.core.pgqueue import PostgresJobQueue
-from ocricr.core.s3store import s3_store_from_settings
-from ocricr.core.secrets import read_key
+from ocricr.core.services import build_keys, build_store
 from ocricr.core.storage import ObjectStore
 from ocricr.ingestion.api import (
     DecodeHandler,
@@ -54,15 +52,6 @@ class Services:
     recognizers: Recognizers
 
 
-def build_store(settings: Settings, keys: DataKeyRing) -> ObjectStore:
-    inner: ObjectStore
-    if settings.storage.backend == "s3":
-        inner = s3_store_from_settings(settings.storage.s3, settings.environment)
-    else:
-        inner = FilesystemObjectStore(settings.storage.filesystem_root)
-    return EncryptedObjectStore(inner, keys)
-
-
 def build_decoder(settings: Settings) -> Decoder:
     if settings.ingestion.decoder == "local":
         if settings.environment is Environment.PROD:
@@ -72,11 +61,7 @@ def build_decoder(settings: Settings) -> Decoder:
 
 
 def build_services(settings: Settings, engine: Engine, clock: Clock) -> Services:
-    keks = KekRing(
-        AesKek(read_key(settings.keys.kek_file)),
-        [AesKek(read_key(p)) for p in settings.keys.old_kek_files],
-    )
-    keys = DataKeyRing(engine, keks)
+    keys = build_keys(settings, engine)
     store = build_store(settings, keys)
     queue = PostgresJobQueue(engine, clock)
     cipher = ValueCipher(keys)

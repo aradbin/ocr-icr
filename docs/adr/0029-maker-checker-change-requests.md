@@ -93,3 +93,60 @@ cross-tenant registry check now really runs.
 - A pending request can go stale and must be proposed again. Concurrent changes to the same
   configuration can't silently overwrite each other.
 - Later change types plug in with a `ChangeKind` and four routes, which are reviewed like any route.
+
+## Addendum (step 12b): the Form Definition registry
+
+- **`admin_form_definitions`** (migration 0015, forced row-level security), keyed by tenant, form
+  ID and version:
+  - holds the YAML, its SHA-256 and the template objects;
+  - status is `draft`, `published` or `retired`. The plan's `pending_approval` is the pending
+    `form_publish` change request, not a second copy of that state.
+  - **A trigger makes the content immutable** (YAML, hash, templates, keys), lets status move only
+    draft → published → retired, and allows deleting drafts only. A published version can never
+    change underneath the documents pinned to it; this is tested against a superuser.
+- **Bundles:** a Form Definition travels as its YAML plus each page's PNG template, tied together
+  by the SHA-256 the YAML records for each template.
+  - `check_bundle` validates a bundle **without decoding any image**: schema and model checks,
+    the exact set of templates, hashes, PNG signature, 15 MB per template, and a 60 MB upload cap
+    read before parsing.
+  - Malformed YAML is a 422, not a 500, which a test caught.
+- **Engineer tool:**
+  - `ocricr-admin formdef validate DIR` runs offline. It also loads the form the way the pipeline
+    will, so a broken template fails on the engineer's machine, not in a worker after approval.
+  - `formdef bundle DIR --out FILE` writes the upload.
+  - `formdef preview` comes with step 12c.
+- **Upload:** `POST /api/v1/forms` (`config.propose`) stores the draft **and** opens its
+  `form_publish` request in one transaction, so the maker is an authenticated person.
+  - Templates are encrypted objects addressed by their hash.
+  - A new upload of the same version replaces the draft. A pending request for the earlier draft
+    then goes stale, because the request names the exact draft hash and the form's fingerprint
+    changed.
+  - A version that is published or retired can't be uploaded again (409).
+- **Change types:** `form_publish` and `form_retire`, proposed with `config.propose` and decided
+  with `config.approve`, by two different config admins.
+  - Their fingerprint covers every version of that form, so changes to other forms don't make them
+    stale.
+  - The `ChangeKind.fingerprint` hook now receives the payload.
+- **Templates are trusted configuration, scans are not.**
+  - The API never decodes an uploaded template.
+  - A template is decoded only after a second person approved it, when the catalog loads published
+    forms (step 12c).
+  - Scanned documents keep going through the sandboxed decoder (ADR 0022). A malicious template
+    would need two colluding config admins.
+- **Decide routes come from one factory** (`decision_routes`). Its permission is declared in the
+  decorator. As a typed parameter, it was evaluated against module globals, where the factory's
+  arguments don't exist, and was silently dropped. **The startup check refused to start the app**
+  (ADR 0037), so those routes never ran unprotected.
+
+Tests:
+
+- `backend/tests/admin/test_bundles.py`: the bundle checks and the CLI.
+- `backend/tests/db/test_forms.py`:
+  - upload, publish and retire;
+  - stale requests after a new draft;
+  - no re-upload of a published version;
+  - four eyes;
+  - bad uploads, the size cap, and nothing stored on failure;
+  - immutability against a superuser;
+  - verified packages for the catalog;
+  - every form route from another tenant.

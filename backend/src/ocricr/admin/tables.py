@@ -12,6 +12,7 @@ from sqlalchemy import (
     PrimaryKeyConstraint,
     String,
     Table,
+    Text,
     UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -120,5 +121,33 @@ admin_change_requests = Table(
     comment=(
         "Maker-checker change requests (ADR 0029): proposed configuration change, its diff and "
         "the fingerprint of what it was based on. Approval applies it in the same transaction."
+    ),
+)
+
+admin_form_definitions = Table(
+    "admin_form_definitions",
+    metadata,
+    Column("tenant_id", TypedId(TenantId), nullable=False),
+    Column("form_id", String(64), nullable=False),
+    Column("version", String(32), nullable=False),
+    Column("status", String(16), nullable=False),
+    Column("definition_yaml", Text, nullable=False),
+    Column("definition_sha256", String(64), nullable=False),
+    Column("templates", JSONB, nullable=False),
+    Column("submitted_by", TypedId(UserId), nullable=False),
+    Column("submitted_at", DateTime(timezone=True), nullable=False),
+    Column("published_at", DateTime(timezone=True)),
+    Column("retired_at", DateTime(timezone=True)),
+    PrimaryKeyConstraint("tenant_id", "form_id", "version"),
+    CheckConstraint("status IN ('draft', 'published', 'retired')", name="status"),
+    CheckConstraint(
+        "(status = 'draft') = (published_at IS NULL) "
+        "AND (status = 'retired') = (retired_at IS NOT NULL)",
+        name="dates",
+    ),
+    comment=(
+        "Form Definitions per tenant (plan 5.8): YAML, its SHA-256 and the template objects. "
+        "Content is immutable; status moves draft -> published -> retired through change "
+        "requests (ADR 0029)."
     ),
 )
