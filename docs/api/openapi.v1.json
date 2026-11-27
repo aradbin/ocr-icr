@@ -117,6 +117,19 @@
         "title": "Problem",
         "type": "object"
       },
+      "Role": {
+        "description": "Phase 1 roles (plan §5.11; ADR 0027). Users get roles from their IdP groups.",
+        "enum": [
+          "operator",
+          "senior_verifier",
+          "supervisor",
+          "config_admin",
+          "system_admin",
+          "auditor"
+        ],
+        "title": "Role",
+        "type": "string"
+      },
       "SessionInfo": {
         "properties": {
           "auth_time": {
@@ -145,6 +158,13 @@
             "title": "Permissions",
             "type": "array"
           },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
           "tenant_id": {
             "title": "Tenant Id",
             "type": "string"
@@ -161,6 +181,7 @@
           "idle_expires_at",
           "auth_time",
           "csrf_token",
+          "roles",
           "permissions"
         ],
         "title": "SessionInfo",

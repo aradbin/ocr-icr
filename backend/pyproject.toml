@@ -7,8 +7,8 @@ dependencies = [
     "alembic>=1.20.1,<2",
     "boto3>=1.44.10,<1.45",
     "cryptography>=50.0.2,<51",
-    "fastapi>=0.165.0",
-    "joserfc>=1.8.0",
+    "fastapi>=0.165.0,<0.166",
+    "joserfc>=1.8.0,<2",
     "numpy>=2.5.5,<3",
     "opentelemetry-api>=1.45.2,<2",
     "opentelemetry-sdk>=1.45.2,<2",
@@ -20,10 +20,13 @@ dependencies = [
     "pypdfium2>=5.15.2,<6",
     "pyyaml>=6.0.4,<7",
     "sqlalchemy>=2.1.9,<2.2",
-    "urllib3>=2.5",
-    "uvicorn>=0.54.0",
+    "urllib3>=2.5,<3",
+    "uvicorn>=0.54.0,<0.55",
     "zxing-cpp>=3.2.0,<4",
 ]
+
+[project.scripts]
+ocricr-admin = "ocricr.admin.cli:main"
 
 [build-system]
 requires = ["hatchling>=1.27"]

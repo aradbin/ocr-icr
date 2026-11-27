@@ -814,7 +814,7 @@ corner-mark check moves to step 8). Step 7 done (ADR 0025; assembly per upload, 
 step 13). Step 8a done: registration and alignment quality (ADR 0024; NumPy and Pillow only, no
 feature library; agreement threshold 0.92 instead of 0.85, approved). Step 8b done: field
 crops, the `Recognizer` interface and presence detection (ADR 0036; documents stop at `extracted`
-until review tasks exist, step 13). Step 9 done: API foundation (ADR 0037). Step 10 done: OIDC sign-in on joserfc, server-side sessions, CSRF, re-authentication (ADR 0026; Keycloak joins the dev stack with step 18).
+until review tasks exist, step 13). Step 9 done: API foundation (ADR 0037). Step 10 done: OIDC sign-in on joserfc, server-side sessions, CSRF, re-authentication (ADR 0026; Keycloak joins the dev stack with step 18). Step 11a done: roles, IdP group mappings, masking, generated authorization tests (ADR 0027).
 
 Each step is one small pull request or a few, each passing CI.
 
