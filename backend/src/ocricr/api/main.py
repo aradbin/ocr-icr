@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from prometheus_client import CollectorRegistry, start_http_server
 from sqlalchemy import Engine, select, text
 
-from ocricr.admin.api import SessionPolicy, SessionStore
+from ocricr.admin.api import RoleMappings, SessionPolicy, SessionStore
 from ocricr.api.app import ApiConfig, create_app, routers
 from ocricr.api.auth import AuthContext, SessionAuthenticator
 from ocricr.api.oidc.flow import OidcClient, OidcConfig
@@ -113,7 +113,9 @@ def build_app(settings: Settings, registry: CollectorRegistry) -> tuple[FastAPI,
             settings.api.rate_limit_per_minute, settings.api.rate_limit_burst
         ),
         registry=registry,
-        authenticator=SessionAuthenticator(auth.store) if auth else NoAuthenticator(),
+        authenticator=(
+            SessionAuthenticator(auth.store, RoleMappings(engine)) if auth else NoAuthenticator()
+        ),
         auth=auth,
         engine=engine,
         readiness={"database": database},

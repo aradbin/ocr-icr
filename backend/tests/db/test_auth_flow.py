@@ -17,7 +17,7 @@ from httpx2 import Response
 from prometheus_client import CollectorRegistry
 from sqlalchemy import Engine, insert, text
 
-from ocricr.admin.api import SessionPolicy, SessionStore
+from ocricr.admin.api import RoleMappings, SessionPolicy, SessionStore
 from ocricr.api.app import ApiConfig, create_app, routers
 from ocricr.api.auth import (
     CSRF_HEADER,
@@ -76,7 +76,7 @@ class Env:
         config = ApiConfig(
             limiter or Unlimited(),
             CollectorRegistry(),
-            authenticator=SessionAuthenticator(self.store),
+            authenticator=SessionAuthenticator(self.store, RoleMappings(engine)),
             auth=self.auth,
         )
         self.app = create_app(config, [*routers(), extra])
@@ -131,7 +131,7 @@ def test_sign_in_sets_a_strict_host_only_session_cookie(env: Env) -> None:
     assert "max-age=0" in set_cookie(done, LOGIN_COOKIE).lower()  # binding used up
     info = browser.get("/api/v1/auth/session").json()
     assert info["tenant_id"] == str(env.tenant)
-    assert info["permissions"] == []  # roles arrive with step 11
+    assert (info["roles"], info["permissions"]) == ([], [])  # no mapping for its group yet
     assert info["idle_expires_at"] == "2026-11-26T09:15:00Z"
     assert info["expires_at"] == "2026-11-26T19:00:00Z"
 

@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     Index,
     LargeBinary,
+    PrimaryKeyConstraint,
     String,
     Table,
     UniqueConstraint,
@@ -67,5 +68,24 @@ admin_login_requests = Table(
         "Sign-ins waiting for the IdP's callback, used once and only by the browser that "
         "started them. Nonce and PKCE verifier are sealed with ValueCipher; state and "
         "browser binding are kept only as hashes."
+    ),
+)
+
+_ROLES = "'operator', 'senior_verifier', 'supervisor', 'config_admin', 'system_admin', 'auditor'"
+
+admin_role_mappings = Table(
+    "admin_role_mappings",
+    metadata,
+    Column("tenant_id", TypedId(TenantId), nullable=False),
+    Column("idp_group", String(255), nullable=False),
+    Column("role", String(32), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("created_by", String(64), nullable=False),
+    PrimaryKeyConstraint("tenant_id", "idp_group", "role"),
+    CheckConstraint(f"role IN ({_ROLES})", name="role"),
+    CheckConstraint("length(idp_group) > 0", name="group"),
+    comment=(
+        "Which IdP groups hold which role, per tenant. The application may only read it: "
+        "changes go through maker-checker (step 12) or the first-install bootstrap."
     ),
 )

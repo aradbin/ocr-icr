@@ -28,7 +28,7 @@ from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
-from ocricr.admin.api import SessionStore, SessionView
+from ocricr.admin.api import RoleMappings, SessionStore, SessionView
 from ocricr.api.oidc.flow import OidcClient, PendingLogin
 from ocricr.api.oidc.tokens import LoginError
 from ocricr.api.problems import ApiError
@@ -36,7 +36,7 @@ from ocricr.api.security import Principal, authenticated, public
 from ocricr.core.clock import Clock
 from ocricr.core.ids import SessionId, TenantId
 from ocricr.core.log import get_logger
-from ocricr.core.permissions import Permission
+from ocricr.core.permissions import Permission, Role, permissions_for
 from ocricr.core.safe import SafeStr
 
 log = get_logger(__name__)
@@ -83,8 +83,8 @@ class AuthContext:
 class SessionAuthenticator:
     """Resolves the session cookie; checks the CSRF header on state-changing requests."""
 
-    def __init__(self, store: SessionStore) -> None:
-        self.store = store
+    def __init__(self, store: SessionStore, roles: RoleMappings) -> None:
+        self.store, self.roles = store, roles
 
     def authenticate(self, request: Request) -> Principal | None:
         parsed = parse_session_cookie(request.cookies.get(SESSION_COOKIE))
@@ -100,8 +100,13 @@ class SessionAuthenticator:
                 raise ApiError(403, "csrf_failed")
         request.state.session = view
         request.state.session_secret = secret
-        # Roles from IdP groups (and so permissions) arrive with step 11 (ADR 0027).
-        return Principal(view.user_id, tenant, frozenset(), view.session_id, view.auth_time)
+        # Roles are resolved on every request, so a mapping change or a group removed at the IdP
+        # takes effect now, not at the next sign-in (ADR 0027).
+        roles = self.roles.roles_for(tenant, view.groups)
+        request.state.roles = roles
+        return Principal(
+            view.user_id, tenant, permissions_for(roles), view.session_id, view.auth_time
+        )
 
 
 def require_recent_auth(principal: Principal, now: datetime, max_age: timedelta) -> None:
@@ -133,7 +138,9 @@ class SessionInfo(BaseModel):
     auth_time: datetime
     csrf_token: str
     """Send as ``X-CSRF-Token`` on every POST, PUT, PATCH and DELETE."""
+    roles: list[Role]
     permissions: list[Permission]
+    """What the app may offer this user; the server checks every request regardless."""
 
 
 class SignedOut(BaseModel):
@@ -266,6 +273,7 @@ def session(request: Request) -> SessionInfo:
         idle_expires_at=view.idle_expires_at,
         auth_time=view.auth_time,
         csrf_token=csrf_token(request.state.session_secret),
+        roles=sorted(request.state.roles),
         permissions=sorted(principal.permissions),
     )
 

@@ -1,0 +1,131 @@
+"""Generated authorization tests: every route and every role, and cross-tenant IDs (plan §5.9, T22).
+
+The route list comes from the app itself (``route_requirements``), so a new route is covered the
+moment it exists. For each role, a route that requires a permission the role lacks must answer 403
+before anything else runs; a route the role may use must never answer 401 or 403. Without a
+principal, every non-public route answers 401.
+
+Routes with object IDs in their path must also be listed in ``CROSS_TENANT_CASES`` with a way to
+create such an object in another tenant; the test fails for any that are not.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+from fastapi import FastAPI, Request
+from fastapi.testclient import TestClient
+from prometheus_client import CollectorRegistry
+
+from ocricr.api.app import ApiConfig, create_app, routers
+from ocricr.api.ratelimit import Unlimited
+from ocricr.api.security import Access, Principal, RouteRequirement, route_requirements
+from ocricr.core.ids import SessionId, TenantId, UserId
+from ocricr.core.permissions import Role, permissions_for
+
+TENANT = TenantId.new()
+
+CROSS_TENANT_CASES: dict[tuple[str, str], Callable[..., Any]] = {}
+"""(method, path) -> factory creating the object in another tenant; filled as routes with object
+IDs are added (review, documents, pages, ...)."""
+
+_PARAM = re.compile(r":([A-Za-z_][A-Za-z0-9_]*)")
+
+
+class RoleAuthenticator:
+    def __init__(self) -> None:
+        self.role: Role | None = None
+
+    def authenticate(self, request: Request) -> Principal | None:
+        if self.role is None:
+            return None
+        return Principal(
+            UserId.new(), TENANT, permissions_for(frozenset({self.role})), SessionId.new(), None
+        )
+
+
+def app() -> tuple[FastAPI, RoleAuthenticator]:
+    authenticator = RoleAuthenticator()
+    config = ApiConfig(Unlimited(), CollectorRegistry(), authenticator=authenticator)
+    return create_app(config, routers()), authenticator
+
+
+ROUTES = route_requirements(app()[0])
+
+
+def _path(route: RouteRequirement) -> str:
+    return _PARAM.sub("x", route.path)
+
+
+def _id(route: RouteRequirement) -> str:
+    return f"{','.join(route.methods)} {route.path}"
+
+
+def _call(client: TestClient, route: RouteRequirement) -> int:
+    method = route.methods[0]
+    return client.request(method, _path(route)).status_code
+
+
+def test_the_generated_list_covers_the_app() -> None:
+    assert ROUTES, "no routes found"
+    assert {r.access for r in ROUTES} >= {Access.PUBLIC, Access.AUTHENTICATED}
+
+
+@pytest.mark.parametrize("route", ROUTES, ids=_id)
+@pytest.mark.parametrize("role", list(Role))
+def test_each_role_gets_exactly_what_its_permissions_allow(
+    route: RouteRequirement, role: Role
+) -> None:
+    application, authenticator = app()
+    authenticator.role = role
+    status = _call(TestClient(application, raise_server_exceptions=False), route)
+    allowed = route.permission is None or route.permission in permissions_for(frozenset({role}))
+    if allowed:
+        assert status not in (401, 403), f"{role} refused on {_id(route)}"
+    else:
+        assert status == 403, f"{role} not refused on {_id(route)} ({status})"
+
+
+@pytest.mark.parametrize(
+    "route", [r for r in ROUTES if r.access in (Access.AUTHENTICATED, Access.PERMISSION)], ids=_id
+)
+def test_without_a_principal_every_protected_route_is_401(route: RouteRequirement) -> None:
+    application, _ = app()
+    assert _call(TestClient(application, raise_server_exceptions=False), route) == 401
+
+
+def test_routes_with_object_ids_have_cross_tenant_cases() -> None:
+    missing = [
+        _id(r)
+        for r in ROUTES
+        if _PARAM.search(r.path) and (r.methods[0], r.path) not in CROSS_TENANT_CASES
+    ]
+    assert not missing, f"add cross-tenant cases for: {missing}"
+
+
+def test_the_check_itself_catches_a_denied_role() -> None:
+    """Until feature routes exist, prove the generated check works on a permission route."""
+    from fastapi import APIRouter
+
+    from ocricr.api.security import requires
+    from ocricr.core.permissions import Permission
+
+    sample = APIRouter()
+
+    @sample.get("/audit/events", dependencies=[requires(Permission.AUDIT_READ)])
+    def events() -> dict[str, str]:
+        return {"ok": "yes"}
+
+    authenticator = RoleAuthenticator()
+    config = ApiConfig(Unlimited(), CollectorRegistry(), authenticator=authenticator)
+    application = create_app(config, [sample])
+    (route,) = [r for r in route_requirements(application) if r.permission is not None]
+    client = TestClient(application, raise_server_exceptions=False)
+    outcomes = {}
+    for role in Role:
+        authenticator.role = role
+        outcomes[role] = _call(client, route)
+    assert outcomes == {r: 200 if r is Role.AUDITOR else 403 for r in Role}

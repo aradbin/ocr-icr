@@ -1,13 +1,15 @@
 """Permissions that API routes declare (Phase 1 plan §5.9, §5.11; ADR 0037).
 
-Every route names exactly one permission, or is explicitly public. Roles are sets of permissions,
-mapped from IdP groups (step 11, ADR 0027), which may still rename or split these. Object-level
-checks (a task's holder, the tenant) come on top, in the feature modules.
+Every route names exactly one permission, or is explicitly public (ADR 0037). Roles are sets of
+permissions; users get roles from their IdP groups (ADR 0027). Object-level checks (a task's
+holder, the tenant) come on top, in the feature modules.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from enum import StrEnum
+from typing import Final
 
 
 class Permission(StrEnum):
@@ -32,3 +34,53 @@ class Permission(StrEnum):
     """Role mappings, API clients, system settings. No document content."""
     AUDIT_READ = "audit.read"
     """Read the audit log and verify the chain. No document content."""
+
+
+class Role(StrEnum):
+    """Phase 1 roles (plan §5.11; ADR 0027). Users get roles from their IdP groups."""
+
+    OPERATOR = "operator"
+    SENIOR_VERIFIER = "senior_verifier"
+    SUPERVISOR = "supervisor"
+    CONFIG_ADMIN = "config_admin"
+    SYSTEM_ADMIN = "system_admin"
+    AUDITOR = "auditor"
+
+
+_P = Permission
+
+ROLE_PERMISSIONS: Final[Mapping[Role, frozenset[Permission]]] = {
+    Role.OPERATOR: frozenset({_P.BATCH_UPLOAD, _P.TASK_WORK}),
+    Role.SENIOR_VERIFIER: frozenset({_P.BATCH_UPLOAD, _P.TASK_WORK, _P.TASK_ADJUDICATE}),
+    Role.SUPERVISOR: frozenset(
+        {_P.QUEUE_MANAGE, _P.EXCEPTION_HANDLE, _P.DOCUMENT_VIEW, _P.EXPORT_REQUEST}
+    ),
+    Role.CONFIG_ADMIN: frozenset({_P.CONFIG_READ, _P.CONFIG_PROPOSE, _P.CONFIG_APPROVE}),
+    Role.SYSTEM_ADMIN: frozenset({_P.SYSTEM_ADMIN, _P.CONFIG_READ}),
+    Role.AUDITOR: frozenset({_P.AUDIT_READ, _P.CONFIG_READ}),
+}
+"""Code, not configuration: what a role may do is part of the release and reviewed with it.
+Which IdP groups hold which role is configuration (``admin_role_mappings``)."""
+
+CONTENT_PERMISSIONS: Final = frozenset(
+    {
+        _P.BATCH_UPLOAD,
+        _P.TASK_WORK,
+        _P.TASK_ADJUDICATE,
+        _P.QUEUE_MANAGE,
+        _P.EXCEPTION_HANDLE,
+        _P.DOCUMENT_VIEW,
+        _P.EXPORT_REQUEST,
+    }
+)
+"""Permissions that reach document content (images, crops, values). System admins and auditors
+never hold any of them (plan §5.11)."""
+
+NO_CONTENT_ROLES: Final = frozenset({Role.SYSTEM_ADMIN, Role.AUDITOR})
+
+
+def permissions_for(roles: frozenset[Role]) -> frozenset[Permission]:
+    granted: frozenset[Permission] = frozenset()
+    for role in roles:
+        granted |= ROLE_PERMISSIONS[role]
+    return granted
