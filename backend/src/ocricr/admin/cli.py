@@ -3,7 +3,7 @@
     ocricr-admin roles bootstrap --tenant ten_... --map ocr-admins=system_admin [--map ...]
     ocricr-admin roles list --tenant ten_...
     ocricr-admin audit verify --tenant ten_... [--anchors anchors.jsonl]
-    ocricr-admin audit partitions [--months 12]
+    ocricr-admin partitions [--months 12]
 
 Settings come from the ``OCRICR_*`` environment as for the services. ``roles bootstrap`` connects
 as the migration role (it writes what the application may only read) and works only on a tenant
@@ -19,13 +19,13 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ocricr.admin.roles import BootstrapRefusedError, RoleMappings, bootstrap
+from ocricr.core import partitions
 from ocricr.core.audit import (
     ActorKind,
     AuditEvent,
     AuditLog,
     AuditType,
     Outcome,
-    ensure_partitions,
     verify,
 )
 from ocricr.core.clock import SystemClock
@@ -75,7 +75,9 @@ def parser() -> argparse.ArgumentParser:
         type=Path,
         help="JSON lines from the log stream; its audit.anchor records are checked too",
     )
-    parts = audit.add_parser("partitions", help="create the coming monthly partitions")
+    parts = commands.add_parser(
+        "partitions", help="create the coming monthly partitions of every partitioned table"
+    )
     parts.add_argument("--months", type=int, default=12, choices=range(1, 61), metavar="1-60")
     return root
 
@@ -98,14 +100,6 @@ def read_anchors(path: Path, tenant: TenantId) -> dict[int, str]:
 
 
 def _audit(args: argparse.Namespace, settings: Settings) -> int:
-    if args.command == "partitions":
-        engine = make_engine(settings.database, settings.environment, migration=True)
-        try:
-            created = ensure_partitions(engine, SystemClock().now(), args.months)
-        finally:
-            engine.dispose()
-        sys.stdout.write(f"created {len(created)} partition(s)\n")
-        return 0
     anchors = read_anchors(args.anchors, args.tenant) if args.anchors else {}
     engine = make_engine(settings.database, settings.environment)
     try:
@@ -139,6 +133,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_logging(level=settings.logging.level, strict=settings.log_strict)
     if args.area == "audit":
         return _audit(args, settings)
+    if args.area == "partitions":
+        engine = make_engine(settings.database, settings.environment, migration=True)
+        try:
+            created = partitions.ensure(engine, SystemClock().now(), args.months)
+        finally:
+            engine.dispose()
+        sys.stdout.write(f"created {len(created)} partition(s)\n")
+        return 0
     if args.command == "bootstrap":
         engine = make_engine(settings.database, settings.environment, migration=True)
         try:

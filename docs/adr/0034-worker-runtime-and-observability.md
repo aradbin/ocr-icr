@@ -91,7 +91,7 @@ the deployment work (step 18).
 - **Monthly partitioning** of `pipeline_document_events` and `pipeline_stage_runs` (Phase 1 plan §5.1)
   is deferred to step 11. That is when the audit log, the largest append-only table, is designed, and
   all three get one partitioning scheme and maintenance job. Before any real data exists (1b), a later
-  migration can convert the tables.
+  migration can convert the tables. **Done in step 11c** (migration 0013, ADR 0028 addendum).
 - **OTLP exporter:** its package pulls in protobuf and an HTTP client stack; it will be added and
   license-checked when a bank asks to send traces to its own collector.
 

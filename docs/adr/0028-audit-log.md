@@ -55,10 +55,10 @@ It left open whether the chain is per tenant or global, and how to anchor.
     rendering of `inet` values (`/32`) would change the hashed bytes.
 - **Fail closed:** there is no default partition. An event for a month without a partition fails,
   and with it the action, rather than going unaudited.
-  - `ocricr-admin audit partitions --months N` (migration role) creates the coming months. Banks
-    schedule it monthly.
-  - The worker warns in the log 60 days before the last partition ends, and logs an error once it
-    has.
+  - `ocricr-admin partitions --months N` (migration role) creates the coming months of every
+    partitioned table. Banks schedule it monthly.
+  - The worker warns in the log 60 days before the last partition of any table ends, and logs an
+    error once it has (`core.partitions`).
 - **Anchoring:** the worker writes each tenant's head (`audit.anchor`: tenant, sequence number and
   hash) to the log stream at start, every 10 minutes (`worker.audit_anchor_seconds`) and at
   shutdown.
@@ -125,3 +125,21 @@ It left open whether the chain is per tenant or global, and how to anchor.
   comes with the retention jobs. The application can never delete events.
 - One more indexed row lock per audited action, per tenant. Events from different tenants never
   wait for each other.
+
+## Addendum (step 11c): one partitioning scheme for the append-only tables
+
+As ADR 0034 planned, `pipeline_document_events` and `pipeline_stage_runs` are partitioned by month
+too (migration 0013), so the three append-only tables share one scheme and one maintenance command.
+
+- **Partition keys:** `at` for document events, `started_at` for stage runs. Partitions run from
+  2026-01 to 2028-10 (the audit log's horizon); `ocricr-admin partitions` extends all three.
+- **Conversion:** each table is rebuilt as a partitioned table and its rows copied, keeping IDs.
+  The identity continues after the largest one, and the downgrade rebuilds the plain tables with
+  their rows. Both directions are tested with rows of two tenants.
+- **Policies and grants:** forced row-level security on parents and partitions, and insert and
+  select only for the application role, as before.
+- **Catalog-driven helpers:** `core.partitions` finds partitioned tables in the PostgreSQL
+  catalog, so `core` needs no list of other modules' tables.
+- **PostgreSQL 18 detail:** named NOT NULL constraints collide while the old and new tables
+  coexist. The migration gives them their usual names back, and the schema-drift test confirms
+  it.

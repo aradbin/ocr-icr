@@ -16,17 +16,16 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-import re
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from enum import StrEnum
 from ipaddress import ip_address
 from typing import Any, Final
 
-from sqlalchemy import Connection, Engine, select, text, update
+from sqlalchemy import Connection, Engine, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from ocricr.core.clock import Clock
@@ -241,81 +240,3 @@ def anchor_all(engine: Engine) -> int:
         log.info("audit.anchor", tenant=tenant, seq=Count(head.seq), hash=Digest(head.hash.hex()))
         anchored += 1
     return anchored
-
-
-# ---------------------------------------------------------------- partitions
-
-_PARTITION_RE: Final = re.compile(r"^core_audit_events_y(\d{4})m(\d{2})$")
-_CONDITION: Final = "tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid"
-HORIZON_WARNING: Final = timedelta(days=60)
-
-
-def _next_month(year: int, month: int) -> tuple[int, int]:
-    return (year + 1, 1) if month == 12 else (year, month + 1)
-
-
-def partition_months(conn: Connection) -> list[tuple[int, int]]:
-    rows = conn.execute(
-        text(
-            "SELECT c.relname FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid "
-            "JOIN pg_class p ON p.oid = i.inhparent WHERE p.relname = 'core_audit_events'"
-        )
-    ).scalars()
-    months = []
-    for name in rows:
-        found = _PARTITION_RE.fullmatch(name)
-        if found:
-            months.append((int(found[1]), int(found[2])))
-    return sorted(months)
-
-
-def partition_horizon(engine: Engine) -> datetime | None:
-    """When the last audit partition ends: appends after that fail (fail closed)."""
-    with engine.connect() as conn:
-        months = partition_months(conn)
-    if not months:
-        return None
-    year, month = _next_month(*months[-1])
-    return datetime(year, month, 1, tzinfo=UTC)
-
-
-def ensure_partitions(migration_engine: Engine, today: datetime, months_ahead: int) -> list[str]:
-    """Create the monthly partitions from this month to ``months_ahead`` months on, each under the
-    tenant policy (as the migration role: the application role can't create tables)."""
-    created = []
-    with migration_engine.begin() as conn:
-        existing = set(partition_months(conn))
-        year, month = today.astimezone(UTC).year, today.astimezone(UTC).month
-        for _ in range(months_ahead + 1):
-            end = _next_month(year, month)
-            if (year, month) not in existing:
-                name = f"core_audit_events_y{year}m{month:02d}"
-                conn.execute(
-                    text(
-                        f"CREATE TABLE {name} PARTITION OF core_audit_events FOR VALUES FROM "
-                        f"('{year}-{month:02d}-01 00:00:00+00') "
-                        f"TO ('{end[0]}-{end[1]:02d}-01 00:00:00+00')"
-                    )
-                )
-                conn.execute(text(f"ALTER TABLE {name} ENABLE ROW LEVEL SECURITY"))
-                conn.execute(text(f"ALTER TABLE {name} FORCE ROW LEVEL SECURITY"))
-                conn.execute(
-                    text(
-                        f"CREATE POLICY tenant_isolation ON {name} "
-                        f"USING ({_CONDITION}) WITH CHECK ({_CONDITION})"
-                    )
-                )
-                created.append(name)
-            year, month = end
-    return created
-
-
-def check_horizon(engine: Engine, now: datetime) -> bool:
-    """Log a warning when audit partitions run out within 60 days; False if they already have."""
-    horizon = partition_horizon(engine)
-    if horizon is None or horizon <= now:
-        log.error("audit.partitions_exhausted")
-        return False
-    if horizon - now < HORIZON_WARNING:
-        log.warning("audit.partitions_ending", ends=horizon, days_left=(horizon - now).days)
-    return True

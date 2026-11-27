@@ -74,7 +74,7 @@ uv run python -m ocricr.api      # HTTP API on 127.0.0.1:8000, metrics on :9465 
 make openapi                     # refresh docs/api/openapi.v1.json after changing routes (CI checks it)
 uv run ocricr-admin roles bootstrap --tenant ten_... --map GROUP=ROLE   # first role mappings (ADR 0027)
 uv run ocricr-admin audit verify --tenant ten_... [--anchors log.jsonl]  # recompute an audit chain
-uv run ocricr-admin audit partitions --months 12   # create coming audit partitions (migration role)
+uv run ocricr-admin partitions --months 12   # create coming monthly partitions (migration role)
 make migration-sql             # full migration SQL for a DBA to review, no connection needed
 OCRICR_TEST_PG=postgresql+pg8000://<superuser>@localhost/postgres uv run pytest backend/tests/db
 eval "$(scripts/start-test-s3.sh)"   # local SeaweedFS for the S3 storage tests (ADR 0004)

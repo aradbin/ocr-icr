@@ -21,6 +21,7 @@ from ocricr.api.app import ApiConfig, create_app, routers
 from ocricr.api.auth import CSRF_HEADER
 from ocricr.api.ratelimit import Unlimited
 from ocricr.core import log as log_module
+from ocricr.core import partitions
 from ocricr.core.audit import (
     ActorKind,
     AuditEvent,
@@ -29,10 +30,7 @@ from ocricr.core.audit import (
     Outcome,
     anchor_all,
     chain,
-    check_horizon,
     client_scope,
-    ensure_partitions,
-    partition_horizon,
     verify,
 )
 from ocricr.core.clock import FakeClock
@@ -252,27 +250,27 @@ def test_the_application_role_can_only_append_and_read(app_engine: Engine, state
 def test_partitions_fail_closed_and_can_be_extended(
     app_engine: Engine, owner_engine: Engine, migrated: PgDatabase
 ) -> None:
-    horizon = partition_horizon(app_engine)
+    horizon = partitions.horizon(app_engine, "core_audit_events")
     assert horizon == datetime(2028, 11, 1, tzinfo=UTC)
+    with owner_engine.connect() as conn:
+        tables = partitions.partitioned_tables(conn)
+    assert tables == ["core_audit_events", "pipeline_document_events", "pipeline_stage_runs"]
+    assert {partitions.horizon(app_engine, t) for t in tables} == {horizon}
     late = FakeClock(horizon + timedelta(days=40))
     with pytest.raises(DBAPIError):  # no partition: the action fails rather than go unaudited
         AuditLog(late).record(app_engine, TenantId.new(), LOGIN)
-    created = ensure_partitions(owner_engine, horizon, 2)
+    created = partitions.ensure(owner_engine, horizon, 2)
     assert created == [
-        "core_audit_events_y2028m11",
-        "core_audit_events_y2028m12",
-        "core_audit_events_y2029m01",
+        f"{t}_y{y}m{m:02d}" for t in tables for y, m in ((2028, 11), (2028, 12), (2029, 1))
     ]
-    assert ensure_partitions(owner_engine, horizon, 2) == []  # idempotent
+    assert partitions.ensure(owner_engine, horizon, 2) == []  # idempotent
     tenant = TenantId.new()
     AuditLog(late).record(app_engine, tenant, LOGIN)
     assert verify(app_engine, tenant).ok
     with migrated.admin.begin() as conn:
         forced = conn.execute(
-            text(
-                "SELECT relforcerowsecurity FROM pg_class "
-                "WHERE relname = 'core_audit_events_y2029m01'"
-            )
+            text("SELECT bool_and(relforcerowsecurity) FROM pg_class WHERE relname = ANY(:names)"),
+            {"names": created},
         ).scalar_one()
     assert forced
     with owner_engine.begin() as conn:
@@ -281,14 +279,14 @@ def test_partitions_fail_closed_and_can_be_extended(
 
 
 def test_the_horizon_check_warns_ahead(app_engine: Engine, logs: io.StringIO) -> None:
-    horizon = partition_horizon(app_engine)
+    horizon = partitions.horizon(app_engine, "core_audit_events")
     assert horizon is not None
-    assert check_horizon(app_engine, horizon - timedelta(days=200))
-    assert "audit.partitions_ending" not in logs.getvalue()
-    assert check_horizon(app_engine, horizon - timedelta(days=30))
-    assert "audit.partitions_ending" in logs.getvalue()
-    assert not check_horizon(app_engine, horizon + timedelta(days=1))
-    assert "audit.partitions_exhausted" in logs.getvalue()
+    assert partitions.check_horizons(app_engine, horizon - timedelta(days=200))
+    assert "partitions.ending" not in logs.getvalue()
+    assert partitions.check_horizons(app_engine, horizon - timedelta(days=30))
+    assert logs.getvalue().count("partitions.ending") == 3
+    assert not partitions.check_horizons(app_engine, horizon + timedelta(days=1))
+    assert "partitions.exhausted" in logs.getvalue()
 
 
 # ------------------------------------------------------------------ anchors and the CLI
