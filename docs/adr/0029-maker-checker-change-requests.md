@@ -150,3 +150,37 @@ Tests:
   - immutability against a superuser;
   - verified packages for the catalog;
   - every form route from another tenant.
+
+## Addendum (step 12c): the pipeline reads each tenant's registry
+
+- **Per-tenant catalog:** `FormCatalog` takes the tenant.
+  - `forms(tenant)` gives the **published** versions, which identification matches against.
+  - `form(tenant, id, version)` also gives **retired** versions, so documents already pinned to a
+    version finish with it.
+  - Assembly takes the required pages from each identified page's own version. A version retired
+    in between no longer makes a document look complete.
+- **`RegistryFormCatalog`** (in `pipeline`) reads through a `FormSource` protocol that `admin`
+  implements (`FormRegistrySource`), and the worker wiring connects them, so neither module imports
+  the other's internals.
+  - It caches per tenant and checks a cheap revision (a hash of versions, statuses and definition
+    hashes) at most every `pipeline.forms_refresh_seconds` (30 s by default).
+  - It reloads, decoding the templates, only when the revision changed, so an approved form is
+    picked up without restarting workers.
+  - Template bytes are checked against their recorded hashes on every load.
+- **Settings:** `pipeline.forms_source` is `registry` by default. `directory` (one folder of forms
+  for every tenant) is for development and tests, and is refused in production.
+- **`ocricr-admin formdef preview DIR --out preview.html [--scan PAGE=FILE ...]`** draws every
+  field region, character box, radio option and anchor, with field names, on each template.
+  - It also draws them on sample scans after registration, with the method and agreement in the
+    caption, so misplaced boxes show up before a form is submitted.
+  - Sample scans are untrusted files and go through the sandboxed decoder (ADR 0022).
+  - The output is one self-contained HTML file without scripts.
+
+Tests:
+
+- `test_catalog.py`: published versus retired, the refresh window, reloading only on a new
+  revision, per-tenant caches, template integrity.
+- `test_preview.py` and the CLI test: a preview with a registered sample scan; a non-image scan
+  refused.
+- `test_page_stages.py`: a form published in one tenant's registry lets that tenant's document
+  reach `extracted`, while another tenant's identical upload goes to review as `form_unknown`.

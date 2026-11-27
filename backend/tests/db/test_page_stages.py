@@ -15,11 +15,12 @@ from PIL import Image
 from prometheus_client import CollectorRegistry
 from sqlalchemy import Engine, text
 
+from ocricr.admin.api import FormRegistry, FormRegistrySource, bundle_from_directory, check_bundle
 from ocricr.core.clock import FakeClock
 from ocricr.core.crypto import AesKek, DataKeyRing, EncryptedObjectStore, KekRing, ValueCipher
 from ocricr.core.db import tenant_transaction
 from ocricr.core.fsstore import FilesystemObjectStore
-from ocricr.core.ids import DocumentId, JobId, TenantId, UploadId
+from ocricr.core.ids import DocumentId, JobId, TenantId, UploadId, UserId
 from ocricr.core.jobs import JobContext, JobHandler, PermanentJobError
 from ocricr.core.pgqueue import PostgresJobQueue
 from ocricr.core.safe import SafeStr
@@ -33,6 +34,7 @@ from ocricr.pipeline.api import (
     DirectoryFormCatalog,
     DocumentLifecycle,
     FieldCrops,
+    FormCatalog,
     IdentifyHandler,
     PageRegistry,
     PageStatus,
@@ -40,6 +42,7 @@ from ocricr.pipeline.api import (
     PreprocessHandler,
     QaHandler,
     RegisterHandler,
+    RegistryFormCatalog,
     crop_key,
 )
 from ocricr.pipeline.registration import Registration
@@ -57,7 +60,9 @@ CATALOG = DirectoryFormCatalog(FORMS)
 
 
 class Env:
-    def __init__(self, db: PgDatabase, engine: Engine, clock: FakeClock, root: Path) -> None:
+    def __init__(
+        self, db: PgDatabase, engine: Engine, clock: FakeClock, root: Path, registry: bool = False
+    ) -> None:
         with db.admin.begin() as conn:
             conn.execute(text("TRUNCATE core_jobs"))
         keys = DataKeyRing(engine, KekRing(AesKek(os.urandom(32))))
@@ -66,15 +71,19 @@ class Env:
         self.cipher = ValueCipher(keys)
         self.intake = Intake(engine, self.store, self.queue, self.cipher, clock)
         self.engine, self.clock = engine, clock
+        catalog: FormCatalog = CATALOG
+        if registry:  # each tenant's published forms, refreshed on every call
+            source = FormRegistrySource(engine, FormRegistry(self.store))
+            catalog = RegistryFormCatalog(source, refresh_seconds=0)
         self.page_stages: list[JobHandler] = [
             QaHandler(engine, self.store, self.queue, clock),
             PreprocessHandler(engine, self.store, self.queue, clock),
-            IdentifyHandler(engine, self.store, self.queue, clock, CATALOG),
+            IdentifyHandler(engine, self.store, self.queue, clock, catalog),
         ]
-        self.assemble = AssembleHandler(engine, self.queue, clock, CATALOG)
-        self.register = RegisterHandler(engine, self.store, self.queue, clock, CATALOG)
+        self.assemble = AssembleHandler(engine, self.queue, clock, catalog)
+        self.register = RegisterHandler(engine, self.store, self.queue, clock, catalog)
         self.crop = CropHandler(
-            engine, self.store, self.queue, clock, CATALOG, self.cipher, default_recognizers()
+            engine, self.store, self.queue, clock, catalog, self.cipher, default_recognizers()
         )
         self.handlers: list[JobHandler] = [
             SafetyCheckHandler(self.intake),
@@ -270,7 +279,7 @@ def test_a_complete_form_with_attachment_becomes_one_registered_document(
     assert pages[2].status is PageStatus.UNIDENTIFIED  # attachments are not registered
     with tenant_scope(tenant), tenant_transaction(env.engine) as conn:
         crops = FieldCrops(env.cipher).for_document(conn, document_id)  # type: ignore[arg-type]
-    form = CATALOG.forms()[0].definition
+    form = CATALOG.forms(tenant)[0].definition
     assert [c.field_name for c in crops] == sorted(f.name for f in form.fields)
     assert {c.page_id for c in crops} == {pages[0].page_id, pages[1].page_id}
 
@@ -361,7 +370,7 @@ def document_of(env: Env, tenant: TenantId, kinds: list[str]) -> DocumentId:
 
 def test_crops_are_encrypted_located_and_read(env: Env, tenant: TenantId) -> None:
     document_id = document_of(env, tenant, ["p1", "p2"])
-    form = CATALOG.forms()[0].definition
+    form = CATALOG.forms(tenant)[0].definition
     with tenant_scope(tenant), tenant_transaction(env.engine) as conn:
         crops = {c.field_name: c for c in FieldCrops(env.cipher).for_document(conn, document_id)}
         signature = FieldCrops(env.cipher).candidates(
@@ -430,3 +439,28 @@ def test_a_dead_lettered_crop_fails_the_document(env: Env, tenant: TenantId) -> 
     with tenant_scope(tenant), tenant_transaction(env.engine) as conn:
         view = DocumentLifecycle(env.queue, env.clock).get(conn, document_id)
     assert (view.state.value, view.reason) == ("failed", "crop_store_conflict")
+
+
+def test_forms_come_from_each_tenants_registry(
+    migrated: PgDatabase, app_engine: Engine, tmp_path: Path
+) -> None:
+    """Published in one tenant's registry: that tenant's pages are identified, another's not."""
+    env = Env(migrated, app_engine, FakeClock(), tmp_path / "objects", registry=True)
+    publisher, other = TenantId.new(), TenantId.new()
+    checked = check_bundle(bundle_from_directory(FORMS / "demo-aof"))
+    with tenant_scope(publisher), tenant_transaction(app_engine) as conn:
+        FormRegistry(env.store).store_draft(conn, checked, UserId.new(), env.clock.now())
+        conn.execute(
+            text("UPDATE admin_form_definitions SET status = 'published', published_at = now()")
+        )
+    published = env.upload(publisher, batch_file(["p1", "p2"]))
+    unknown = env.upload(other, batch_file(["p1", "p2"]))
+    env.run_all()
+    ((doc, _),) = documents_of(env, publisher, published).items()
+    ((other_doc, _),) = documents_of(env, other, unknown).items()
+    lifecycle = DocumentLifecycle(env.queue, env.clock)
+    with tenant_scope(publisher), tenant_transaction(app_engine) as conn:
+        assert lifecycle.get(conn, doc).state.value == "extracted"  # type: ignore[arg-type]
+    with tenant_scope(other), tenant_transaction(app_engine) as conn:
+        view = lifecycle.get(conn, other_doc)  # type: ignore[arg-type]
+    assert (view.state.value, view.reason) == ("in_review", "form_unknown")

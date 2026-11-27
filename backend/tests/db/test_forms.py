@@ -161,9 +161,10 @@ def test_published_content_is_immutable_in_the_database(env: Env, migrated: PgDa
 def test_published_packages_are_read_back_verified(env: Env) -> None:
     env.decide("form-publish", env.upload().json()["id"])
     with tenant_scope(env.tenant), tenant_transaction(env.engine) as conn:
-        ((text_, files),) = FormRegistry(env.store).package(
+        ((status, text_, files),) = FormRegistry(env.store).package(
             conn, env.tenant, statuses=("published",)
         )
+    assert status == "published"
     assert text_ == (FORM / "form.yaml").read_text(encoding="utf-8")
     assert files["template/page-1.png"] == (FORM / "template/page-1.png").read_bytes()
 

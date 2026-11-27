@@ -76,6 +76,7 @@ uv run ocricr-admin roles bootstrap --tenant ten_... --map GROUP=ROLE   # first 
 uv run ocricr-admin audit verify --tenant ten_... [--anchors log.jsonl]  # recompute an audit chain
 uv run ocricr-admin partitions --months 12   # create coming monthly partitions (migration role)
 uv run ocricr-admin formdef validate forms/demo-aof   # check a form; `formdef bundle DIR --out F` to upload
+uv run ocricr-admin formdef preview forms/demo-aof --out p.html [--scan 1=scan.png]   # draw the layout
 make migration-sql             # full migration SQL for a DBA to review, no connection needed
 OCRICR_TEST_PG=postgresql+pg8000://<superuser>@localhost/postgres uv run pytest backend/tests/db
 eval "$(scripts/start-test-s3.sh)"   # local SeaweedFS for the S3 storage tests (ADR 0004)

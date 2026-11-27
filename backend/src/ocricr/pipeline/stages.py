@@ -33,7 +33,7 @@ from ocricr.core.safe import SafeStr
 from ocricr.core.schemas.lifecycle import DocumentState
 from ocricr.core.storage import ObjectExistsError, ObjectKey, ObjectStore
 from ocricr.pipeline.assembly import WAITING, AssemblyPage, assemble, ready
-from ocricr.pipeline.catalog import CatalogPageNotFoundError, FormCatalog, catalog_page
+from ocricr.pipeline.catalog import CatalogPageNotFoundError, FormCatalog, find_page
 from ocricr.pipeline.documents import DocumentLifecycle, TransactionalQueue
 from ocricr.pipeline.identify import IdentifyOutcome, identify
 from ocricr.pipeline.pages import PageRegistry, PageStatus, PageView
@@ -251,7 +251,7 @@ class IdentifyHandler(_PageStage):
         if page.status is not PageStatus.PREPROCESSED or page.normalized_key is None:
             return  # identified by an earlier attempt
         gray = self._gray(ctx, page.normalized_key)
-        result = identify(gray, page.skew_degrees or 0.0, self.catalog.forms())
+        result = identify(gray, page.skew_degrees or 0.0, self.catalog.forms(ctx.tenant))
         status = {
             IdentifyOutcome.IDENTIFIED: PageStatus.IDENTIFIED,
             IdentifyOutcome.UNIDENTIFIED: PageStatus.UNIDENTIFIED,
@@ -297,15 +297,17 @@ class AssembleHandler:
         upload_id = ctx.payload.get("upload_id")
         if not isinstance(upload_id, UploadId):
             raise PermanentJobError(SafeStr("bad_payload"))
-        required = {
-            f.key: frozenset(p.number for p in f.definition.pages if p.required)
-            for f in self.catalog.forms()
-        }
         with tenant_transaction(self.engine) as conn:
             self.pages.lock_upload(conn, upload_id)
             views = self.pages.for_upload(conn, upload_id)
             if any(v.document_id is not None for v in views):
                 return  # assembled by an earlier attempt
+            # Each identified page's own version, even if retired since: never an empty set.
+            required = {}
+            for key in {(str(v.form[0]), str(v.form[1])) for v in views if v.form is not None}:
+                form = self.catalog.form(ctx.tenant, *key)
+                if form is not None:
+                    required[key] = frozenset(p.number for p in form.definition.pages if p.required)
             pages = [
                 AssemblyPage(
                     v.page_id,
@@ -406,8 +408,8 @@ class RegisterHandler(_PageStage):
         if page.form is None or page.form_page is None or page.normalized_key is None:
             raise PermanentJobError(SafeStr("page_not_identified"))
         try:
-            form, template = catalog_page(
-                self.catalog.forms(), str(page.form[0]), str(page.form[1]), page.form_page
+            form, template = find_page(
+                self.catalog, ctx.tenant, str(page.form[0]), str(page.form[1]), page.form_page
             )
         except CatalogPageNotFoundError:
             raise PermanentJobError(SafeStr("form_page_not_in_catalog")) from None

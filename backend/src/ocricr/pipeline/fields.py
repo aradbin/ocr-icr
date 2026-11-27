@@ -32,7 +32,7 @@ from ocricr.core.safe import SafeStr
 from ocricr.core.schemas.formdef import FieldDef, FieldType
 from ocricr.core.schemas.lifecycle import DocumentState
 from ocricr.core.storage import ObjectExistsError, ObjectKey, ObjectStore
-from ocricr.pipeline.catalog import CatalogPageNotFoundError, FormCatalog, catalog_page
+from ocricr.pipeline.catalog import CatalogPageNotFoundError, FormCatalog, find_page
 from ocricr.pipeline.cropping import CROP_DPI, FieldCrop, crop_field
 from ocricr.pipeline.documents import DocumentLifecycle, TransactionalQueue
 from ocricr.pipeline.pages import PageRegistry, PageStatus, PageView
@@ -165,7 +165,7 @@ class CropHandler:
                 ).scalars()
             )
         form_key = (str(document.form_id), str(document.form_version))
-        form = next((f for f in self.catalog.forms() if f.key == form_key), None)
+        form = self.catalog.form(ctx.tenant, *form_key)
         if form is None:
             raise PermanentJobError(SafeStr("form_not_in_catalog"))
         registered = {
@@ -224,7 +224,7 @@ class CropHandler:
         if page.homography is None or page.normalized_key is None or page.form_page is None:
             raise PermanentJobError(SafeStr("page_not_registered"))
         try:
-            _, template = catalog_page(self.catalog.forms(), *form_key, page.form_page)
+            _, template = find_page(self.catalog, ctx.tenant, *form_key, page.form_page)
         except CatalogPageNotFoundError:
             raise PermanentJobError(SafeStr("form_page_not_in_catalog")) from None
         original = self._image(ctx, page.record.image_key)

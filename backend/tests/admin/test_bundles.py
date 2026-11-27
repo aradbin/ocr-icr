@@ -94,3 +94,29 @@ def test_the_cli_refuses_a_form_whose_template_changed(
         image.write(b"\x00")
     assert cli.main(["formdef", "validate", str(copy)]) == 1
     assert "template_hash_mismatch" in capsys.readouterr().err
+
+
+def test_the_cli_previews_with_a_sample_scan_decoded_in_the_sandbox(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from PIL import Image
+
+    template = Image.open(FORM / PAGE_1)
+    scan = tmp_path / "scan.png"
+    template.convert("L").save(scan, dpi=(300, 300))
+    out = tmp_path / "preview.html"
+    assert (
+        cli.main(["formdef", "preview", str(FORM), "--out", str(out), "--scan", f"1={scan}"]) == 0
+    )
+    html = out.read_text(encoding="utf-8")
+    assert html.count("<figure>") == 3
+    assert "Page 1: sample scan, registered by corner_marks" in html
+    not_an_image = tmp_path / "notes.txt"
+    not_an_image.write_text("not a scan")
+    assert (
+        cli.main(
+            ["formdef", "preview", str(FORM), "--out", str(out), "--scan", f"1={not_an_image}"]
+        )
+        == 1
+    )
+    assert "scan refused: scan_type_unsupported" in capsys.readouterr().err
