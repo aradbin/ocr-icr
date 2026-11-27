@@ -111,6 +111,8 @@ class WorkerSettings(BaseModel):
     metrics_address: str = "127.0.0.1"
     """Internal address for the Prometheus endpoint; never exposed outside the platform network."""
     metrics_port: int = Field(default=9464, ge=1, le=65535)
+    audit_anchor_seconds: float = Field(default=600.0, ge=1.0, le=3600.0)
+    """How often the audit chain heads are written to the log stream (plan §5.13: 10 minutes)."""
 
 
 class ApiSettings(BaseModel):

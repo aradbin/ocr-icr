@@ -52,7 +52,7 @@ route can't slip through.
   - It connects as the migration role, like `make migrate`: an installer's action.
   - It is refused if the tenant has any mapping already, and refused unless at least one group gets
     `system_admin`, so someone can propose the next change.
-  - The bootstrap will be recorded in the audit log once it exists (step 11b).
+  - The bootstrap is recorded in the audit log (ADR 0028).
 - `ocricr-admin` is the administration command for installers. It starts here and gains
   `audit verify` (11b) and the Form Definition tool (step 12).
 

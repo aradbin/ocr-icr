@@ -2,6 +2,8 @@
 
     ocricr-admin roles bootstrap --tenant ten_... --map ocr-admins=system_admin [--map ...]
     ocricr-admin roles list --tenant ten_...
+    ocricr-admin audit verify --tenant ten_... [--anchors anchors.jsonl]
+    ocricr-admin audit partitions [--months 12]
 
 Settings come from the ``OCRICR_*`` environment as for the services. ``roles bootstrap`` connects
 as the migration role (it writes what the application may only read) and works only on a tenant
@@ -11,12 +13,23 @@ without mappings. Output never contains personal data.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 from ocricr.admin.roles import BootstrapRefusedError, RoleMappings, bootstrap
+from ocricr.core.audit import (
+    ActorKind,
+    AuditEvent,
+    AuditLog,
+    AuditType,
+    Outcome,
+    ensure_partitions,
+    verify,
+)
 from ocricr.core.clock import SystemClock
-from ocricr.core.config import load_settings
+from ocricr.core.config import Settings, load_settings
 from ocricr.core.db import make_engine
 from ocricr.core.ids import TenantId
 from ocricr.core.log import configure_logging
@@ -52,13 +65,80 @@ def parser() -> argparse.ArgumentParser:
     boot.add_argument("--map", type=_mapping, action="append", required=True, dest="mappings")
     listing = roles.add_parser("list", help="show a tenant's mappings")
     listing.add_argument("--tenant", type=_tenant, required=True)
+    audit = commands.add_parser("audit", help="the audit log").add_subparsers(
+        dest="command", required=True
+    )
+    check = audit.add_parser("verify", help="recompute a tenant's chain")
+    check.add_argument("--tenant", type=_tenant, required=True)
+    check.add_argument(
+        "--anchors",
+        type=Path,
+        help="JSON lines from the log stream; its audit.anchor records are checked too",
+    )
+    parts = audit.add_parser("partitions", help="create the coming monthly partitions")
+    parts.add_argument("--months", type=int, default=12, choices=range(1, 61), metavar="1-60")
     return root
+
+
+def read_anchors(path: Path, tenant: TenantId) -> dict[int, str]:
+    """``audit.anchor`` records of ``tenant`` in a JSON-lines log export: seq -> hash."""
+    anchors: dict[int, str] = {}
+    with path.open(encoding="utf-8") as lines:
+        for line in lines:
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(record, dict) or record.get("event") != "audit.anchor":
+                continue
+            fields = record.get("fields", {})
+            if fields.get("tenant") == str(tenant):
+                anchors[int(fields["seq"])] = str(fields["hash"])
+    return anchors
+
+
+def _audit(args: argparse.Namespace, settings: Settings) -> int:
+    if args.command == "partitions":
+        engine = make_engine(settings.database, settings.environment, migration=True)
+        try:
+            created = ensure_partitions(engine, SystemClock().now(), args.months)
+        finally:
+            engine.dispose()
+        sys.stdout.write(f"created {len(created)} partition(s)\n")
+        return 0
+    anchors = read_anchors(args.anchors, args.tenant) if args.anchors else {}
+    engine = make_engine(settings.database, settings.environment)
+    try:
+        result = verify(engine, args.tenant, anchors)
+        AuditLog(SystemClock()).record(
+            engine,
+            args.tenant,
+            AuditEvent(
+                AuditType.AUDIT_VERIFIED,
+                ActorKind.SYSTEM,
+                outcome=Outcome.SUCCESS if result.ok else Outcome.FAILURE,
+                actor="ocricr-admin",
+                reason=result.problem,
+            ),
+        )
+    finally:
+        engine.dispose()
+    if result.ok:
+        sys.stdout.write(
+            f"ok: {result.events} events, head {result.head_seq} {result.head_hash}, "
+            f"{len(anchors)} anchor(s) matched\n"
+        )
+        return 0
+    sys.stdout.write(f"FAILED: {result.problem} at sequence {result.at_seq}\n")
+    return 1
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parser().parse_args(argv)
     settings = load_settings()
     configure_logging(level=settings.logging.level, strict=settings.log_strict)
+    if args.area == "audit":
+        return _audit(args, settings)
     if args.command == "bootstrap":
         engine = make_engine(settings.database, settings.environment, migration=True)
         try:

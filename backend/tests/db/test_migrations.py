@@ -9,7 +9,7 @@ from sqlalchemy import Engine, inspect, text
 
 from ocricr.admin import tables as _admin_tables  # noqa: F401 (registers tables)
 from ocricr.core import tables as _core_tables  # noqa: F401 (registers tables)
-from ocricr.core.db import metadata
+from ocricr.core.db import include_name, metadata
 from ocricr.ingestion import tables as _ingestion_tables  # noqa: F401 (registers tables)
 from ocricr.pipeline import tables as _pipeline_tables  # noqa: F401 (registers tables)
 
@@ -35,7 +35,9 @@ def test_upgrade_downgrade_upgrade(migrated: PgDatabase, owner_engine: Engine) -
 
 def test_tables_match_migrations(migrated: PgDatabase, owner_engine: Engine) -> None:
     with owner_engine.connect() as conn:
-        context = MigrationContext.configure(conn, opts={"compare_type": True})
+        context = MigrationContext.configure(
+            conn, opts={"compare_type": True, "include_name": include_name}
+        )
         diff = compare_metadata(context, metadata)
     assert diff == []
 
@@ -48,7 +50,7 @@ def test_constraints_match_definitions(migrated: PgDatabase, owner_engine: Engin
     query = text(
         "SELECT c.relname, k.conname, pg_get_constraintdef(k.oid) FROM pg_constraint k "
         "JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace "
-        "WHERE n.nspname = :schema AND c.relname <> 'alembic_version'"
+        "WHERE n.nspname = :schema AND c.relname <> 'alembic_version' AND NOT c.relispartition"
     )
     with owner_engine.begin() as conn:
         conn.execute(text("CREATE SCHEMA drift_check"))

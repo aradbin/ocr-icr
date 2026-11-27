@@ -198,8 +198,9 @@ def login(request: Request, reauth: Annotated[bool, Query()] = False) -> Redirec
     return response
 
 
-def _failed(reason: str) -> ApiError:
+def _failed(context: AuthContext, reason: str) -> ApiError:
     log.warning("auth.login_failed", reason=SafeStr(reason))
+    context.store.login_failed(context.tenant, SafeStr(reason))
     return ApiError(401, "login_failed")
 
 
@@ -215,12 +216,12 @@ def callback(
     context = _context(request)
     binding = request.cookies.get(LOGIN_COOKIE)
     if state is None or binding is None:
-        raise _failed("login_state_missing")
+        raise _failed(context, "login_state_missing")
     pending = context.store.take_login(context.tenant, state, binding)
     if pending is None:
-        raise _failed("login_unknown")
+        raise _failed(context, "login_unknown")
     if error is not None or code is None:
-        raise _failed("idp_denied")
+        raise _failed(context, "idp_denied")
     started = int(pending.created_at.timestamp())
     reauth = pending.reauth_session is not None
     try:
@@ -228,7 +229,7 @@ def callback(
             PendingLogin(state, pending.nonce, pending.code_verifier, started, reauth), state, code
         )
     except LoginError as exc:
-        raise _failed(exc.reason) from None
+        raise _failed(context, exc.reason) from None
     now = context.clock.now()
     auth_time = datetime.fromtimestamp(claims.auth_time, UTC) if claims.auth_time else now
     response = HTMLResponse(_AFTER_LOGIN.format(target=context.after_login))
@@ -236,7 +237,7 @@ def callback(
     if pending.reauth_session is not None:
         identity = context.store.session_identity(context.tenant, pending.reauth_session)
         if identity != (context.issuer, claims.subject):
-            raise _failed("reauth_user_mismatch")
+            raise _failed(context, "reauth_user_mismatch")
         context.store.reauthenticated(
             context.tenant, pending.reauth_session, auth_time=auth_time, acr=claims.acr
         )

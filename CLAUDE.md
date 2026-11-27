@@ -73,6 +73,8 @@ uv run python -m ocricr.worker   # worker loop; Prometheus metrics on 127.0.0.1:
 uv run python -m ocricr.api      # HTTP API on 127.0.0.1:8000, metrics on :9465 (ADR 0037)
 make openapi                     # refresh docs/api/openapi.v1.json after changing routes (CI checks it)
 uv run ocricr-admin roles bootstrap --tenant ten_... --map GROUP=ROLE   # first role mappings (ADR 0027)
+uv run ocricr-admin audit verify --tenant ten_... [--anchors log.jsonl]  # recompute an audit chain
+uv run ocricr-admin audit partitions --months 12   # create coming audit partitions (migration role)
 make migration-sql             # full migration SQL for a DBA to review, no connection needed
 OCRICR_TEST_PG=postgresql+pg8000://<superuser>@localhost/postgres uv run pytest backend/tests/db
 eval "$(scripts/start-test-s3.sh)"   # local SeaweedFS for the S3 storage tests (ADR 0004)
@@ -103,6 +105,9 @@ Kernel conventions (ADR 0012):
   `SandboxDecoder`, ADR 0022), never in the API or worker process.
 - Personal data at rest goes through `EncryptedObjectStore` (objects) or `ValueCipher` (database
   values), ADR 0021. Secrets are read from files (`ocricr.core.secrets`), never env variables.
+- Security-relevant actions (views of content, changes, decisions, sign-ins) append a
+  `core.audit.AuditEvent` in the same transaction as the action (ADR 0028). No field values in
+  events: typed IDs, constant reason codes and outcomes only.
 - API routes (ADR 0037) declare exactly one `requires(Permission.X)`, `authenticated()` (own
   session only) or `public()` (the app refuses to start otherwise). They fail with
   `ApiError(status, "constant_code")`, never echo input, and query through

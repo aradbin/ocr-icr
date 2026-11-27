@@ -31,8 +31,11 @@ MAX_SEQUENCE = 32
 _SAFE_STR_RE = re.compile(r"^[A-Za-z0-9_.:/\-]{1,128}$")
 _LONG_DIGIT_RUN_RE = re.compile(r"\d{6,}")
 _KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+_DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
 
-type SafeScalar = bool | int | float | Enum | EntityId | SafeStr | datetime | timedelta | None
+type SafeScalar = (
+    bool | int | float | Enum | EntityId | SafeStr | Digest | Count | datetime | timedelta | None
+)
 type SafeValue = SafeScalar | tuple[SafeScalar, ...] | list[SafeScalar] | frozenset[SafeScalar]
 
 
@@ -57,9 +60,35 @@ class SafeStr(str):
         return super().__new__(cls, value)
 
 
+class Digest(str):
+    """A SHA-256 digest as 64 lowercase hex characters (audit anchors). Hex digests can contain
+    long digit runs, which ``SafeStr`` refuses; this type accepts exactly a digest, nothing else."""
+
+    __slots__ = ()
+
+    def __new__(cls, value: object) -> Digest:
+        if not isinstance(value, str) or not _DIGEST_RE.fullmatch(value):
+            raise UnsafeValueError("Digest is exactly 64 lowercase hex characters")
+        return super().__new__(cls, value)
+
+
+class Count(int):
+    """A non-negative counter or sequence number, which may exceed the size limit that keeps
+    identifiers such as phone numbers out of logs. Use only for code-maintained counters."""
+
+    __slots__ = ()
+
+    def __new__(cls, value: object) -> Count:
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            raise UnsafeValueError("Count is a non-negative int")
+        return super().__new__(cls, value)
+
+
 def _scalar_problem(value: object) -> str | None:
     """Reason the scalar is unsafe, or None if it is safe. Never includes the value."""
-    if value is None or isinstance(value, bool | float | Enum | EntityId | SafeStr | timedelta):
+    if value is None or isinstance(
+        value, bool | float | Enum | EntityId | SafeStr | Digest | Count | timedelta
+    ):
         return None
     if isinstance(value, int):
         return None if abs(value) < MAX_SAFE_INT else "integer too large (possible identifier)"

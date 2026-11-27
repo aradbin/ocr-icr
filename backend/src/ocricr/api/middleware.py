@@ -16,6 +16,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ocricr.api.problems import problem_response
+from ocricr.core.audit import client_scope
 from ocricr.core.log import get_logger, new_request_id, request_scope
 from ocricr.core.safe import SafeStr
 
@@ -83,7 +84,8 @@ class RequestContext:
                         headers[name] = value
             await send(message)
 
-        with request_scope(request_id):
+        client = scope.get("client")
+        with request_scope(request_id), client_scope(client[0] if client else None):
             try:
                 await self.app(scope, receive, send_with_headers)
             except Exception as exc:

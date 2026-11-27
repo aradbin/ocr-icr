@@ -27,6 +27,7 @@ from sqlalchemy import Engine, delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from ocricr.admin.tables import admin_login_requests, admin_sessions, admin_users
+from ocricr.core.audit import ActorKind, AuditEvent, AuditLog, AuditType, Outcome
 from ocricr.core.clock import Clock
 from ocricr.core.crypto import ValueCipher
 from ocricr.core.db import tenant_transaction
@@ -76,9 +77,15 @@ class PendingSignIn:
 
 class SessionStore:
     def __init__(
-        self, engine: Engine, cipher: ValueCipher, clock: Clock, policy: SessionPolicy
+        self,
+        engine: Engine,
+        cipher: ValueCipher,
+        clock: Clock,
+        policy: SessionPolicy,
+        audit: AuditLog,
     ) -> None:
         self.engine, self.cipher, self.clock, self.policy = engine, cipher, clock, policy
+        self.audit = audit
 
     # ---------------------------------------------------------------- pending sign-ins
 
@@ -186,6 +193,15 @@ class SessionStore:
                     groups=list(kept_groups[:MAX_GROUPS]),
                 )
             )
+            self.audit.append(
+                conn,
+                AuditEvent(
+                    AuditType.LOGIN,
+                    ActorKind.USER,
+                    actor=user_id,
+                    targets={"session": session_id},
+                ),
+            )
         view = SessionView(
             session_id,
             tenant,
@@ -220,6 +236,16 @@ class SessionStore:
                     .where(admin_sessions.c.id == row.id, admin_sessions.c.revoked_at.is_(None))
                     .values(revoked_at=now, revoke_reason=reason)
                 )
+                self.audit.append(
+                    conn,
+                    AuditEvent(
+                        AuditType.SESSION_EXPIRED,
+                        ActorKind.SYSTEM,
+                        actor="sessions",
+                        targets={"session": row.id, "user": row.user_id},
+                        reason=reason,
+                    ),
+                )
                 log.info("auth.session_expired", session_id=row.id, reason=SafeStr(reason))
                 return None
             last_seen = row.last_seen_at
@@ -247,11 +273,23 @@ class SessionStore:
     ) -> bool:
         now = self.clock.now()
         with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
-            changed = conn.execute(
+            user_id = conn.execute(
                 update(admin_sessions)
                 .where(admin_sessions.c.id == session_id, admin_sessions.c.revoked_at.is_(None))
                 .values(auth_time=min(auth_time, now), acr=acr, last_seen_at=now)
-            ).rowcount
+                .returning(admin_sessions.c.user_id)
+            ).scalar_one_or_none()
+            if user_id is not None:
+                self.audit.append(
+                    conn,
+                    AuditEvent(
+                        AuditType.REAUTHENTICATED,
+                        ActorKind.USER,
+                        actor=user_id,
+                        targets={"session": session_id},
+                    ),
+                )
+        changed = 0 if user_id is None else 1
         return changed == 1
 
     def session_identity(self, tenant: TenantId, session_id: SessionId) -> tuple[str, str] | None:
@@ -267,11 +305,37 @@ class SessionStore:
             ).one_or_none()
         return None if row is None else (row.idp_issuer, row.idp_subject)
 
+    def login_failed(self, tenant: TenantId, reason: SafeStr) -> None:
+        """Audit a refused sign-in with its reason code (e.g. ``mfa_missing``)."""
+        self.audit.record(
+            self.engine,
+            tenant,
+            AuditEvent(
+                AuditType.LOGIN_FAILED,
+                ActorKind.ANONYMOUS,
+                outcome=Outcome.FAILURE,
+                reason=str(reason),
+            ),
+        )
+
     def revoke(self, tenant: TenantId, session_id: SessionId, reason: SafeStr) -> None:
+        """End a session: ``signed_out`` by its user, or ``replaced`` by a new sign-in."""
         with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
-            conn.execute(
+            user_id = conn.execute(
                 update(admin_sessions)
                 .where(admin_sessions.c.id == session_id, admin_sessions.c.revoked_at.is_(None))
                 .values(revoked_at=self.clock.now(), revoke_reason=reason)
-            )
+                .returning(admin_sessions.c.user_id)
+            ).scalar_one_or_none()
+            if user_id is not None:
+                self.audit.append(
+                    conn,
+                    AuditEvent(
+                        AuditType.LOGOUT,
+                        ActorKind.USER,
+                        actor=user_id,
+                        targets={"session": session_id},
+                        reason=str(reason),
+                    ),
+                )
         log.info("auth.session_revoked", session_id=session_id, reason=reason)

@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from sqlalchemy import Engine, func, select
 
 from ocricr.admin.tables import admin_role_mappings
+from ocricr.core.audit import ActorKind, AuditEvent, AuditLog, AuditType
 from ocricr.core.clock import Clock
 from ocricr.core.db import tenant_transaction
 from ocricr.core.ids import TenantId
@@ -82,5 +83,9 @@ def bootstrap(
                 }
                 for group, role in dict.fromkeys(mappings)
             ],
+        )
+        AuditLog(clock).append(
+            conn,
+            AuditEvent(AuditType.ROLES_BOOTSTRAPPED, ActorKind.SYSTEM, actor="ocricr-admin"),
         )
     log.info("admin.roles_bootstrapped", tenant=tenant, mappings=len(set(mappings)))

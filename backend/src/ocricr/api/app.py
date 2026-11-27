@@ -20,6 +20,8 @@ from ocricr.api.middleware import ApiMetrics, RequestContext
 from ocricr.api.problems import Problem
 from ocricr.api.ratelimit import RateLimiter
 from ocricr.api.security import Authenticator, NoAuthenticator, check_routes, route_templates
+from ocricr.core.audit import AuditLog
+from ocricr.core.clock import SystemClock
 
 API_PREFIX: Final = "/api/v1"
 API_VERSION: Final = "0.1.0"
@@ -52,6 +54,7 @@ class ApiConfig:
     """Serve the OpenAPI document and Swagger UI. Development only."""
     auth: Any = None
     """``auth.AuthContext`` for the sign-in routes; None if sign-in is not configured."""
+    audit: AuditLog = field(default_factory=lambda: AuditLog(SystemClock()))
 
 
 def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
@@ -70,6 +73,7 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
     app.state.statement_timeout_ms = config.statement_timeout_ms
     app.state.max_page_size = config.max_page_size
     app.state.auth = config.auth
+    app.state.audit = config.audit
     problems.install(app)
     db.install(app)
     app.include_router(health.router)
@@ -88,6 +92,6 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
 
 def routers() -> Sequence[APIRouter]:
     """The feature routers of this release."""
-    from ocricr.api import auth
+    from ocricr.api import audit_routes, auth
 
-    return (auth.router,)
+    return (auth.router, audit_routes.router)

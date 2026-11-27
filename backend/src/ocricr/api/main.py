@@ -20,6 +20,7 @@ from ocricr.api.oidc.flow import OidcClient, OidcConfig
 from ocricr.api.oidc.transport import Urllib3Transport
 from ocricr.api.ratelimit import TokenBucketLimiter
 from ocricr.api.security import NoAuthenticator
+from ocricr.core.audit import AuditLog
 from ocricr.core.clock import SystemClock
 from ocricr.core.config import Environment, Settings, load_settings
 from ocricr.core.crypto import AesKek, DataKeyRing, KekRing, ValueCipher
@@ -81,7 +82,7 @@ def build_auth(settings: Settings, engine: Engine) -> AuthContext:
     )
     return AuthContext(
         oidc=client,
-        store=SessionStore(engine, ValueCipher(keys), clock, policy),
+        store=SessionStore(engine, ValueCipher(keys), clock, policy, AuditLog(clock)),
         tenant=tenant,
         issuer=oidc.issuer,
         groups_claim=oidc.groups_claim,
