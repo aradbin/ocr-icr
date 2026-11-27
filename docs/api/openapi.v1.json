@@ -1,6 +1,58 @@
 {
   "components": {
     "schemas": {
+      "ChainCheck": {
+        "properties": {
+          "at_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At Seq"
+          },
+          "events": {
+            "title": "Events",
+            "type": "integer"
+          },
+          "head_hash": {
+            "title": "Head Hash",
+            "type": "string"
+          },
+          "head_seq": {
+            "title": "Head Seq",
+            "type": "integer"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "required": [
+          "ok",
+          "events",
+          "head_seq",
+          "head_hash",
+          "problem",
+          "at_seq"
+        ],
+        "title": "ChainCheck",
+        "type": "object"
+      },
       "FieldError": {
         "properties": {
           "loc": {
@@ -215,6 +267,94 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/audit/verify": {
+      "get": {
+        "description": "Recompute this tenant's audit chain. The check itself is audited.",
+        "operationId": "verify_chain_api_v1_audit_verify_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChainCheck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Missing permission"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Invalid request (field paths and error types only, never values)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Rate limited; see Retry-After"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Internal error; quote the request ID"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Query timeout or dependency unavailable"
+          }
+        },
+        "summary": "Verify Chain",
+        "tags": [
+          "audit"
+        ]
+      }
+    },
     "/api/v1/auth/callback": {
       "get": {
         "description": "Where the IdP sends the browser back. Never shows why a sign-in failed: the reason goes to\nthe log (and the audit log, step 11).",

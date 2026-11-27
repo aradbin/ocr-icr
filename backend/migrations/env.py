@@ -13,7 +13,7 @@ from sqlalchemy import Connection
 from ocricr.admin import tables as _admin_tables  # noqa: F401 (registers tables)
 from ocricr.core import tables as _core_tables  # noqa: F401 (registers tables)
 from ocricr.core.config import load_settings
-from ocricr.core.db import make_engine, metadata
+from ocricr.core.db import include_name, make_engine, metadata
 from ocricr.ingestion import tables as _ingestion_tables  # noqa: F401 (registers tables)
 from ocricr.pipeline import tables as _pipeline_tables  # noqa: F401 (registers tables)
 
@@ -28,6 +28,7 @@ def _run(connection: Connection) -> None:
         target_metadata=metadata,
         transaction_per_migration=True,
         compare_type=True,
+        include_name=include_name,
     )
     with context.begin_transaction():
         context.run_migrations()

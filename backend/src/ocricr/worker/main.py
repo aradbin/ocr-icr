@@ -13,6 +13,7 @@ from types import FrameType
 from prometheus_client import CollectorRegistry, start_http_server
 from sqlalchemy import Engine
 
+from ocricr.core.audit import anchor_all, check_horizon
 from ocricr.core.clock import SystemClock
 from ocricr.core.config import Settings, load_settings
 from ocricr.core.db import check_app_role, check_database_encoding, make_engine
@@ -39,6 +40,21 @@ def build_worker(settings: Settings, registry: CollectorRegistry) -> tuple[Worke
     return worker, engine
 
 
+def anchor_loop(engine: Engine, stop: threading.Event, interval: float) -> None:
+    """Every ``interval`` seconds: write each tenant's audit chain head to the log stream and
+    check the partition horizon (ADR 0028). Errors are logged, never fatal."""
+    while not stop.wait(interval):
+        anchor_once(engine)
+
+
+def anchor_once(engine: Engine) -> None:
+    try:
+        anchor_all(engine)
+        check_horizon(engine, SystemClock().now())
+    except Exception as exc:  # noqa: BLE001 - anchoring must not stop the worker
+        log.error("audit.anchor_failed", exc=exc)
+
+
 def main() -> None:
     settings = load_settings()
     configure_logging(level=settings.logging.level, strict=settings.log_strict)
@@ -55,9 +71,20 @@ def main() -> None:
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
     log.info("worker.started", kinds=tuple(worker.kinds) or None)
+    anchor_once(engine)
+    anchors = threading.Thread(
+        target=anchor_loop,
+        args=(engine, stop, settings.worker.audit_anchor_seconds),
+        name="audit-anchor",
+        daemon=True,
+    )
+    anchors.start()
     try:
         worker.run(stop)
     finally:
+        stop.set()
+        anchors.join(timeout=5)
+        anchor_once(engine)  # at shutdown too, so the last events are anchored
         engine.dispose()
         log.info("worker.stopped")
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Final
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     Column,
     DateTime,
@@ -94,4 +95,42 @@ core_data_keys = Table(
     CheckConstraint("purpose IN ('objects', 'field_values')", name="purpose"),
     CheckConstraint("version >= 1", name="version"),
     comment="Wrapped data-encryption keys (ADR 0021). Insert-only for the application role.",
+)
+
+core_audit_events = Table(
+    "core_audit_events",
+    metadata,
+    Column("tenant_id", TypedId(TenantId), nullable=False),
+    Column("seq", BigInteger, nullable=False),
+    Column("at", DateTime(timezone=True), nullable=False),
+    Column("event_type", String(64), nullable=False),
+    Column("actor_kind", String(16), nullable=False),
+    Column("actor", String(64)),
+    Column("targets", JSONB, nullable=False),
+    Column("outcome", String(16), nullable=False),
+    Column("reason", String(64)),
+    Column("request_id", String(32)),
+    Column("client_ip", String(45)),
+    Column("hash", LargeBinary(32), nullable=False),
+    PrimaryKeyConstraint("tenant_id", "at", "seq"),
+    CheckConstraint("seq >= 1", name="seq"),
+    CheckConstraint("actor_kind IN ('user', 'api_client', 'system', 'anonymous')", name="actor"),
+    CheckConstraint("outcome IN ('success', 'failure', 'denied')", name="outcome"),
+    Index("ix_core_audit_events_seq", "tenant_id", "seq"),
+    postgresql_partition_by="RANGE (at)",
+    comment=(
+        "Append-only audit log, partitioned by month, hash-chained per tenant (ADR 0028). "
+        "No field values. The application role may only insert and select."
+    ),
+)
+
+core_audit_chain_heads = Table(
+    "core_audit_chain_heads",
+    metadata,
+    Column("tenant_id", TypedId(TenantId), primary_key=True),
+    Column("seq", BigInteger, nullable=False),
+    Column("hash", LargeBinary(32), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    CheckConstraint("seq >= 0", name="seq"),
+    comment="Last sequence number and hash of each tenant's audit chain; locked on append.",
 )

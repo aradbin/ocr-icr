@@ -246,3 +246,12 @@ def grant_sql(table: str, privileges: tuple[str, ...]) -> str:
     if not privileges or not set(privileges) <= allowed:
         raise ValueError("privileges must be a non-empty subset of SELECT, INSERT, UPDATE, DELETE")
     return f"GRANT {', '.join(privileges)} ON {_identifier(table)} TO {APP_GROUP_ROLE}"
+
+
+_PARTITION_NAME: Final = re.compile(r"^[a-z_]+_y\d{4}m\d{2}$")
+
+
+def include_name(name: str | None, type_: str, parent_names: object) -> bool:
+    """Alembic filter: monthly partitions (``<table>_yYYYYmMM``) are made by migrations and
+    maintenance commands, not declared in the metadata."""
+    return not (type_ == "table" and name is not None and _PARTITION_NAME.fullmatch(name))

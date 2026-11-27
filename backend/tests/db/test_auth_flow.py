@@ -33,6 +33,7 @@ from ocricr.api.oidc.provider import JwksCache
 from ocricr.api.problems import ApiError
 from ocricr.api.ratelimit import TokenBucketLimiter, Unlimited
 from ocricr.api.security import Principal, authenticated
+from ocricr.core.audit import AuditLog
 from ocricr.core.clock import FakeClock
 from ocricr.core.config import Environment, KeySettings, OidcSettings, Settings
 from ocricr.core.crypto import AesKek, DataKeyRing, KekRing, ValueCipher
@@ -53,7 +54,7 @@ class Env:
         self.idp = FakeProvider(now=self.now)
         self.engine = engine
         cipher = ValueCipher(DataKeyRing(engine, KekRing(AesKek(os.urandom(32)))))
-        self.store = SessionStore(engine, cipher, self.clock, SessionPolicy())
+        self.store = SessionStore(engine, cipher, self.clock, SessionPolicy(), AuditLog(self.clock))
         oidc = OidcClient(
             OidcConfig(
                 ISSUER, CLIENT_ID, CLIENT_SECRET, REDIRECT, mfa_acr_values=frozenset({"mfa"})
@@ -376,7 +377,7 @@ def test_build_auth_refuses_an_unknown_or_suspended_tenant(
         with migrated.admin.begin() as conn:
             conn.execute(
                 insert(core_tenants).values(
-                    id=tenant, code=f"t-{tenant.uuid.hex[:8]}", display_name="T"
+                    id=tenant, code=f"t-{tenant.uuid.hex[-12:]}", display_name="T"
                 )
             )
         auth = build_auth(settings(), engine)
