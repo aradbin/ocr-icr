@@ -150,7 +150,7 @@ Classification per field comes from the Form Definition's `pii` class (ADR 0006)
 | T30 | T | Admin lowers thresholds or accuracy targets, or disables review for critical fields, to let wrong values through (A4) | Maker-checker on Form Definitions, thresholds, routing and model promotion; all changes audited and versioned; alerts on changes | 1–3 | Planned |
 | T31 | T | Invalid or malicious Form Definition (fields off-page, wrong PII class, YAML code execution) | Closed schema with validation; YAML safe loader only; size limit | 0 | **Done** (ADR 0006) |
 | T32 | R | Admin denies having made a change | Append-only, hash-chained audit log with identities from the IdP; exported to the SIEM | 1 | Planned |
-| T33 | T | Audit log altered or deleted | Hash chain with periodic anchoring (e.g. hash published to the SIEM); no update or delete permission for the app's database role; time-partitioned tables | 1 | Planned |
+| T33 | T | Audit log altered or deleted | Per-tenant hash chain appended in the action's transaction; chain heads anchored to the log stream every 10 minutes and at shutdown (banks forward it to their SIEM); verification by `ocricr-admin audit verify` and the auditor endpoint, detecting edits, deletions, truncation and consistent rewrites; insert and select only for the app's database role, no grants on partitions; monthly partitions failing closed (**Done**, ADR 0028) | 1 | Done |
 
 ### 4.5 Export and integration (TB3)
 
