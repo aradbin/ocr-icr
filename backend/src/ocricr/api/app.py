@@ -16,7 +16,7 @@ from fastapi import APIRouter, FastAPI
 from prometheus_client import CollectorRegistry
 from sqlalchemy import Engine
 
-from ocricr.admin.api import ChangeRequests, FormRegistry, change_kinds
+from ocricr.admin.api import ApiClients, ChangeRequests, FormRegistry, change_kinds
 from ocricr.api import db, health, problems
 from ocricr.api.middleware import ApiMetrics, RequestContext
 from ocricr.api.problems import Problem
@@ -24,7 +24,10 @@ from ocricr.api.ratelimit import RateLimiter
 from ocricr.api.security import Authenticator, NoAuthenticator, check_routes, route_templates
 from ocricr.core.audit import AuditLog
 from ocricr.core.clock import Clock, SystemClock
+from ocricr.core.crypto import ValueCipher
+from ocricr.core.pgqueue import PostgresJobQueue
 from ocricr.core.storage import ObjectStore
+from ocricr.ingestion.api import Intake
 
 API_PREFIX: Final = "/api/v1"
 API_VERSION: Final = "0.1.0"
@@ -51,7 +54,12 @@ class ApiConfig:
     authenticator: Authenticator = field(default_factory=NoAuthenticator)
     engine: Engine | None = None
     store: ObjectStore | None = None
-    """The encrypted object store (Form Definition templates, later crops and pages)."""
+    """The encrypted object store (Form Definition templates, uploads, crops)."""
+    cipher: ValueCipher | None = None
+    """Seals values in rows: original file names, API client tokens until picked up."""
+    upload_limiter: RateLimiter | None = None
+    """Uploads per user or API client per minute; the general limiter if None."""
+    max_pending_pages: int = 20_000
     readiness: Mapping[str, Any] = field(default_factory=dict)
     statement_timeout_ms: int = 5_000
     max_page_size: int = 100
@@ -85,11 +93,30 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
     app.state.clock = config.clock
     app.state.reauth_window = config.reauth_window
     app.state.forms = FormRegistry(config.store) if config.store is not None else None
+    engine = config.engine
     app.state.changes = (
-        ChangeRequests(config.engine, config.clock, config.audit, change_kinds())
-        if config.engine is not None
+        ChangeRequests(engine, config.clock, config.audit, change_kinds(config.cipher))
+        if engine is not None
         else None
     )
+    app.state.api_clients = (
+        ApiClients(engine, config.cipher, config.clock, config.audit)
+        if engine is not None and config.cipher is not None
+        else None
+    )
+    app.state.intake = (
+        Intake(
+            engine,
+            config.store,
+            PostgresJobQueue(engine, config.clock),
+            config.cipher,
+            config.clock,
+        )
+        if engine is not None and config.store is not None and config.cipher is not None
+        else None
+    )
+    app.state.upload_limiter = config.upload_limiter or config.rate_limiter
+    app.state.max_pending_pages = config.max_pending_pages
     problems.install(app)
     db.install(app)
     app.include_router(health.router)
@@ -108,6 +135,6 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
 
 def routers() -> Sequence[APIRouter]:
     """The feature routers of this release."""
-    from ocricr.api import audit_routes, auth, change_routes
+    from ocricr.api import audit_routes, auth, batch_routes, change_routes
 
-    return (auth.router, audit_routes.router, change_routes.router)
+    return (auth.router, audit_routes.router, change_routes.router, batch_routes.router)

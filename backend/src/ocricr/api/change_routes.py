@@ -19,6 +19,10 @@ from starlette.concurrency import run_in_threadpool
 
 from ocricr.admin.api import (
     MAX_BUNDLE_BYTES,
+    ApiClientCreate,
+    ApiClientRef,
+    ApiClients,
+    ApiClientView,
     BundleError,
     ChangeError,
     ChangeRequests,
@@ -38,7 +42,7 @@ from ocricr.api.db import transaction
 from ocricr.api.pagination import Page, PageParams, page_params
 from ocricr.api.problems import ApiError
 from ocricr.api.security import Principal, requires
-from ocricr.core.ids import ChangeRequestId, UserId
+from ocricr.core.ids import ApiClientId, ChangeRequestId, UserId
 from ocricr.core.permissions import Permission, Role
 
 router = APIRouter(tags=["change requests"])
@@ -400,3 +404,127 @@ decision_routes(
     "form_publish", "form-publish", Permission.CONFIG_APPROVE, Permission.CONFIG_PROPOSE
 )
 decision_routes("form_retire", "form-retire", Permission.CONFIG_APPROVE, Permission.CONFIG_PROPOSE)
+
+
+# ---------------------------------------------------------------- API clients (ADR 0038)
+
+
+class ApiClientOut(BaseModel):
+    id: str
+    name: str
+    status: str
+    created_at: datetime
+    rotated_at: datetime | None
+    revoked_at: datetime | None
+    last_used_at: datetime | None
+    pickup_pending: bool
+    """An issued or rotated token is waiting for its maker to pick it up."""
+
+
+class ApiClientCreateProposal(ApiClientCreate):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class ApiClientProposal(ApiClientRef):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class ApiClientToken(BaseModel):
+    token: str
+    """Shown once. Send it as ``Authorization: Bearer <token>``."""
+
+
+def _clients(request: Request) -> ApiClients:
+    clients: ApiClients | None = request.app.state.api_clients
+    if clients is None:
+        raise ApiError(503, "not_ready")
+    return clients
+
+
+def _client_out(view: ApiClientView) -> ApiClientOut:
+    return ApiClientOut(
+        id=str(view.client_id),
+        name=view.name,
+        status=view.status,
+        created_at=view.created_at,
+        rotated_at=view.rotated_at,
+        revoked_at=view.revoked_at,
+        last_used_at=view.last_used_at,
+        pickup_pending=view.pickup_pending,
+    )
+
+
+@router.get("/api-clients")
+def list_api_clients(
+    request: Request,
+    principal: Annotated[Principal, requires(Permission.SYSTEM_ADMIN)],
+) -> list[ApiClientOut]:
+    """Every client of the tenant (a handful per installation), never a token or its hash."""
+    return [_client_out(v) for v in _clients(request).all(principal.tenant)]
+
+
+@router.post("/api-clients/{client_id}/token")
+def pick_up_api_client_token(
+    request: Request,
+    client_id: str,
+    principal: Annotated[Principal, requires(Permission.SYSTEM_ADMIN)],
+) -> ApiClientToken:
+    """The token of a client issued or rotated by a change request: only for the maker of that
+    request, once, within 24 hours, after a recent sign-in."""
+    user = _user(principal)
+    _recent(request, principal)
+    try:
+        target = ApiClientId.parse(client_id)
+    except ValueError:
+        raise ApiError(404, "not_found") from None
+    token: str = _run(_clients(request).pick_up, principal.tenant, target, user)
+    return ApiClientToken(token=token)
+
+
+@router.post("/change-requests/api-client-create", status_code=201)
+def propose_api_client_create(
+    request: Request,
+    body: ApiClientCreateProposal,
+    principal: Annotated[Principal, requires(Permission.SYSTEM_ADMIN)],
+) -> ChangeRequestOut:
+    view: ChangeView = _run(
+        _service(request).propose,
+        principal.tenant,
+        "api_client_create",
+        ApiClientCreate(name=body.name),
+        _user(principal),
+        body.reason,
+    )
+    return _out(view)
+
+
+def _client_proposal(kind: str, slug: str) -> None:
+    @router.post(
+        f"/change-requests/{slug}",
+        status_code=201,
+        name=f"propose_{kind}",
+        dependencies=[requires(Permission.SYSTEM_ADMIN)],
+    )
+    def propose(request: Request, body: ApiClientProposal) -> ChangeRequestOut:
+        principal: Principal = request.state.principal
+        view: ChangeView = _run(
+            _service(request).propose,
+            principal.tenant,
+            kind,
+            ApiClientRef(client_id=body.client_id),
+            _user(principal),
+            body.reason,
+        )
+        return _out(view)
+
+
+_client_proposal("api_client_rotate", "api-client-rotate")
+_client_proposal("api_client_revoke", "api-client-revoke")
+for _kind, _slug in (
+    ("api_client_create", "api-client-create"),
+    ("api_client_rotate", "api-client-rotate"),
+    ("api_client_revoke", "api-client-revoke"),
+):
+    decision_routes(_kind, _slug, Permission.SYSTEM_ADMIN, Permission.SYSTEM_ADMIN)

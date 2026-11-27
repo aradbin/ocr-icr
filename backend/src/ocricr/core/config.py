@@ -142,6 +142,10 @@ class ApiSettings(BaseModel):
     session_absolute_hours: int = Field(default=10, ge=1, le=24)
     """Approved default: a session ends 10 hours after sign-in, whatever happens."""
     max_page_size: int = Field(default=100, ge=1, le=1000)
+    uploads_per_minute: int = Field(default=60, ge=1)
+    """Files one user or API client may upload per minute (plan §5.4)."""
+    max_pending_pages: int = Field(default=20_000, ge=1)
+    """Pages of a tenant still being processed before new uploads are refused (plan §5.4)."""
 
 
 class OidcSettings(BaseModel):

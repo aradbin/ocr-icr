@@ -20,6 +20,7 @@ from sqlalchemy import (
     Table,
     UniqueConstraint,
     func,
+    text,
 )
 
 from ocricr.core.db import TypedId, metadata
@@ -91,6 +92,10 @@ _PAGE_STATES = (
     "'registered', 'alignment_failed', 'rejected', 'blank', 'failed'"
 )
 
+PENDING_PAGE_STATES = ("decoded", "checked", "preprocessed", "identified", "needs_classification")
+"""Pages still on their way to a document or a final status (the pending-pages quota)."""
+_PENDING_PAGES = ", ".join(f"'{s}'" for s in PENDING_PAGE_STATES)
+
 pipeline_pages = Table(
     "pipeline_pages",
     metadata,
@@ -138,6 +143,11 @@ pipeline_pages = Table(
     CheckConstraint("mode IN ('L', 'RGB')", name="mode"),
     CheckConstraint("source_bits IN (1, 8, 16)", name="source_bits"),
     CheckConstraint("width > 0 AND height > 0", name="size"),
+    Index(
+        "ix_pipeline_pages_pending",
+        "tenant_id",
+        postgresql_where=text(f"status IN ({_PENDING_PAGES})"),
+    ),
     comment="Decoded pages, one per page of an upload (images are encrypted objects).",
 )
 

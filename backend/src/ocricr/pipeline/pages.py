@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import Connection, Row, select
+from sqlalchemy import Connection, Row, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from ocricr.core.clock import Clock
@@ -18,7 +18,7 @@ from ocricr.core.ids import DocumentId, PageId, UploadId
 from ocricr.core.safe import SafeStr
 from ocricr.core.storage import ObjectKey
 from ocricr.core.tenancy import require_tenant
-from ocricr.pipeline.tables import pipeline_pages
+from ocricr.pipeline.tables import PENDING_PAGE_STATES, pipeline_pages
 
 
 class PageNotFoundError(LookupError):
@@ -140,6 +140,16 @@ class PageRegistry:
             .order_by(pipeline_pages.c.source_index)
         ).all()
         return [self._view(r) for r in rows]
+
+    @staticmethod
+    def pending(conn: Connection) -> int:
+        """Pages of the tenant still on their way to a document or a final status (quota)."""
+        count: int = conn.execute(
+            select(func.count())
+            .select_from(pipeline_pages)
+            .where(pipeline_pages.c.status.in_(PENDING_PAGE_STATES))
+        ).scalar_one()
+        return count
 
     def for_document(self, conn: Connection, document_id: DocumentId) -> list[PageView]:
         rows = conn.execute(

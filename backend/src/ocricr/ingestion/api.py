@@ -6,6 +6,10 @@ Other feature modules may import from this file only (ADR 0002).
 from ocricr.ingestion.decoder_service import SocketDecoder
 from ocricr.ingestion.decoding import DecodedPage, DecodeRejected
 from ocricr.ingestion.intake import (
+    BatchClosedError,
+    BatchNotFoundError,
+    BatchStatus,
+    BatchView,
     Channel,
     DecodeHandler,
     Intake,
@@ -23,6 +27,10 @@ __all__ = [
     "HARD_CAPS",
     "MEDIA_TYPES",
     "SNIFF_BYTES",
+    "BatchClosedError",
+    "BatchNotFoundError",
+    "BatchStatus",
+    "BatchView",
     "Channel",
     "DecodeHandler",
     "DecodeRejected",
