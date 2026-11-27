@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import os
 from pathlib import Path
 
 from fastapi import APIRouter, Request
@@ -51,7 +53,7 @@ def test_build_app_checks_the_database_and_reports_ready(
     migrated: PgDatabase, tmp_path: Path
 ) -> None:
     kek = tmp_path / "kek"
-    kek.write_bytes(b"k" * 32)
+    kek.write_bytes(base64.b64encode(os.urandom(32)))
     settings = Settings(
         environment=Environment.TEST,
         database=migrated.settings,

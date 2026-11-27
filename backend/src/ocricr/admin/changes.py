@@ -15,7 +15,7 @@ API clients and review policy in later steps).
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -62,8 +62,9 @@ class ChangeKind(Protocol):
     propose_permission: Permission
     approve_permission: Permission
 
-    def fingerprint(self, conn: Connection) -> str:
-        """SHA-256 hex of the current state this kind changes, in the tenant's transaction."""
+    def fingerprint(self, conn: Connection, payload: BaseModel) -> str:
+        """SHA-256 hex of the current state the change touches, in the tenant's transaction:
+        a request goes stale when it differs at approval."""
         ...
 
     def validate(self, conn: Connection, payload: BaseModel) -> dict[str, Any]:
@@ -141,12 +142,22 @@ class ChangeRequests:
         )
 
     def propose(
-        self, tenant: TenantId, kind_name: str, payload: BaseModel, maker: UserId, reason: str
+        self,
+        tenant: TenantId,
+        kind_name: str,
+        payload: BaseModel,
+        maker: UserId,
+        reason: str,
+        before: Callable[[Connection], None] | None = None,
     ) -> ChangeView:
+        """``before`` runs first in the same transaction, e.g. to store the draft a request is
+        about, so draft and request exist together or not at all."""
         kind = self.kind(kind_name)
         reason = _text(reason, "reason")
         change_id = ChangeRequestId.new()
         with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            if before is not None:
+                before(conn)
             diff = kind.validate(conn, payload)
             row = conn.execute(
                 admin_change_requests.insert()
@@ -157,7 +168,7 @@ class ChangeRequests:
                     status=ChangeStatus.PENDING.value,
                     payload=payload.model_dump(mode="json"),
                     diff=diff,
-                    base_fingerprint=kind.fingerprint(conn),
+                    base_fingerprint=kind.fingerprint(conn, payload),
                     reason=reason,
                     maker=maker,
                     created_at=self.clock.now(),
@@ -243,14 +254,14 @@ class ChangeRequests:
             row = self._lock_pending(conn, change_id, kind.name)
             if row.maker == checker:
                 raise ChangeError(403, "maker_cannot_decide")
-            if kind.fingerprint(conn) != row.base_fingerprint:
+            payload = kind.payload_model.model_validate(row.payload)
+            if kind.fingerprint(conn, payload) != row.base_fingerprint:
                 closed = self._close(conn, change_id, ChangeStatus.STALE, checker)
                 self._event(
                     conn, AuditType.CHANGE_STALE, checker, change_id, Outcome.DENIED, "stale"
                 )
                 stale = True
             else:
-                payload = kind.payload_model.model_validate(row.payload)
                 kind.validate(conn, payload)
                 kind.apply(conn, payload, change_id, self.clock.now())
                 closed = self._close(conn, change_id, ChangeStatus.APPROVED, checker)

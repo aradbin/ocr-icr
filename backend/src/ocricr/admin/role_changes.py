@@ -48,7 +48,8 @@ class RoleMappingsChange:
     propose_permission: Permission = Permission.SYSTEM_ADMIN
     approve_permission: Permission = Permission.SYSTEM_ADMIN
 
-    def fingerprint(self, conn: Connection) -> str:
+    def fingerprint(self, conn: Connection, payload: BaseModel) -> str:
+        """All of the tenant's mappings: any change to them makes a pending request stale."""
         lines = sorted(f"{group}\t{role.value}" for group, role in _current(conn))
         return hashlib.sha256("\n".join(lines).encode()).hexdigest()
 

@@ -4,6 +4,8 @@
     ocricr-admin roles list --tenant ten_...
     ocricr-admin audit verify --tenant ten_... [--anchors anchors.jsonl]
     ocricr-admin partitions [--months 12]
+    ocricr-admin formdef validate FORM_DIR
+    ocricr-admin formdef bundle FORM_DIR --out bundle.json   # upload with POST /api/v1/forms
 
 Settings come from the ``OCRICR_*`` environment as for the services. ``roles bootstrap`` connects
 as the migration role (it writes what the application may only read) and works only on a tenant
@@ -18,6 +20,9 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+import yaml
+
+from ocricr.admin.forms import BundleError, bundle_from_directory, check_bundle
 from ocricr.admin.roles import BootstrapRefusedError, RoleMappings, bootstrap
 from ocricr.core import partitions
 from ocricr.core.audit import (
@@ -34,6 +39,7 @@ from ocricr.core.db import make_engine
 from ocricr.core.ids import TenantId
 from ocricr.core.log import configure_logging
 from ocricr.core.permissions import Role
+from ocricr.pipeline.api import CatalogError, load_catalog_form
 
 
 def _mapping(text: str) -> tuple[str, Role]:
@@ -75,6 +81,14 @@ def parser() -> argparse.ArgumentParser:
         type=Path,
         help="JSON lines from the log stream; its audit.anchor records are checked too",
     )
+    formdef = commands.add_parser("formdef", help="Form Definitions").add_subparsers(
+        dest="command", required=True
+    )
+    check = formdef.add_parser("validate", help="check a form directory")
+    check.add_argument("directory", type=Path)
+    pack = formdef.add_parser("bundle", help="validate and pack a form for upload")
+    pack.add_argument("directory", type=Path)
+    pack.add_argument("--out", type=Path, required=True)
     parts = commands.add_parser(
         "partitions", help="create the coming monthly partitions of every partitioned table"
     )
@@ -127,8 +141,36 @@ def _audit(args: argparse.Namespace, settings: Settings) -> int:
     return 1
 
 
+def _formdef(args: argparse.Namespace) -> int:
+    """Offline: no database. Decodes the templates as the pipeline will (catalog load), so a
+    broken image fails here, on the engineer's machine, not in a worker after approval."""
+    try:
+        bundle = bundle_from_directory(args.directory)
+        checked = check_bundle(bundle)
+        load_catalog_form(args.directory / "form.yaml")
+    except BundleError as exc:
+        sys.stderr.write(f"invalid: {exc.code}\n")
+        return 1
+    except (ValueError, OSError, CatalogError, yaml.YAMLError) as exc:
+        sys.stderr.write(f"invalid: {type(exc).__name__}\n")
+        return 1
+    definition = checked.definition
+    summary = (
+        f"{definition.form_id} {definition.version}: {len(definition.pages)} page(s), "
+        f"{len(definition.fields)} field(s), definition {checked.definition_sha256[:12]}"
+    )
+    if args.command == "bundle":
+        args.out.write_text(bundle.model_dump_json(), encoding="utf-8")
+        sys.stdout.write(f"bundled {summary} -> {args.out}\n")
+    else:
+        sys.stdout.write(f"valid: {summary}\n")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parser().parse_args(argv)
+    if args.area == "formdef":
+        return _formdef(args)
     settings = load_settings()
     configure_logging(level=settings.logging.level, strict=settings.log_strict)
     if args.area == "audit":

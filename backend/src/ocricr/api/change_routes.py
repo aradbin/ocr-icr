@@ -12,17 +12,29 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy import Connection
+from starlette.concurrency import run_in_threadpool
 
 from ocricr.admin.api import (
+    MAX_BUNDLE_BYTES,
+    BundleError,
     ChangeError,
     ChangeRequests,
     ChangeStatus,
     ChangeView,
+    FormBundle,
+    FormPublishPayload,
+    FormRef,
+    FormRegistry,
+    RegisteredForm,
     RoleMappings,
     RoleMappingsPayload,
+    check_bundle,
 )
 from ocricr.api.auth import require_recent_auth
+from ocricr.api.db import transaction
 from ocricr.api.pagination import Page, PageParams, page_params
 from ocricr.api.problems import ApiError
 from ocricr.api.security import Principal, requires
@@ -155,9 +167,70 @@ def list_role_mappings(
     return [RoleMappingOut(group=group, role=role) for group, role in mappings]
 
 
-# ---------------------------------------------------------------- role mappings
+# ---------------------------------------------------------------- decisions, per change type
 
-_KIND = "role_mappings"
+
+def decision_routes(kind: str, slug: str, decide: Permission, maker: Permission) -> None:
+    """Approve, reject and withdraw routes for one change type: one permission each.
+
+    The permission is declared in the decorator, not as an annotation: annotations are evaluated
+    against module globals, where the factory's arguments don't exist, and the startup check
+    (ADR 0037) refuses routes whose declaration went missing.
+    """
+
+    @router.post(
+        f"/change-requests/{slug}/{{change_id}}/approve",
+        name=f"approve_{kind}",
+        dependencies=[requires(decide)],
+    )
+    def approve(request: Request, change_id: str) -> ChangeRequestOut:
+        principal: Principal = request.state.principal
+        _recent(request, principal)
+        view: ChangeView = _run(
+            _service(request).approve,
+            principal.tenant,
+            kind,
+            _change_id(change_id),
+            _user(principal),
+        )
+        return _out(view)
+
+    @router.post(
+        f"/change-requests/{slug}/{{change_id}}/reject",
+        name=f"reject_{kind}",
+        dependencies=[requires(decide)],
+    )
+    def reject(request: Request, change_id: str, body: Decision) -> ChangeRequestOut:
+        principal: Principal = request.state.principal
+        _recent(request, principal)
+        view: ChangeView = _run(
+            _service(request).reject,
+            principal.tenant,
+            kind,
+            _change_id(change_id),
+            _user(principal),
+            body.note,
+        )
+        return _out(view)
+
+    @router.post(
+        f"/change-requests/{slug}/{{change_id}}/withdraw",
+        name=f"withdraw_{kind}",
+        dependencies=[requires(maker)],
+    )
+    def withdraw(request: Request, change_id: str) -> ChangeRequestOut:
+        principal: Principal = request.state.principal
+        view: ChangeView = _run(
+            _service(request).withdraw,
+            principal.tenant,
+            kind,
+            _change_id(change_id),
+            _user(principal),
+        )
+        return _out(view)
+
+
+# ---------------------------------------------------------------- role mappings
 
 
 @router.post("/change-requests/role-mappings", status_code=201)
@@ -168,50 +241,162 @@ def propose_role_mappings(
 ) -> ChangeRequestOut:
     payload = RoleMappingsPayload(add=body.add, remove=body.remove)
     view: ChangeView = _run(
-        _service(request).propose, principal.tenant, _KIND, payload, _user(principal), body.reason
-    )
-    return _out(view)
-
-
-@router.post("/change-requests/role-mappings/{change_id}/approve")
-def approve_role_mappings(
-    request: Request,
-    change_id: str,
-    principal: Annotated[Principal, requires(Permission.SYSTEM_ADMIN)],
-) -> ChangeRequestOut:
-    _recent(request, principal)
-    view: ChangeView = _run(
-        _service(request).approve, principal.tenant, _KIND, _change_id(change_id), _user(principal)
-    )
-    return _out(view)
-
-
-@router.post("/change-requests/role-mappings/{change_id}/reject")
-def reject_role_mappings(
-    request: Request,
-    change_id: str,
-    body: Decision,
-    principal: Annotated[Principal, requires(Permission.SYSTEM_ADMIN)],
-) -> ChangeRequestOut:
-    _recent(request, principal)
-    view: ChangeView = _run(
-        _service(request).reject,
+        _service(request).propose,
         principal.tenant,
-        _KIND,
-        _change_id(change_id),
+        "role_mappings",
+        payload,
         _user(principal),
-        body.note,
+        body.reason,
     )
     return _out(view)
 
 
-@router.post("/change-requests/role-mappings/{change_id}/withdraw")
-def withdraw_role_mappings(
-    request: Request,
-    change_id: str,
-    principal: Annotated[Principal, requires(Permission.SYSTEM_ADMIN)],
+decision_routes("role_mappings", "role-mappings", Permission.SYSTEM_ADMIN, Permission.SYSTEM_ADMIN)
+
+
+# ---------------------------------------------------------------- Form Definitions
+
+
+class FormOut(BaseModel):
+    form_id: str
+    version: str
+    status: str
+    definition_sha256: str
+    submitted_by: str
+    submitted_at: datetime
+    published_at: datetime | None
+    retired_at: datetime | None
+
+
+class FormDetail(FormOut):
+    definition_yaml: str
+
+
+class FormUpload(FormBundle):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class FormRetireProposal(FormRef):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+def _form_out(form: RegisteredForm, cls: type[FormOut] = FormOut, **extra: Any) -> Any:
+    return cls(
+        form_id=form.form_id,
+        version=form.version,
+        status=form.status,
+        definition_sha256=form.definition_sha256,
+        submitted_by=str(form.submitted_by),
+        submitted_at=form.submitted_at,
+        published_at=form.published_at,
+        retired_at=form.retired_at,
+        **extra,
+    )
+
+
+def _registry(request: Request) -> FormRegistry:
+    registry: FormRegistry | None = request.app.state.forms
+    if registry is None:
+        raise ApiError(503, "not_ready")
+    return registry
+
+
+async def _read_capped(request: Request, limit: int) -> bytes:
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > limit:
+        raise ApiError(413, "content_too_large")
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            raise ApiError(413, "content_too_large")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+@router.post(
+    "/forms",
+    status_code=201,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {"application/json": {"schema": FormUpload.model_json_schema()}},
+        }
+    },
+)
+async def submit_form(
+    request: Request, principal: Annotated[Principal, requires(Permission.CONFIG_PROPOSE)]
 ) -> ChangeRequestOut:
+    """Upload a Form Definition bundle (``ocricr-admin formdef bundle``): it is stored as a draft
+    and a request to publish it is opened, together."""
+    data = await _read_capped(request, MAX_BUNDLE_BYTES)
+    try:
+        upload = FormUpload.model_validate_json(data)
+    except ValidationError as exc:
+        raise RequestValidationError(exc.errors()) from None
+    try:
+        checked = check_bundle(upload)
+    except BundleError as exc:
+        raise ApiError(422, exc.code) from None
+    registry, service, maker = _registry(request), _service(request), _user(principal)
+    now = request.app.state.clock.now()
+    payload = FormPublishPayload(
+        form_id=checked.definition.form_id,
+        version=checked.definition.version,
+        definition_sha256=checked.definition_sha256,
+    )
+
+    def store_draft(conn: Connection) -> None:
+        registry.store_draft(conn, checked, maker, now)
+
+    view: ChangeView = await run_in_threadpool(
+        _run, service.propose, principal.tenant, "form_publish", payload, maker, upload.reason,
+        store_draft,
+    )  # fmt: skip
+    return _out(view)
+
+
+@router.get("/forms")
+def list_forms(
+    request: Request, principal: Annotated[Principal, requires(Permission.CONFIG_READ)]
+) -> list[FormOut]:
+    with transaction(request) as conn:
+        forms = _registry(request).forms(conn)
+    return [_form_out(f) for f in forms]
+
+
+@router.get("/forms/{form_id}/{version}")
+def get_form(
+    request: Request,
+    form_id: str,
+    version: str,
+    principal: Annotated[Principal, requires(Permission.CONFIG_READ)],
+) -> FormDetail:
+    with transaction(request) as conn:
+        form, text = _run(_registry(request).get, conn, form_id, version)
+    detail: FormDetail = _form_out(form, FormDetail, definition_yaml=text)
+    return detail
+
+
+@router.post("/change-requests/form-retire", status_code=201)
+def propose_form_retire(
+    request: Request,
+    body: FormRetireProposal,
+    principal: Annotated[Principal, requires(Permission.CONFIG_PROPOSE)],
+) -> ChangeRequestOut:
+    payload = FormRef(form_id=body.form_id, version=body.version)
     view: ChangeView = _run(
-        _service(request).withdraw, principal.tenant, _KIND, _change_id(change_id), _user(principal)
+        _service(request).propose,
+        principal.tenant,
+        "form_retire",
+        payload,
+        _user(principal),
+        body.reason,
     )
     return _out(view)
+
+
+decision_routes(
+    "form_publish", "form-publish", Permission.CONFIG_APPROVE, Permission.CONFIG_PROPOSE
+)
+decision_routes("form_retire", "form-retire", Permission.CONFIG_APPROVE, Permission.CONFIG_PROPOSE)
