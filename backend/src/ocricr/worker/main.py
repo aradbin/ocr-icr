@@ -13,11 +13,12 @@ from types import FrameType
 from prometheus_client import CollectorRegistry, start_http_server
 from sqlalchemy import Engine
 
-from ocricr.core.audit import anchor_all, check_horizon
+from ocricr.core.audit import anchor_all
 from ocricr.core.clock import SystemClock
 from ocricr.core.config import Settings, load_settings
 from ocricr.core.db import check_app_role, check_database_encoding, make_engine
 from ocricr.core.log import configure_logging, get_logger
+from ocricr.core.partitions import check_horizons
 from ocricr.worker.metrics import QueueCollector
 from ocricr.worker.runner import Worker, WorkerMetrics
 from ocricr.worker.wiring import build_services, handlers
@@ -42,7 +43,7 @@ def build_worker(settings: Settings, registry: CollectorRegistry) -> tuple[Worke
 
 def anchor_loop(engine: Engine, stop: threading.Event, interval: float) -> None:
     """Every ``interval`` seconds: write each tenant's audit chain head to the log stream and
-    check the partition horizon (ADR 0028). Errors are logged, never fatal."""
+    check the partition horizons (ADR 0028). Errors are logged, never fatal."""
     while not stop.wait(interval):
         anchor_once(engine)
 
@@ -50,7 +51,7 @@ def anchor_loop(engine: Engine, stop: threading.Event, interval: float) -> None:
 def anchor_once(engine: Engine) -> None:
     try:
         anchor_all(engine)
-        check_horizon(engine, SystemClock().now())
+        check_horizons(engine, SystemClock().now())
     except Exception as exc:  # noqa: BLE001 - anchoring must not stop the worker
         log.error("audit.anchor_failed", exc=exc)
 

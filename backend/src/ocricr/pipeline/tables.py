@@ -50,7 +50,7 @@ pipeline_documents = Table(
 pipeline_document_events = Table(
     "pipeline_document_events",
     metadata,
-    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("id", BigInteger, Identity(always=True), nullable=False),
     Column("tenant_id", TypedId(TenantId), nullable=False),
     Column("document_id", TypedId(DocumentId), nullable=False),
     Column("from_state", String(16)),
@@ -58,14 +58,16 @@ pipeline_document_events = Table(
     Column("reason", String(128)),
     Column("actor", String(128), nullable=False),
     Column("at", DateTime(timezone=True), nullable=False),
+    PrimaryKeyConstraint("id", "at"),
     Index("ix_pipeline_document_events_document", "document_id", "id"),
+    postgresql_partition_by="RANGE (at)",
     comment="Every document state transition, in order (BUILD_PLAN 2.5).",
 )
 
 pipeline_stage_runs = Table(
     "pipeline_stage_runs",
     metadata,
-    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("id", BigInteger, Identity(always=True), nullable=False),
     Column("tenant_id", TypedId(TenantId), nullable=False),
     Column("document_id", TypedId(DocumentId), nullable=False),
     Column("job_id", TypedId(JobId)),
@@ -78,7 +80,9 @@ pipeline_stage_runs = Table(
     Column("finished_at", DateTime(timezone=True), nullable=False),
     CheckConstraint("outcome IN ('succeeded', 'retry', 'dead')", name="outcome"),
     CheckConstraint("finished_at >= started_at", name="timing"),
+    PrimaryKeyConstraint("id", "started_at"),
     Index("ix_pipeline_stage_runs_document", "document_id", "id"),
+    postgresql_partition_by="RANGE (started_at)",
     comment="Timing of every stage run per document (StageRun in results; BUILD_PLAN 6.2).",
 )
 
