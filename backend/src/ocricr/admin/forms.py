@@ -24,15 +24,16 @@ from typing import Any, Final
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import Connection, delete, select, update
+from sqlalchemy import Connection, Engine, delete, select, update
 
 from ocricr.admin.changes import ChangeError
 from ocricr.admin.tables import admin_form_definitions
+from ocricr.core.db import tenant_transaction
 from ocricr.core.ids import ChangeRequestId, TenantId, UserId
 from ocricr.core.permissions import Permission
 from ocricr.core.schemas.formdef import FormDefinition, parse_form_definition
 from ocricr.core.storage import ObjectExistsError, ObjectKey, ObjectStore
-from ocricr.core.tenancy import require_tenant
+from ocricr.core.tenancy import require_tenant, tenant_scope
 
 MAX_TEMPLATE_BYTES: Final = 15 * 1024 * 1024
 MAX_BUNDLE_BYTES: Final = 60 * 1024 * 1024
@@ -201,8 +202,9 @@ class FormRegistry:
 
     def package(
         self, conn: Connection, tenant: TenantId, *, statuses: tuple[str, ...]
-    ) -> list[tuple[str, dict[str, bytes]]]:
-        """YAML and template bytes (by path) of the forms in ``statuses``, for the catalog."""
+    ) -> list[tuple[str, str, dict[str, bytes]]]:
+        """(status, YAML, template bytes by path) of the forms in ``statuses``, for the catalog.
+        Template bytes are checked against their recorded SHA-256."""
         rows = conn.execute(
             select(admin_form_definitions).where(admin_form_definitions.c.status.in_(statuses))
         ).all()
@@ -212,8 +214,36 @@ class FormRegistry:
             for template in row.templates:
                 if hashlib.sha256(files[template["path"]]).hexdigest() != template["sha256"]:
                     raise ChangeError(500, "template_integrity")
-            out.append((row.definition_yaml, files))
+            out.append((row.status, row.definition_yaml, files))
         return out
+
+
+class FormRegistrySource:
+    """The pipeline's ``FormSource``: published and retired forms of a tenant (step 12c)."""
+
+    _STATUSES: Final = ("published", "retired")
+
+    def __init__(self, engine: Engine, registry: FormRegistry) -> None:
+        self.engine, self.registry = engine, registry
+
+    def revision(self, tenant: TenantId) -> str:
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            rows = conn.execute(
+                select(
+                    admin_form_definitions.c.form_id,
+                    admin_form_definitions.c.version,
+                    admin_form_definitions.c.status,
+                    admin_form_definitions.c.definition_sha256,
+                )
+                .where(admin_form_definitions.c.status.in_(self._STATUSES))
+                .order_by(admin_form_definitions.c.form_id, admin_form_definitions.c.version)
+            ).all()
+        lines = "\n".join("\t".join(r) for r in rows)
+        return hashlib.sha256(lines.encode()).hexdigest()
+
+    def packages(self, tenant: TenantId) -> list[tuple[str, str, dict[str, bytes]]]:
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            return self.registry.package(conn, tenant, statuses=self._STATUSES)
 
 
 # ---------------------------------------------------------------- change types

@@ -6,6 +6,7 @@
     ocricr-admin partitions [--months 12]
     ocricr-admin formdef validate FORM_DIR
     ocricr-admin formdef bundle FORM_DIR --out bundle.json   # upload with POST /api/v1/forms
+    ocricr-admin formdef preview FORM_DIR --out preview.html [--scan PAGE=FILE ...]
 
 Settings come from the ``OCRICR_*`` environment as for the services. ``roles bootstrap`` connects
 as the migration role (it writes what the application may only read) and works only on a tenant
@@ -15,12 +16,16 @@ without mappings. Output never contains personal data.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+import numpy as np
 import yaml
+from numpy.typing import NDArray
+from PIL import Image
 
 from ocricr.admin.forms import BundleError, bundle_from_directory, check_bundle
 from ocricr.admin.roles import BootstrapRefusedError, RoleMappings, bootstrap
@@ -39,7 +44,14 @@ from ocricr.core.db import make_engine
 from ocricr.core.ids import TenantId
 from ocricr.core.log import configure_logging
 from ocricr.core.permissions import Role
-from ocricr.pipeline.api import CatalogError, load_catalog_form
+from ocricr.ingestion.api import (
+    DEFAULT_LIMITS,
+    SNIFF_BYTES,
+    DecodeRejected,
+    SandboxDecoder,
+    detect_kind,
+)
+from ocricr.pipeline.api import CatalogError, load_catalog_form, render_preview
 
 
 def _mapping(text: str) -> tuple[str, Role]:
@@ -51,6 +63,25 @@ def _mapping(text: str) -> tuple[str, Role]:
     except ValueError:
         roles = ", ".join(r.value for r in Role)
         raise argparse.ArgumentTypeError(f"unknown role; one of {roles}") from None
+
+
+def _scan(text: str) -> tuple[int, Path]:
+    page, sep, path = text.partition("=")
+    if not sep or not page.isdigit():
+        raise argparse.ArgumentTypeError("use PAGE=FILE, e.g. 1=scan.png")
+    return int(page), Path(path)
+
+
+def _decode_scan(path: Path) -> tuple[NDArray[np.uint8], float]:
+    """Untrusted bytes: through the sandboxed decoder like any upload (ADR 0022)."""
+    data = path.read_bytes()
+    kind = detect_kind(data[:SNIFF_BYTES])
+    if kind is None:
+        raise BundleError("scan_type_unsupported")
+    page = next(iter(SandboxDecoder().decode(data, kind, DEFAULT_LIMITS)))
+    with Image.open(io.BytesIO(page.png), formats=["PNG"]) as image:
+        gray = np.asarray(image.convert("L"), dtype=np.uint8)
+    return gray, page.dpi_x or 300.0
 
 
 def _tenant(text: str) -> TenantId:
@@ -89,6 +120,17 @@ def parser() -> argparse.ArgumentParser:
     pack = formdef.add_parser("bundle", help="validate and pack a form for upload")
     pack.add_argument("directory", type=Path)
     pack.add_argument("--out", type=Path, required=True)
+    show = formdef.add_parser("preview", help="draw the layout on templates and sample scans")
+    show.add_argument("directory", type=Path)
+    show.add_argument("--out", type=Path, required=True)
+    show.add_argument(
+        "--scan",
+        type=_scan,
+        action="append",
+        default=[],
+        metavar="PAGE=FILE",
+        help="a sample scan of that page (decoded in the sandbox, then registered)",
+    )
     parts = commands.add_parser(
         "partitions", help="create the coming monthly partitions of every partitioned table"
     )
@@ -155,6 +197,16 @@ def _formdef(args: argparse.Namespace) -> int:
         sys.stderr.write(f"invalid: {type(exc).__name__}\n")
         return 1
     definition = checked.definition
+    if args.command == "preview":
+        form = load_catalog_form(args.directory / "form.yaml")
+        try:
+            scans = [(number, *_decode_scan(path)) for number, path in args.scan]
+        except (BundleError, DecodeRejected, OSError, StopIteration) as exc:
+            sys.stderr.write(f"scan refused: {getattr(exc, 'code', type(exc).__name__)}\n")
+            return 1
+        args.out.write_text(render_preview(form, scans), encoding="utf-8")
+        sys.stdout.write(f"preview of {definition.form_id} {definition.version} -> {args.out}\n")
+        return 0
     summary = (
         f"{definition.form_id} {definition.version}: {len(definition.pages)} page(s), "
         f"{len(definition.fields)} field(s), definition {checked.definition_sha256[:12]}"

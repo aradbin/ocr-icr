@@ -100,9 +100,13 @@ class IngestionSettings(BaseModel):
 class PipelineSettings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    forms_source: Literal["registry", "directory"] = "registry"
+    """Published Form Definitions come from the registry (maker-checker, ADR 0029); a directory
+    of ``<form>/form.yaml`` is for development and tests only."""
     forms_dir: Path = Path("/var/lib/ocricr/forms")
-    """Published Form Definitions (``<form>/form.yaml`` and templates) until the registry with
-    maker-checker publishing replaces this directory (Phase 1 step 12)."""
+    """With ``forms_source = "directory"``: every ``*/form.yaml`` below, for all tenants."""
+    forms_refresh_seconds: float = Field(default=30.0, ge=1.0, le=3600.0)
+    """How soon workers see a newly published or retired form."""
 
 
 class WorkerSettings(BaseModel):

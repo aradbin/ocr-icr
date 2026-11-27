@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from sqlalchemy import Engine
 
+from ocricr.admin.api import FormRegistry, FormRegistrySource
 from ocricr.core.clock import Clock
 from ocricr.core.config import Environment, Settings
 from ocricr.core.crypto import DataKeyRing, ValueCipher
@@ -32,6 +33,7 @@ from ocricr.pipeline.api import (
     PreprocessHandler,
     QaHandler,
     RegisterHandler,
+    RegistryFormCatalog,
 )
 from ocricr.recognition.api import Recognizers, default_recognizers
 
@@ -66,7 +68,16 @@ def build_services(settings: Settings, engine: Engine, clock: Clock) -> Services
     queue = PostgresJobQueue(engine, clock)
     cipher = ValueCipher(keys)
     intake = Intake(engine, store, queue, cipher, clock)
-    catalog = DirectoryFormCatalog(settings.pipeline.forms_dir)
+    catalog: FormCatalog
+    if settings.pipeline.forms_source == "directory":
+        if settings.environment is Environment.PROD:
+            raise WiringError("pipeline.forms_source 'directory' is refused in production")
+        catalog = DirectoryFormCatalog(settings.pipeline.forms_dir)
+    else:
+        catalog = RegistryFormCatalog(
+            FormRegistrySource(engine, FormRegistry(store)),
+            refresh_seconds=settings.pipeline.forms_refresh_seconds,
+        )
     return Services(
         store, keys, queue, intake, build_decoder(settings), catalog, cipher, default_recognizers()
     )

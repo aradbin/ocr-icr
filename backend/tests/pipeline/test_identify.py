@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from ocricr.core.ids import TenantId
 from ocricr.pipeline.catalog import CatalogError, CatalogForm, DirectoryFormCatalog
 from ocricr.pipeline.identify import IdentifyOutcome, Method, identify, read_qr_codes
 from ocricr.pipeline.quality import assess, normalize
@@ -23,7 +24,7 @@ FORM = ("demo_bank.aof_individual", "1.0.0")
 
 @cache
 def forms() -> tuple[CatalogForm, ...]:
-    return tuple(DirectoryFormCatalog(FORMS).forms())
+    return tuple(DirectoryFormCatalog(FORMS).forms(TenantId.new()))
 
 
 @cache

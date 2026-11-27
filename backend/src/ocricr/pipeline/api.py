@@ -8,6 +8,9 @@ from ocricr.pipeline.catalog import (
     CatalogForm,
     DirectoryFormCatalog,
     FormCatalog,
+    FormSource,
+    RegistryFormCatalog,
+    catalog_form,
     load_catalog_form,
 )
 from ocricr.pipeline.documents import (
@@ -25,6 +28,7 @@ from ocricr.pipeline.pages import (
     PageStatus,
     PageView,
 )
+from ocricr.pipeline.preview import render_preview
 from ocricr.pipeline.quality import QaThresholds
 from ocricr.pipeline.routing import DocumentFailureRouting
 from ocricr.pipeline.stages import (
@@ -49,6 +53,7 @@ __all__ = [
     "FieldCropView",
     "FieldCrops",
     "FormCatalog",
+    "FormSource",
     "IdentifyHandler",
     "PageNotFoundError",
     "PageRecord",
@@ -59,7 +64,10 @@ __all__ = [
     "QaHandler",
     "QaThresholds",
     "RegisterHandler",
+    "RegistryFormCatalog",
     "TransactionalQueue",
+    "catalog_form",
     "crop_key",
     "load_catalog_form",
+    "render_preview",
 ]
