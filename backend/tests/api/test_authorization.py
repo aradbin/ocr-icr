@@ -12,8 +12,7 @@ create such an object in another tenant; the test fails for any that are not.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
-from typing import Any
+from datetime import UTC, datetime
 
 import pytest
 from fastapi import FastAPI, Request
@@ -28,11 +27,22 @@ from ocricr.core.permissions import Role, permissions_for
 
 TENANT = TenantId.new()
 
-CROSS_TENANT_CASES: dict[tuple[str, str], Callable[..., Any]] = {}
-"""(method, path) -> factory creating the object in another tenant; filled as routes with object
-IDs are added (review, documents, pages, ...)."""
+CROSS_TENANT_CASES: dict[tuple[str, str], str] = {
+    ("GET", "/api/v1/change-requests/{change_id}"): "db/test_change_requests.py",
+    ("POST", "/api/v1/change-requests/role-mappings/{change_id}/approve"): (
+        "db/test_change_requests.py"
+    ),
+    ("POST", "/api/v1/change-requests/role-mappings/{change_id}/reject"): (
+        "db/test_change_requests.py"
+    ),
+    ("POST", "/api/v1/change-requests/role-mappings/{change_id}/withdraw"): (
+        "db/test_change_requests.py"
+    ),
+}
+"""(method, path) -> the test module that calls the route with another tenant's object and expects
+404 (it checks it covers exactly its entries here)."""
 
-_PARAM = re.compile(r":([A-Za-z_][A-Za-z0-9_]*)")
+_PARAM = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)(?::[^}]*)?\}")
 
 
 class RoleAuthenticator:
@@ -42,8 +52,12 @@ class RoleAuthenticator:
     def authenticate(self, request: Request) -> Principal | None:
         if self.role is None:
             return None
-        return Principal(
-            UserId.new(), TENANT, permissions_for(frozenset({self.role})), SessionId.new(), None
+        return Principal(  # freshly signed in: re-authentication checks pass
+            UserId.new(),
+            TENANT,
+            permissions_for(frozenset({self.role})),
+            SessionId.new(),
+            datetime.now(UTC),
         )
 
 
@@ -95,6 +109,11 @@ def test_each_role_gets_exactly_what_its_permissions_allow(
 def test_without_a_principal_every_protected_route_is_401(route: RouteRequirement) -> None:
     application, _ = app()
     assert _call(TestClient(application, raise_server_exceptions=False), route) == 401
+
+
+def test_the_path_pattern_finds_parameters() -> None:
+    assert _PARAM.findall("/api/v1/change-requests/{change_id}/approve") == ["change_id"]
+    assert _path(RouteRequirement(("GET",), "/a/{x_id}/b", Access.PUBLIC, None)) == "/a/x/b"
 
 
 def test_routes_with_object_ids_have_cross_tenant_cases() -> None:

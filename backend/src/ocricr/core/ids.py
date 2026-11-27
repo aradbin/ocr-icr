@@ -149,6 +149,10 @@ class SessionId(EntityId):
     prefix = "ses"
 
 
+class ChangeRequestId(EntityId):
+    prefix = "chg"
+
+
 class UploadId(EntityId):
     """One received file (a batch holds many)."""
 

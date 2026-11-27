@@ -14,9 +14,10 @@ from sqlalchemy import (
     Table,
     UniqueConstraint,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 
 from ocricr.core.db import TypedId, metadata
-from ocricr.core.ids import SessionId, TenantId, UserId
+from ocricr.core.ids import ChangeRequestId, SessionId, TenantId, UserId
 
 admin_users = Table(
     "admin_users",
@@ -87,5 +88,37 @@ admin_role_mappings = Table(
     comment=(
         "Which IdP groups hold which role, per tenant. The application may only read it: "
         "changes go through maker-checker (step 12) or the first-install bootstrap."
+    ),
+)
+
+_CHANGE_STATES = "'pending', 'approved', 'rejected', 'withdrawn', 'stale'"
+
+admin_change_requests = Table(
+    "admin_change_requests",
+    metadata,
+    Column("id", TypedId(ChangeRequestId), primary_key=True),
+    Column("tenant_id", TypedId(TenantId), nullable=False),
+    Column("kind", String(32), nullable=False),
+    Column("status", String(16), nullable=False),
+    Column("payload", JSONB, nullable=False),
+    Column("diff", JSONB, nullable=False),
+    Column("base_fingerprint", String(64), nullable=False),
+    Column("reason", String(500), nullable=False),
+    Column("maker", TypedId(UserId), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("decided_by", TypedId(UserId)),
+    Column("decided_at", DateTime(timezone=True)),
+    Column("decision_note", String(500)),
+    CheckConstraint(f"status IN ({_CHANGE_STATES})", name="status"),
+    CheckConstraint(
+        "(status = 'pending') = (decided_at IS NULL) "
+        "AND (status = 'pending') = (decided_by IS NULL)",
+        name="decided",
+    ),
+    CheckConstraint("status <> 'approved' OR decided_by <> maker", name="four_eyes"),
+    Index("ix_admin_change_requests_status", "tenant_id", "status", "created_at"),
+    comment=(
+        "Maker-checker change requests (ADR 0029): proposed configuration change, its diff and "
+        "the fingerprint of what it was based on. Approval applies it in the same transaction."
     ),
 )

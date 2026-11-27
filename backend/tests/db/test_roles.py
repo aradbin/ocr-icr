@@ -63,12 +63,13 @@ def test_mappings_are_tenant_scoped(owner: Engine, app_engine: Engine) -> None:
 @pytest.mark.parametrize(
     "statement",
     [
-        "INSERT INTO admin_role_mappings VALUES (:t, 'g', 'system_admin', now(), 'me')",
-        "DELETE FROM admin_role_mappings",
         "UPDATE admin_role_mappings SET role = 'system_admin'",
+        "TRUNCATE admin_role_mappings",
     ],
 )
-def test_the_application_role_cannot_change_mappings(app_engine: Engine, statement: str) -> None:
+def test_the_application_role_cannot_rewrite_mappings(app_engine: Engine, statement: str) -> None:
+    """Insert and delete are granted for approved change requests only (ADR 0029); nothing
+    rewrites a mapping in place, and nothing empties the table."""
     tenant = TenantId.new()
     with (
         pytest.raises(DBAPIError) as caught,

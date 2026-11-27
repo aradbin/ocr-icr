@@ -51,6 +51,13 @@ class AuditType(StrEnum):
     REAUTHENTICATED = "auth.reauthenticated"
     SESSION_EXPIRED = "auth.session_expired"
     ROLES_BOOTSTRAPPED = "admin.roles_bootstrapped"
+    CHANGE_PROPOSED = "change.proposed"
+    CHANGE_APPROVED = "change.approved"
+    """The change was applied in the same transaction."""
+    CHANGE_REJECTED = "change.rejected"
+    CHANGE_WITHDRAWN = "change.withdrawn"
+    CHANGE_STALE = "change.stale"
+    """Approval refused: what the request was based on changed meanwhile."""
     AUDIT_VERIFIED = "audit.verified"
 
 

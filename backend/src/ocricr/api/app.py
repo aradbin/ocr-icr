@@ -9,19 +9,21 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Any, Final
 
 from fastapi import APIRouter, FastAPI
 from prometheus_client import CollectorRegistry
 from sqlalchemy import Engine
 
+from ocricr.admin.api import ChangeRequests, change_kinds
 from ocricr.api import db, health, problems
 from ocricr.api.middleware import ApiMetrics, RequestContext
 from ocricr.api.problems import Problem
 from ocricr.api.ratelimit import RateLimiter
 from ocricr.api.security import Authenticator, NoAuthenticator, check_routes, route_templates
 from ocricr.core.audit import AuditLog
-from ocricr.core.clock import SystemClock
+from ocricr.core.clock import Clock, SystemClock
 
 API_PREFIX: Final = "/api/v1"
 API_VERSION: Final = "0.1.0"
@@ -55,6 +57,9 @@ class ApiConfig:
     auth: Any = None
     """``auth.AuthContext`` for the sign-in routes; None if sign-in is not configured."""
     audit: AuditLog = field(default_factory=lambda: AuditLog(SystemClock()))
+    clock: Clock = field(default_factory=SystemClock)
+    reauth_window: timedelta = timedelta(minutes=5)
+    """Approving changes and other sensitive actions need a sign-in this recent (ADR 0026)."""
 
 
 def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
@@ -74,6 +79,13 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
     app.state.max_page_size = config.max_page_size
     app.state.auth = config.auth
     app.state.audit = config.audit
+    app.state.clock = config.clock
+    app.state.reauth_window = config.reauth_window
+    app.state.changes = (
+        ChangeRequests(config.engine, config.clock, config.audit, change_kinds())
+        if config.engine is not None
+        else None
+    )
     problems.install(app)
     db.install(app)
     app.include_router(health.router)
@@ -92,6 +104,6 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
 
 def routers() -> Sequence[APIRouter]:
     """The feature routers of this release."""
-    from ocricr.api import audit_routes, auth
+    from ocricr.api import audit_routes, auth, change_routes
 
-    return (auth.router, audit_routes.router)
+    return (auth.router, audit_routes.router, change_routes.router)

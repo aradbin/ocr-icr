@@ -105,6 +105,9 @@ Kernel conventions (ADR 0012):
   `SandboxDecoder`, ADR 0022), never in the API or worker process.
 - Personal data at rest goes through `EncryptedObjectStore` (objects) or `ValueCipher` (database
   values), ADR 0021. Secrets are read from files (`ocricr.core.secrets`), never env variables.
+- Configuration that needs four eyes (role mappings, Form Definitions, sources, destinations, API
+  clients, review policy, thresholds) changes only through a `ChangeKind` in maker-checker
+  (`admin.ChangeRequests`, ADR 0029), never by direct writes.
 - Security-relevant actions (views of content, changes, decisions, sign-ins) append a
   `core.audit.AuditEvent` in the same transaction as the action (ADR 0028). No field values in
   events: typed IDs, constant reason codes and outcomes only.
