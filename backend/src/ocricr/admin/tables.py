@@ -8,17 +8,26 @@ from sqlalchemy import (
     Column,
     DateTime,
     Index,
+    Integer,
     LargeBinary,
     PrimaryKeyConstraint,
     String,
     Table,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 
 from ocricr.core.db import TypedId, metadata
-from ocricr.core.ids import ApiClientId, ChangeRequestId, SessionId, TenantId, UserId
+from ocricr.core.ids import (
+    ApiClientId,
+    ChangeRequestId,
+    SessionId,
+    SourceId,
+    TenantId,
+    UserId,
+)
 
 admin_users = Table(
     "admin_users",
@@ -173,5 +182,37 @@ admin_api_clients = Table(
     comment=(
         "Machine clients for ingestion (ADR 0038): a SHA-256 of the token secret only; the "
         "token is sealed until its one pickup by the maker of the approved request."
+    ),
+)
+
+admin_ingestion_sources = Table(
+    "admin_ingestion_sources",
+    metadata,
+    Column("id", TypedId(SourceId), primary_key=True),
+    Column("tenant_id", TypedId(TenantId), nullable=False),
+    Column("name", String(100), nullable=False),
+    Column("kind", String(16), nullable=False),
+    Column("folder", String(255), nullable=False),
+    Column("form_hint", String(64)),
+    Column("max_pending_pages", Integer, nullable=False),
+    Column("after_success", String(8), nullable=False),
+    Column("status", String(16), nullable=False),
+    Column("changed_by", TypedId(ChangeRequestId), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    CheckConstraint("kind IN ('watched_folder')", name="kind"),
+    CheckConstraint("status IN ('active', 'disabled')", name="status"),
+    CheckConstraint("after_success IN ('move', 'delete')", name="after_success"),
+    CheckConstraint("max_pending_pages > 0", name="max_pending_pages"),
+    Index(
+        "ix_admin_ingestion_sources_active_folder",
+        "tenant_id",
+        "folder",
+        unique=True,
+        postgresql_where=text("status = 'active'"),
+    ),
+    comment=(
+        "Ingestion sources (ADR 0039): watched folders below <watch_root>/<tenant id>/, "
+        "changed only through change requests."
     ),
 )

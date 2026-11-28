@@ -121,6 +121,8 @@ Kernel conventions (ADR 0012):
   recognizers pass `backend/tests/recognition/` (ADR 0036).
 - Machine clients authenticate with API client bearer tokens (ADR 0038) and may only upload. Upload
   file names travel in the `X-File-Name` header, never the URL, and are stored only sealed.
+- Watched-folder sources (ADR 0039) name folders relative to `<ingestion.watch_root>/<tenant id>/`,
+  never absolute paths; only the worker holding `WatchLeader` touches the folders.
 
 Database (ADR 0020): SQLAlchemy Core, no ORM. Each module defines its tables in its own `tables`
 module, prefixed with the module name. Migrations in `backend/migrations/` spell out their DDL, name

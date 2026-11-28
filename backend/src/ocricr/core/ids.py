@@ -157,6 +157,10 @@ class ApiClientId(EntityId):
     prefix = "cli"
 
 
+class SourceId(EntityId):
+    prefix = "src"
+
+
 class UploadId(EntityId):
     """One received file (a batch holds many)."""
 

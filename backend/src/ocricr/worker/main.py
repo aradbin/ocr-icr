@@ -19,26 +19,35 @@ from ocricr.core.config import Settings, load_settings
 from ocricr.core.db import check_app_role, check_database_encoding, make_engine
 from ocricr.core.log import configure_logging, get_logger
 from ocricr.core.partitions import check_horizons
+from ocricr.ingestion.api import FolderWatcher, WatchLeader, watch_loop
 from ocricr.worker.metrics import QueueCollector
 from ocricr.worker.runner import Worker, WorkerMetrics
-from ocricr.worker.wiring import build_services, handlers
+from ocricr.worker.wiring import build_services, build_watcher, handlers
 
 log = get_logger(__name__)
 
 
 def build_worker(settings: Settings, registry: CollectorRegistry) -> tuple[Worker, Engine]:
+    worker, engine, _ = build(settings, registry)
+    return worker, engine
+
+
+def build(
+    settings: Settings, registry: CollectorRegistry
+) -> tuple[Worker, Engine, FolderWatcher | None]:
     engine = make_engine(settings.database, settings.environment)
     try:
         check_app_role(engine)
         check_database_encoding(engine)
         clock = SystemClock()
         services = build_services(settings, engine, clock)
+        watcher = build_watcher(settings, services, clock, registry)
     except Exception:
         engine.dispose()
         raise
     registry.register(QueueCollector(services.queue, clock))
     worker = Worker(services.queue, handlers(services, clock), clock, WorkerMetrics(registry))
-    return worker, engine
+    return worker, engine, watcher
 
 
 def anchor_loop(engine: Engine, stop: threading.Event, interval: float) -> None:
@@ -60,7 +69,7 @@ def main() -> None:
     settings = load_settings()
     configure_logging(level=settings.logging.level, strict=settings.log_strict)
     registry = CollectorRegistry()
-    worker, engine = build_worker(settings, registry)
+    worker, engine, watcher = build(settings, registry)
     start_http_server(
         settings.worker.metrics_port, addr=settings.worker.metrics_address, registry=registry
     )
@@ -80,11 +89,22 @@ def main() -> None:
         daemon=True,
     )
     anchors.start()
+    watching = None
+    if watcher is not None:
+        watching = threading.Thread(
+            target=watch_loop,
+            args=(watcher, WatchLeader(engine), stop, settings.ingestion.watch_poll_seconds),
+            name="folder-watch",
+            daemon=True,
+        )
+        watching.start()
     try:
         worker.run(stop)
     finally:
         stop.set()
         anchors.join(timeout=5)
+        if watching is not None:
+            watching.join(timeout=30)
         anchor_once(engine)  # at shutdown too, so the last events are anchored
         engine.dispose()
         log.info("worker.stopped")
