@@ -9,7 +9,8 @@ export interface NavItem {
 }
 
 export const NAV: readonly NavItem[] = [
-  { to: "/review", label: "nav.review", anyOf: ["task.work", "task.adjudicate"] },
+  { to: "/review", label: "nav.review", anyOf: ["task.work"] },
+  { to: "/adjudication", label: "nav.adjudication", anyOf: ["task.adjudicate"] },
   { to: "/upload", label: "nav.upload", anyOf: ["batch.upload"] },
   {
     to: "/supervision",

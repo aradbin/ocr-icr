@@ -1,0 +1,303 @@
+import {
+  type KeyboardEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { Schemas } from "../api/client";
+import { useApi } from "../api/context";
+import { messageId } from "../i18n/messages";
+import { Text, useText } from "../i18n/Text";
+import { ActiveTimer } from "./activeTime";
+import { FieldInput } from "./FieldInput";
+import { complete, type Value } from "./input";
+import { type Prepared, ReviewQueue, type TaskKind } from "./queue";
+
+type Problem = Schemas["Problem"];
+type Mark = "illegible" | "empty";
+
+const PATHS = {
+  key: "/api/v1/review/tasks/{task_id}",
+  adjudicate: "/api/v1/review/adjudications/{task_id}",
+} as const;
+const RETRY_MS = 20_000;
+const LOST = new Set(["task_not_held", "lease_expired", "not_found"]);
+
+/**
+ * Field mode (Phase 1 plan §5.14): one field at a time, from its crop, keyboard only.
+ * Enter submits; the next field is already loaded. Shortcuts are listed on screen.
+ */
+export function FieldMode({ kind }: { kind: TaskKind }) {
+  const api = useApi();
+  const queue = useMemo(() => new ReviewQueue(api, kind), [api, kind]);
+  const status = useSyncExternalStore(queue.subscribe, () => queue.status);
+  useSyncExternalStore(queue.subscribe, () => queue.length); // re-render as tasks come and go
+  useEffect(() => {
+    void queue.refill();
+    return () => queue.dispose();
+  }, [queue]);
+  useEffect(() => {
+    if (status !== "empty" && status !== "error") {
+      return;
+    }
+    const timer = window.setTimeout(() => void queue.refill(), RETRY_MS);
+    return () => window.clearTimeout(timer);
+  }, [queue, status]);
+
+  const current = queue.current();
+  if (current !== null) {
+    return <Field key={current.task.id} item={current} queue={queue} />;
+  }
+  if (status === "empty" || status === "error") {
+    return (
+      <section className="card">
+        <p>
+          <Text id={status === "empty" ? "review.empty" : "review.error.other"} />
+        </p>
+        <button type="button" className="button" onClick={() => void queue.refill()}>
+          <Text id="review.checkAgain" />
+        </button>
+      </section>
+    );
+  }
+  return (
+    <p aria-busy="true">
+      <Text id="review.loading" />
+    </p>
+  );
+}
+
+function Field({ item, queue }: { item: Prepared; queue: ReviewQueue }) {
+  const api = useApi();
+  const text = useText();
+  const { detail } = item;
+  const rules = detail.rules;
+  const [value, setValue] = useState<Value>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(false);
+  const [flagging, setFlagging] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const timer = useRef(new ActiveTimer());
+  const input = useRef<HTMLInputElement>(null);
+  const surface = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    // Keys must reach this surface: the text input if there is one, else the surface itself.
+    (input.current ?? surface.current)?.focus();
+  }, []);
+
+  async function send(body: Schemas["SubmitIn"], path: string): Promise<void> {
+    setBusy(true);
+    const request = { params: { path: { task_id: item.task.id } } };
+    const { response, error: problem } =
+      path === "skip"
+        ? await api.POST("/api/v1/review/tasks/{task_id}/skip", request)
+        : path === "wrong-crop"
+          ? await api.POST("/api/v1/review/tasks/{task_id}/wrong-crop", request)
+          : await api.POST(PATHS[queue.kind], { ...request, body });
+    setBusy(false);
+    if (response.ok) {
+      queue.advance(item.task.id);
+      return;
+    }
+    const body422 = (problem ?? {}) as Partial<Problem>;
+    const code = typeof body422.code === "string" ? body422.code : "other";
+    if (code === "warnings_unconfirmed") {
+      setWarnings((body422.errors ?? []).map((e) => e.type));
+      return;
+    }
+    if (LOST.has(code)) {
+      queue.advance(item.task.id); // given to someone else meanwhile
+      return;
+    }
+    setError(code);
+  }
+
+  function submit(mark: Mark | null = null): void {
+    if (busy) {
+      return;
+    }
+    if (mark === null && !complete(rules, value)) {
+      setError("value_missing");
+      return;
+    }
+    setError(null);
+    void send(
+      {
+        value: mark === null ? value : null,
+        mark,
+        confirmed_warnings: warnings,
+        duration_ms: timer.current.elapsed(),
+      },
+      "submit",
+    );
+  }
+
+  function choose(next: Value): void {
+    setValue(next);
+    setWarnings([]); // a changed value must be confirmed again
+    setError(null);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLElement>): void {
+    timer.current.touch();
+    const key = event.key.toLowerCase();
+    if (event.altKey) {
+      const actions: Record<string, () => void> = {
+        i: () => submit("illegible"),
+        e: () => submit("empty"),
+        s: () => void send({}, "skip"),
+        z: () => setZoom((z) => !z),
+        w: () => (flagging ? void send({}, "wrong-crop") : setFlagging(true)),
+        "1": () => choose(keyedValue(detail, 0)),
+        "2": () => choose(keyedValue(detail, 1)),
+      };
+      const action = actions[key];
+      if (action) {
+        event.preventDefault();
+        action();
+      }
+      return;
+    }
+    if (key === "enter") {
+      event.preventDefault();
+      submit();
+    } else if (rules.kind === "choice" && /^[1-9]$/.test(key)) {
+      const option = rules.options[Number(key) - 1];
+      if (option) {
+        choose(option.value);
+      }
+    } else if (rules.kind === "flag" && (key === "y" || key === "n")) {
+      choose(key === "y");
+    }
+  }
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: keyboard-first work surface (plan §5.14)
+    <section
+      ref={surface}
+      tabIndex={-1}
+      className="field-mode"
+      onKeyDown={onKeyDown}
+      onPointerDown={() => timer.current.touch()}
+    >
+      <h1>
+        <Text id={queue.kind === "adjudicate" ? "adjudicate.title" : "review.title"} />
+      </h1>
+      <img
+        className={zoom ? "crop zoomed" : "crop"}
+        src={item.cropUrl}
+        alt={text("review.cropAlt", { label: detail.label })}
+      />
+      <label className="field-label" htmlFor="field-value">
+        {detail.label}
+        {detail.required ? (
+          <span className="muted">
+            {" "}
+            (<Text id="review.required" />)
+          </span>
+        ) : null}
+      </label>
+      {detail.keyed.length > 0 ? (
+        <ul className="keyed">
+          {detail.keyed.map((keyed, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the two blind keys, in slot order
+            <li key={index}>
+              {keyed.mark === null ? (
+                <Text id="review.keyed" values={{ number: index + 1, value: show(keyed.value) }} />
+              ) : (
+                <Text id="review.keyedMark" values={{ number: index + 1, mark: keyed.mark }} />
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div id="field-value">
+        <FieldInput
+          rules={rules}
+          fieldType={detail.field_type}
+          label={detail.label}
+          value={value}
+          onChange={choose}
+          inputRef={input}
+        />
+      </div>
+      {warnings.length > 0 ? (
+        <div className="notice" role="alert">
+          {warnings.map((code) => (
+            <p key={code}>
+              <Text id={messageId(`review.warning.${code}`, "review.warning.other")} />
+            </p>
+          ))}
+          <p>
+            <Text id="review.warning.confirm" />
+          </p>
+        </div>
+      ) : null}
+      {error !== null ? (
+        <p className="notice" role="alert">
+          <Text id={messageId(`review.error.${error}`, "review.error.other")} />
+        </p>
+      ) : null}
+      {flagging ? (
+        <p className="notice" role="alert">
+          <Text id="review.wrongCrop.confirm" />
+        </p>
+      ) : null}
+      <div className="actions">
+        <button type="button" className="button" onClick={() => submit()} disabled={busy}>
+          <Text id="review.submit" />
+        </button>
+        <button type="button" className="button quiet" onClick={() => submit("illegible")}>
+          <Text id="review.markIllegible" />
+        </button>
+        <button type="button" className="button quiet" onClick={() => submit("empty")}>
+          <Text id="review.markEmpty" />
+        </button>
+      </div>
+      <p className="muted keys">
+        <Text id="review.keys" />
+        {rules.kind === "choice" ? (
+          <>
+            {" · "}
+            <Text id="review.keys.choice" />
+          </>
+        ) : null}
+        {rules.kind === "flag" ? (
+          <>
+            {" · "}
+            <Text id="review.keys.flag" />
+          </>
+        ) : null}
+        {detail.keyed.length > 0 ? (
+          <>
+            {" · "}
+            <Text id="review.keys.adjudicate" />
+          </>
+        ) : null}
+      </p>
+    </section>
+  );
+}
+
+function keyedValue(detail: Prepared["detail"], index: number): Value {
+  const keyed = detail.keyed[index];
+  if (!keyed || keyed.mark !== null) {
+    return null;
+  }
+  const value = keyed.value;
+  if (detail.rules.kind === "date" && typeof value === "string" && /^\d{8}$/.test(value)) {
+    return `${value.slice(0, 2)}/${value.slice(2, 4)}/${value.slice(4)}`; // written ddmmyyyy
+  }
+  return value;
+}
+
+function show(value: Value): string {
+  if (typeof value === "boolean") {
+    return value ? "✓" : "✗";
+  }
+  return value ?? "—";
+}
