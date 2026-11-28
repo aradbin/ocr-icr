@@ -111,7 +111,7 @@ Classification per field comes from the Form Definition's `pii` class (ADR 0006)
 | T03 | E, I | PDF active content (JavaScript, launch actions, external references fetch URLs: SSRF) | Rasterize only; never execute scripts or follow external references; renderer chosen by ADR (PyMuPDF and Ghostscript excluded on licence) | 1 | Planned |
 | T04 | T | File type spoofing (extension ≠ content) | Magic-byte detection; allowlist of formats from the capture standard (BUILD_PLAN §2.4) | 1 | Planned |
 | T05 | D | Upload flooding or watched-folder abuse fills storage or queue | Per-user and per-source rate limits and quotas; queue back-pressure; storage alerts | 1 | Planned |
-| T06 | I | Upload file names carry PII into keys, paths or logs | Object keys built only from IDs (`ObjectKey` validation); file names never logged | 0 | **Done** (ADR 0012) |
+| T06 | I | Upload file names carry PII into keys, paths or logs | Object keys built only from IDs (`ObjectKey` validation); file names never logged; upload names sent through the API travel in a header, never the URL, and are stored only sealed (ADR 0038) | 0 | **Done** (ADRs 0012, 0038) |
 | T07 | T | Path traversal through file names or keys | Key segment validation rejects `..`, absolute and empty segments | 0 | **Done** (ADR 0012) |
 
 ### 4.2 Pipeline, workers and models
@@ -141,7 +141,7 @@ Classification per field comes from the Form Definition's `pii` class (ADR 0006)
 | T26 | T | Insider changes a value for fraud (A2) | Every change audited with user and time; double review for critical fields; supervisor QA sampling; cross-field and master-data validation; reports per operator | 1–3 | Planned |
 | T27 | T | Web attacks: XSS, CSRF, injection | Framework escaping (React); CSRF protection (SameSite=Strict plus a per-session token on every state-changing request, **Done**, ADR 0026); parameterized SQL only; strict Content Security Policy (API responses **Done**, ADR 0037; frontend with step 14); SAST (**Done** in CI) | 1 | Partial |
 | T28 | I | PII in error messages or API validation errors (Pydantic echoes inputs) | Logger never logs exception messages (**Done**); API error handler strips input values, client-invented keys and validator messages; bare 500s with a request ID (**Done**, ADR 0037) | 0–1 | Done |
-| T29 | D | API abuse exhausts workers or database | Rate limits per principal, cursor pagination with a page cap, 5 s API query timeout (**Done**, ADR 0037); rate limits for public sign-in routes (step 10); pre-fetch limits (review, step 15) | 1 | Partial |
+| T29 | D | API abuse exhausts workers or database | Rate limits per principal, cursor pagination with a page cap, 5 s API query timeout (**Done**, ADR 0037); upload rate limits per user and API client, and a pending-pages quota per tenant (**Done**, ADR 0038); rate limits for public sign-in routes (step 10); pre-fetch limits (review, step 15) | 1 | Partial |
 
 ### 4.4 Configuration and administration (TB4)
 
