@@ -121,6 +121,109 @@ changed between versions.
 | uniseg | MIT | dev | evalharness (Unicode 15.1 grapheme clusters for CER/WER, incl. Bangla conjuncts) | allowed |
 | virtualenv | MIT | dev | pre-commit | allowed |
 
+## Frontend runtime dependencies (npm)
+
+The frontend (ADR 0031) ships as static files. These packages are bundled into them: the closure of
+`pnpm licenses list --prod`. `tools/ci/check_frontend_licenses.py` checks every installed npm package
+against this register and `licenses/policy.toml`, like the Python gate. Versions are pinned in
+`frontend/pnpm-lock.yaml`; pnpm resolves only versions published at least 14 days earlier and runs no
+install scripts.
+
+| Package | License | Scope | Pulled in by | Status |
+|---|---|---|---|---|
+| cookie-es | MIT | runtime | react-router | allowed |
+| csstype | MIT | runtime | @types/react (types only, nothing bundled) | allowed |
+| @formatjs/fast-memoize | MIT | runtime | @formatjs/intl, intl-messageformat | allowed |
+| @formatjs/icu-messageformat-parser | MIT | runtime | @formatjs/intl, intl-messageformat, … | allowed |
+| @formatjs/icu-skeleton-parser | MIT | runtime | @formatjs/icu-messageformat-parser | allowed |
+| @formatjs/intl | MIT | runtime | react-intl | allowed |
+| intl-messageformat | BSD-3-Clause | runtime | react-intl; also direct (dev: catalogue test) | allowed |
+| openapi-fetch | MIT | runtime | direct | allowed |
+| openapi-typescript-helpers | MIT | runtime | openapi-fetch | allowed |
+| react | MIT | runtime | direct | allowed |
+| react-dom | MIT | runtime | direct | allowed |
+| react-intl | BSD-3-Clause | runtime | direct | allowed |
+| react-router | MIT | runtime | direct | allowed |
+| @remix-run/route-pattern | MIT | runtime | react-router | allowed |
+| scheduler | MIT | runtime | react-dom | allowed |
+| @tanstack/query-core | MIT | runtime | @tanstack/react-query | allowed |
+| @tanstack/react-query | MIT | runtime | direct | allowed |
+| @types/react | MIT | runtime | direct (types only, nothing bundled) | allowed |
+
+## Frontend development and build dependencies (npm)
+
+Never shipped: the build (Vite, TypeScript), lint and format (Biome), and tests (Vitest, happy-dom,
+Testing Library). lightningcss (MPL-2.0) is Vite's CSS minifier, a build tool used unmodified (ADR 0013).
+
+| Package | License | Scope | Pulled in by | Status |
+|---|---|---|---|---|
+| ansi-regex | MIT | dev | pretty-format | allowed |
+| ansi-styles | MIT | dev | pretty-format | allowed |
+| aria-query | Apache-2.0 | dev | @testing-library/dom | allowed |
+| assertion-error | MIT | dev | @types/chai | allowed |
+| @babel/code-frame | MIT | dev | @testing-library/dom | allowed |
+| @babel/helper-validator-identifier | MIT | dev | @babel/code-frame | allowed |
+| @babel/runtime | MIT | dev | @testing-library/dom, @testing-library/react | allowed |
+| @biomejs/biome | MIT OR Apache-2.0 | dev | direct (lint and format) | allowed |
+| @biomejs/cli-linux-x64 | MIT OR Apache-2.0 | dev | @biomejs/biome | allowed |
+| buffer-image-size | MIT | dev | happy-dom | allowed |
+| chai | MIT | dev | vitest | allowed |
+| dequal | MIT | dev | aria-query | allowed |
+| detect-libc | Apache-2.0 | build | lightningcss | allowed |
+| dom-accessibility-api | MIT | dev | @testing-library/dom | allowed |
+| entities | BSD-2-Clause | dev | happy-dom | allowed |
+| es-module-lexer | MIT | dev | vitest | allowed |
+| estree-walker | MIT | dev | @vitest/mocker | allowed |
+| expect-type | Apache-2.0 | dev | vitest | allowed |
+| fdir | MIT | build | tinyglobby | allowed |
+| happy-dom | MIT | dev | direct (test DOM) | allowed |
+| @jridgewell/resolve-uri | MIT | dev | @jridgewell/trace-mapping | allowed |
+| @jridgewell/sourcemap-codec | MIT | dev | @jridgewell/trace-mapping, magic-string | allowed |
+| @jridgewell/trace-mapping | MIT | dev | @vitest/mocker | allowed |
+| js-tokens | MIT | dev | @babel/code-frame | allowed |
+| lightningcss | MPL-2.0 | build | vite | dev-only |
+| lightningcss-linux-x64-gnu | MPL-2.0 | build | lightningcss | dev-only |
+| lz-string | MIT | dev | @testing-library/dom | allowed |
+| magic-string | MIT | dev | @vitest/mocker, vitest | allowed |
+| nanoid | MIT | build | postcss | allowed |
+| obug | MIT | dev | vitest | allowed |
+| @oxc-project/types | MIT | build | rolldown | allowed |
+| picocolors | ISC | build | @babel/code-frame, @testing-library/dom, … | allowed |
+| picomatch | MIT | build | fdir, tinyglobby, … | allowed |
+| postcss | MIT | build | vite | allowed |
+| pretty-format | MIT | dev | @testing-library/dom | allowed |
+| react-is | MIT | dev | pretty-format | allowed |
+| rolldown | MIT | build | vite | allowed |
+| @rolldown/binding-linux-x64-gnu | MIT | build | rolldown | allowed |
+| @rolldown/pluginutils | MIT | build | @vitejs/plugin-react, rolldown | allowed |
+| source-map-js | BSD-3-Clause | build | postcss | allowed |
+| std-env | MIT | dev | vitest | allowed |
+| @testing-library/dom | MIT | dev | direct | allowed |
+| @testing-library/react | MIT | dev | direct | allowed |
+| @testing-library/user-event | MIT | dev | direct | allowed |
+| tinybench | MIT | dev | vitest | allowed |
+| tinyexec | MIT | dev | vitest | allowed |
+| tinyglobby | MIT | build | vite, vitest | allowed |
+| @types/aria-query | MIT | dev | @testing-library/dom | allowed |
+| @types/chai | MIT | dev | vitest | allowed |
+| @types/deep-eql | MIT | dev | @types/chai | allowed |
+| @types/estree | MIT | dev | estree-walker | allowed |
+| @types/node | MIT | dev | @types/ws, buffer-image-size, … | allowed |
+| @types/react-dom | MIT | dev | direct | allowed |
+| @types/whatwg-mimetype | MIT | dev | happy-dom | allowed |
+| @types/ws | MIT | dev | happy-dom | allowed |
+| typescript | Apache-2.0 | build | direct (TypeScript 7, type checking) | allowed |
+| @typescript/typescript-linux-x64 | Apache-2.0 | build | typescript | allowed |
+| undici-types | MIT | dev | @types/node | allowed |
+| vite | MIT | build | direct (build) | allowed |
+| @vitejs/plugin-react | MIT | build | direct | allowed |
+| vitest | MIT | dev | direct | allowed |
+| @vitest/mocker | MIT | dev | vitest | allowed |
+| @vitest/spy | MIT | dev | @vitest/mocker | allowed |
+| whatwg-mimetype | MIT | dev | happy-dom | allowed |
+| why-is-node-running | MIT | dev | vitest | allowed |
+| ws | MIT | dev | happy-dom | allowed |
+
 ## Tools and CI actions
 
 | Tool | License | Scope | Status |
@@ -135,6 +238,8 @@ changed between versions.
 | Dependabot (GitHub service) | n/a (hosted service) | dev (CI) | allowed |
 | gitleaks 8.30.1 | MIT | dev (CI) | allowed |
 | OSV-Scanner 2.7.1 | Apache-2.0 | dev (CI) | allowed |
+| Node.js 26.13.1 LTS (official Linux x64 build; bundles ICU, OpenSSL, V8 and others under permissive licenses) | MIT | build (frontend build and tests only; the product ships static files) | allowed |
+| pnpm 12.20.0 (`@pnpm/exe.linux-x64` native build) | MIT | build | allowed |
 | Tesseract OCR 5.3.4 (`tesseract-ocr`, Ubuntu 24.04 package) | Apache-2.0 | dev (CI, baseline evaluation only) | allowed |
 | Tesseract English model (`tesseract-ocr-eng`, tessdata) | Apache-2.0 | dev (CI, baseline evaluation only) | allowed |
 | Leptonica 1.82 (Tesseract dependency) | BSD-2-Clause | dev (CI) | allowed |
@@ -150,6 +255,8 @@ changed between versions.
 | Redis ≥ 7.4 | RSAL / SSPL / AGPL | BUILD_PLAN §2.2 |
 | HashiCorp Vault | BUSL-1.1 (source-available) | Not open source |
 | PyMuPDF, Ghostscript | AGPL-3.0 | Copyleft; would need approval |
+| ESLint, typescript-eslint, jsdom (frontend lint and test DOM) | MIT, but they pull in packages under BlueOak-1.0.0 (lru-cache, minimatch) | Human chose Biome and happy-dom instead of approving BlueOak-1.0.0 (2026-11-28, ADR 0031) |
+| openapi-typescript, @hey-api/openapi-ts (API type generators) | MIT, but both pull in argparse (Python-2.0) through js-yaml | Human chose an in-house generator (`tools/ci/export_api_types.py`) instead (2026-11-28, ADR 0031) |
 
 ## Fonts
 

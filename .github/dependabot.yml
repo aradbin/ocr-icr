@@ -8,6 +8,16 @@ updates:
       python-dev-tools:
         dependency-type: development
     open-pull-requests-limit: 5
+  - package-ecosystem: npm # pnpm lockfile (ADR 0031)
+    directory: /frontend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14 # matches minimumReleaseAge in pnpm-workspace.yaml
+    groups:
+      frontend-dev-tools:
+        dependency-type: development
+    open-pull-requests-limit: 5
   - package-ecosystem: github-actions
     directory: /
     schedule:

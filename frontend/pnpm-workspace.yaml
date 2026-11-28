@@ -1,0 +1,10 @@
+# Supply-chain settings (ADR 0031).
+# Only versions published at least 14 days ago are resolved (minutes).
+minimumReleaseAge: 20160
+# No dependency may run install scripts; allow one only after review.
+onlyBuiltDependencies: []
+strictDepBuilds: true
+# Exact versions in package.json; the lockfile pins every transitive version and its integrity.
+saveExact: true
+# Optional peers (e.g. jsdom for Vitest) are not installed unless listed (ADR 0031).
+autoInstallPeers: false

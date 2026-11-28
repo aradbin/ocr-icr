@@ -72,6 +72,8 @@ make migrate   # Alembic upgrade as the migration role (OCRICR_DATABASE__* setti
 uv run python -m ocricr.worker   # worker loop; Prometheus metrics on 127.0.0.1:9464 (ADR 0034)
 uv run python -m ocricr.api      # HTTP API on 127.0.0.1:8000, metrics on :9465 (ADR 0037)
 make openapi                     # refresh docs/api/openapi.v1.json after changing routes (CI checks it)
+make api-types                   # then refresh frontend/src/api/schema.ts from it (CI checks it)
+make frontend                    # pinned Node + pnpm, Biome, tsc, Vitest, build + CSP check, npm licence gate
 uv run ocricr-admin roles bootstrap --tenant ten_... --map GROUP=ROLE   # first role mappings (ADR 0027)
 uv run ocricr-admin audit verify --tenant ten_... [--anchors log.jsonl]  # recompute an audit chain
 uv run ocricr-admin partitions --months 12   # create coming monthly partitions (migration role)
@@ -83,11 +85,18 @@ eval "$(scripts/start-test-s3.sh)"   # local SeaweedFS for the S3 storage tests 
 scripts/fuzz-decoder.sh [sessions] [runs]   # atheris fuzzing of the intake decoder (ADR 0022)
 uv add --package ocricr <pkg>   # runtime dependency: record it in docs/licenses.md first
 uv add --dev <pkg>              # development tool: same rule
+cd frontend && pnpm add [-D] <pkg>   # npm package (PATH=.tools/node/bin): row in docs/licenses.md first
 ```
 
 Adding a dependency: add a row to `docs/licenses.md` (CI fails otherwise) and, if its metadata is
 ambiguous or its license is not allowlisted, an entry in `licenses/policy.toml`. Any image or PDF
 committed must be synthetic and listed in a `PROVENANCE.toml` (ADR 0011).
+
+Frontend (ADR 0031): `frontend/`, React + TypeScript 7, react-intl, TanStack Query, React Router,
+openapi-fetch. Every UI string is a typed message ID in `src/i18n/en.json` (ICU MessageFormat); no
+literal strings, no inline styles or scripts (strict CSP), no third-party assets. API types are
+generated, never hand-edited. pnpm resolves only versions at least 14 days old and runs no install
+scripts; new npm packages need the same licence check and register row as Python ones.
 
 Feature modules import each other only via `ocricr.<module>.api`; `ocricr.core` imports nothing else
 from `ocricr`.
