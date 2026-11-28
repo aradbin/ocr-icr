@@ -662,11 +662,33 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/supervision/documents/{document_id}/pages": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get: operations["document_pages_api_v1_supervision_documents__document_id__pages_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/supervision/documents/{document_id}/priority": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     get?: never;
     put?: never;
     post: operations["prioritize_api_v1_supervision_documents__document_id__priority_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/supervision/documents/{document_id}/retry": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    post: operations["retry_api_v1_supervision_documents__document_id__retry_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -684,9 +706,53 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/supervision/forms": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get: operations["forms_api_v1_supervision_forms_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/supervision/overview": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     get: operations["overview_api_v1_supervision_overview_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/supervision/pages/{page_id}/alignment": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    post: operations["align_api_v1_supervision_pages__page_id__alignment_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/supervision/pages/{page_id}/classification": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    post: operations["classify_api_v1_supervision_pages__page_id__classification_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/supervision/pages/{page_id}/image": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get: operations["page_image_api_v1_supervision_pages__page_id__image_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -745,6 +811,12 @@ export type webhooks = Record<string, never>;
 
 export interface components {
   schemas: {
+    AlignmentIn: {
+      corners: number[][];
+    };
+    AlignmentOut: {
+      cropping: boolean;
+    };
     ApiClientCreateProposal: {
       name: string;
       reason: string;
@@ -810,6 +882,15 @@ export interface components {
     };
     ChangeStatus: "pending" | "approved" | "rejected" | "withdrawn" | "stale";
     Channel: "upload" | "api" | "watched_folder";
+    ClassificationIn: {
+      form_id?: string | null;
+      kind: components["schemas"]["PageKind"];
+      page?: number | null;
+      version?: string | null;
+    };
+    ClassificationOut: {
+      assembly_queued: boolean;
+    };
     CountOut: {
       count: number;
       oldest: string | null;
@@ -822,6 +903,17 @@ export interface components {
     };
     DecisionOut: {
       status: string;
+    };
+    DocumentPageOut: {
+      alignment_method: string | null;
+      form_page: number | null;
+      height_mm: number | null;
+      height_px: number;
+      id: string;
+      reason: string | null;
+      status: string;
+      width_mm: number | null;
+      width_px: number;
     };
     ExceptionOut: {
       id: string;
@@ -845,15 +937,10 @@ export interface components {
       submitted_by: string;
       version: string;
     };
-    FormOut: {
-      definition_sha256: string;
-      form_id: string;
-      published_at: string | null;
-      retired_at: string | null;
-      status: string;
-      submitted_at: string;
-      submitted_by: string;
-      version: string;
+    FormPageOut: {
+      height_mm: number;
+      number: number;
+      width_mm: number;
     };
     FormRetireProposal: {
       form_id: string;
@@ -898,6 +985,7 @@ export interface components {
       review_exceptions: components["schemas"]["CountOut"][];
       tasks: components["schemas"]["CountOut"][];
     };
+    PageKind: "form_page" | "attachment" | "blank" | "reject";
     Page_ChangeRequestOut_: {
       items: components["schemas"]["ChangeRequestOut"][];
       next_cursor: string | null;
@@ -927,6 +1015,9 @@ export interface components {
     };
     /** Why a supervisor rejected a document (constant codes, shown translated). */
     RejectReason: "unreadable" | "incomplete" | "wrong_form" | "duplicate" | "other";
+    RetryOut: {
+      state: string;
+    };
     /** Phase 1 roles (plan §5.11; ADR 0027). Users get roles from their IdP groups. */
     Role: "operator" | "senior_verifier" | "supervisor" | "config_admin" | "system_admin" | "auditor";
     RoleMappingOut: {
@@ -1035,6 +1126,22 @@ export interface components {
     ocricr__api__change_routes__Decision: {
       note: string;
     };
+    ocricr__api__change_routes__FormOut: {
+      definition_sha256: string;
+      form_id: string;
+      published_at: string | null;
+      retired_at: string | null;
+      status: string;
+      submitted_at: string;
+      submitted_by: string;
+      version: string;
+    };
+    ocricr__api__supervision_routes__FormOut: {
+      form_id: string;
+      pages: components["schemas"]["FormPageOut"][];
+      title: string;
+      version: string;
+    };
     ocricr__review__supervision__Decision: "rekey" | "accept" | "reject";
   };
   responses: never;
@@ -1047,6 +1154,71 @@ export interface components {
 export type $defs = Record<string, never>;
 
 export interface operations {
+  align_api_v1_supervision_pages__page_id__alignment_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        page_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AlignmentIn"];
+      };
+    };
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["AlignmentOut"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
   approve_api_client_create_api_v1_change_requests_api_client_create__change_id__approve_post: {
     parameters: {
       query?: never;
@@ -1659,6 +1831,71 @@ export interface operations {
       };
     };
   };
+  classify_api_v1_supervision_pages__page_id__classification_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        page_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ClassificationIn"];
+      };
+    };
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["ClassificationOut"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
   create_batch_api_v1_batches_post: {
     parameters: {
       query?: never;
@@ -1787,6 +2024,67 @@ export interface operations {
       };
     };
   };
+  document_pages_api_v1_supervision_documents__document_id__pages_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["DocumentPageOut"][];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
   exceptions_api_v1_supervision_exceptions_get: {
     parameters: {
       query?: {
@@ -1804,6 +2102,65 @@ export interface operations {
         headers: { [name: string]: unknown };
         content: {
           "application/json": components["schemas"]["Page_ExceptionOut_"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  forms_api_v1_supervision_forms_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["ocricr__api__supervision_routes__FormOut"][];
         };
       };
       401: {
@@ -2369,7 +2726,7 @@ export interface operations {
       200: {
         headers: { [name: string]: unknown };
         content: {
-          "application/json": components["schemas"]["FormOut"][];
+          "application/json": components["schemas"]["ocricr__api__change_routes__FormOut"][];
         };
       };
       401: {
@@ -2783,6 +3140,67 @@ export interface operations {
         headers: { [name: string]: unknown };
         content: {
           "application/json": components["schemas"]["OverviewOut"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  page_image_api_v1_supervision_pages__page_id__image_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        page_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "image/png": unknown;
         };
       };
       401: {
@@ -4082,6 +4500,67 @@ export interface operations {
       204: {
         headers: { [name: string]: unknown };
         content?: never;
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  retry_api_v1_supervision_documents__document_id__retry_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["RetryOut"];
+        };
       };
       401: {
         headers: { [name: string]: unknown };

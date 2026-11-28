@@ -72,6 +72,9 @@ class Fixed:
         ok = (form_id, version) == (self.form.form_id, self.form.version)
         return self.form if ok else None
 
+    def published(self, tenant: TenantId) -> list[FormDefinition]:
+        return [self.form]
+
 
 class Env:
     def __init__(self, engine: Engine, root: Path, draw: Callable[[], float]) -> None:

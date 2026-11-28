@@ -75,6 +75,11 @@ class AuditType(StrEnum):
     """A supervisor re-keyed, accepted or rejected a document in an exception queue."""
     TASK_RELEASED = "supervision.task_released"
     PRIORITY_CHANGED = "supervision.priority_changed"
+    PAGE_VIEWED = "supervision.page_viewed"
+    """A whole page image was shown to a supervisor (content view)."""
+    PAGE_CLASSIFIED = "supervision.page_classified"
+    PAGE_ALIGNED = "supervision.page_aligned"
+    DOCUMENT_RETRIED = "supervision.document_retried"
 
 
 class ActorKind(StrEnum):

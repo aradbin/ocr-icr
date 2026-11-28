@@ -18,6 +18,10 @@ class Definitions(Protocol):
         """The published or retired version a document is pinned to, or None."""
         ...
 
+    def published(self, tenant: TenantId) -> list[FormDefinition]:
+        """The published versions, for supervisors classifying pages by hand."""
+        ...
+
 
 class CatalogDefinitions:
     """``Definitions`` from a pipeline catalog (the worker's, or a directory in development)."""
@@ -28,3 +32,6 @@ class CatalogDefinitions:
     def definition(self, tenant: TenantId, form_id: str, version: str) -> FormDefinition | None:
         form = self.catalog.form(tenant, form_id, version)
         return None if form is None else form.definition
+
+    def published(self, tenant: TenantId) -> list[FormDefinition]:
+        return [form.definition for form in self.catalog.forms(tenant)]
