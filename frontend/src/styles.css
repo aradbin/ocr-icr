@@ -210,3 +210,32 @@ body {
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+/* Upload (plan §5.14). */
+.dropzone {
+  margin: 1rem 0;
+  padding: 2rem;
+  border: 2px dashed var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  text-align: center;
+}
+
+.dropzone.closed {
+  border-style: solid;
+  color: var(--muted);
+}
+
+.files {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  background: var(--paper);
+}
+
+.files th,
+.files td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}

@@ -1,5 +1,6 @@
 import type { RouteObject } from "react-router";
 import { FieldMode } from "../review/FieldMode";
+import { UploadPage } from "../upload/UploadPage";
 import { Layout } from "./Layout";
 import { ErrorPage, HomePage, NotFoundPage, NotYetPage, SignedOutPage } from "./pages";
 
@@ -14,7 +15,7 @@ export const ROUTES: RouteObject[] = [
       { index: true, element: <HomePage /> },
       { path: "review", element: <FieldMode kind="key" /> },
       { path: "adjudication", element: <FieldMode kind="adjudicate" /> },
-      { path: "upload", element: <NotYetPage /> },
+      { path: "upload", element: <UploadPage /> },
       { path: "supervision", element: <NotYetPage /> },
       { path: "configuration", element: <NotYetPage /> },
       { path: "audit", element: <NotYetPage /> },

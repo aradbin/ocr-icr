@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Schemas } from "../api/client";
 import { makeQueryClient, Providers } from "../app/App";
 import { fakeApi } from "../test/fakeApi";
@@ -35,7 +35,11 @@ function detail(id: string, over: Partial<Detail> = {}): Detail {
 }
 
 /** A fake review backend: tasks handed out in order, three at a time. */
-function backend(details: Detail[], submit: (body: unknown) => { status: number; body?: unknown }) {
+function backend(
+  details: Detail[],
+  submit: (body: unknown) => { status: number; body?: unknown },
+  extra: Parameters<typeof fakeApi>[0] = {},
+) {
   const left = [...details];
   const held: Detail[] = [];
   const replies: Parameters<typeof fakeApi>[0] = {
@@ -72,7 +76,7 @@ function backend(details: Detail[], submit: (body: unknown) => { status: number;
     replies[`POST /api/v1/review/tasks/${d.id}/skip`] = () => done(undefined);
     replies[`POST /api/v1/review/tasks/${d.id}/wrong-crop`] = () => done(undefined);
   }
-  return fakeApi(replies);
+  return fakeApi({ ...replies, ...extra });
 }
 
 const OK = {
@@ -261,5 +265,66 @@ describe("adjudication", () => {
     expect((screen.getByLabelText("Date of birth") as HTMLInputElement).value).toBe("05/03/1991");
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(posts(api, "/adjudications/tsk_9")).toHaveLength(1));
+  });
+});
+
+describe("undo", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  test("Alt+U within 30 seconds reopens the last field and sends a correction", async () => {
+    const api = backend([detail("tsk_1"), detail("tsk_2", { label: "Father's name" })], () => OK, {
+      "POST /api/v1/review/tasks/tsk_1/correct": OK,
+    });
+    show(api);
+    await userEvent.type(await screen.findByLabelText("Applicant name"), "RAHIM{Enter}");
+    await screen.findByLabelText("Father's name");
+    expect(screen.getByText(/Alt\+U: undo the last field/)).toBeTruthy();
+    await userEvent.keyboard("{Alt>}u{/Alt}");
+    expect(await screen.findByText(/Correcting the field you just submitted/)).toBeTruthy();
+    await userEvent.type(screen.getByLabelText("Applicant name"), "KARIM{Enter}");
+    await waitFor(() => expect(posts(api, "/correct")).toHaveLength(1));
+    expect(posts(api, "/correct")[0]?.path).toBe("/api/v1/review/tasks/tsk_1/correct");
+    expect(posts(api, "/correct")[0]?.body).toMatchObject({ value: "KARIM", mark: null });
+    expect(await screen.findByLabelText("Father's name")).toBeTruthy(); // back to the queue
+  });
+
+  test("Escape leaves a correction without sending it", async () => {
+    const api = backend([detail("tsk_1"), detail("tsk_2", { label: "Father's name" })], () => OK);
+    show(api);
+    await userEvent.type(await screen.findByLabelText("Applicant name"), "RAHIM{Enter}");
+    await screen.findByLabelText("Father's name");
+    await userEvent.keyboard("{Alt>}u{/Alt}");
+    await screen.findByText(/Correcting the field you just submitted/);
+    await userEvent.keyboard("{Escape}");
+    expect(await screen.findByLabelText("Father's name")).toBeTruthy();
+    expect(posts(api, "/correct")).toHaveLength(0);
+  });
+
+  test("after 30 seconds there is nothing to undo", async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const api = backend([detail("tsk_1"), detail("tsk_2", { label: "Father's name" })], () => OK);
+    show(api);
+    await userEvent.type(await screen.findByLabelText("Applicant name"), "RAHIM{Enter}");
+    await screen.findByLabelText("Father's name");
+    now += 31_000;
+    await userEvent.keyboard("{Alt>}u{/Alt}");
+    expect(await screen.findByText(/There is nothing to undo/)).toBeTruthy();
+    expect(screen.getByLabelText("Father's name")).toBeTruthy();
+  });
+
+  test("a correction the server refuses says why", async () => {
+    const api = backend([detail("tsk_1"), detail("tsk_2", { label: "Father's name" })], () => OK, {
+      "POST /api/v1/review/tasks/tsk_1/correct": {
+        status: 409,
+        body: { code: "undo_window_passed" },
+      },
+    });
+    show(api);
+    await userEvent.type(await screen.findByLabelText("Applicant name"), "RAHIM{Enter}");
+    await screen.findByLabelText("Father's name");
+    await userEvent.keyboard("{Alt>}u{/Alt}");
+    await userEvent.type(await screen.findByLabelText("Applicant name"), "KARIM{Enter}");
+    expect(await screen.findByText("The 30 seconds to undo have passed.")).toBeTruthy();
   });
 });

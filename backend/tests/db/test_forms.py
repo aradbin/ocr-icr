@@ -18,7 +18,7 @@ from ocricr.api import change_routes
 from ocricr.api.app import ApiConfig, create_app, routers
 from ocricr.api.ratelimit import Unlimited
 from ocricr.core.audit import AuditLog
-from ocricr.core.crypto import AesKek, DataKeyRing, EncryptedObjectStore, KekRing
+from ocricr.core.crypto import AesKek, DataKeyRing, EncryptedObjectStore, KekRing, ValueCipher
 from ocricr.core.db import tenant_transaction
 from ocricr.core.fsstore import FilesystemObjectStore
 from ocricr.core.ids import TenantId, UserId
@@ -52,6 +52,7 @@ class Env:
             authenticator=self.people,
             engine=app_engine,
             store=self.store,
+            cipher=ValueCipher(keys),
             audit=AuditLog(self.clock),
             clock=self.clock,
         )
@@ -185,3 +186,12 @@ def test_another_tenant_sees_and_decides_nothing(env: Env, owner: Engine) -> Non
         response = env.client.request(method, url, json=body)
         assert (response.status_code, response.json()["code"]) == (404, "not_found"), path
     assert env.status() == "draft"
+
+
+def test_uploaders_see_published_forms_as_hints(env: Env) -> None:
+    assert env.as_(env.maker, Role.OPERATOR).get("/api/v1/batches/forms").json() == []
+    env.decide("form-publish", env.upload().json()["id"])
+    hints = env.as_(env.maker, Role.OPERATOR).get("/api/v1/batches/forms").json()
+    assert hints == [{"form_id": FORM_ID, "version": VERSION, "title": hints[0]["title"]}]
+    assert hints[0]["title"]
+    assert env.as_(env.maker, Role.AUDITOR).get("/api/v1/batches/forms").status_code == 403
