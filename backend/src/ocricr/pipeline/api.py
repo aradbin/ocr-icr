@@ -21,6 +21,15 @@ from ocricr.pipeline.documents import (
     TransactionalQueue,
 )
 from ocricr.pipeline.fields import CropHandler, FieldCrops, FieldCropView, crop_key
+from ocricr.pipeline.manual import (
+    Classification,
+    ManualError,
+    PageKind,
+    align_page,
+    classify_page,
+    corner_homography,
+    retry_document,
+)
 from ocricr.pipeline.pages import (
     PageNotFoundError,
     PageRecord,
@@ -55,6 +64,7 @@ __all__ = [
     "AssembleHandler",
     "CatalogError",
     "CatalogForm",
+    "Classification",
     "CropHandler",
     "DirectoryFormCatalog",
     "DocumentEvent",
@@ -67,6 +77,8 @@ __all__ = [
     "FormCatalog",
     "FormSource",
     "IdentifyHandler",
+    "ManualError",
+    "PageKind",
     "PageNotFoundError",
     "PageRecord",
     "PageRegistry",
@@ -81,11 +93,15 @@ __all__ = [
     "StoppedDocument",
     "TransactionalQueue",
     "WaitingPage",
+    "align_page",
     "catalog_form",
+    "classify_page",
+    "corner_homography",
     "crop_key",
     "document_counts",
     "load_catalog_form",
     "render_preview",
+    "retry_document",
     "review_job",
     "stopped_documents",
     "waiting_page_count",

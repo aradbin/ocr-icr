@@ -60,8 +60,10 @@ REVIEW_JOB: Final = "review.route"
 """Queued when a document is extracted; handled by ``ocricr.review`` (ADR 0030)."""
 
 
-def review_job(tenant: TenantId, document_id: DocumentId) -> JobSpec:
-    return JobSpec(REVIEW_JOB, tenant, f"{REVIEW_JOB}:{document_id}", {"document_id": document_id})
+def review_job(tenant: TenantId, document_id: DocumentId, generation: str | None = None) -> JobSpec:
+    """``generation`` makes the key new when a document is routed again (ADR 0040)."""
+    key = f"{REVIEW_JOB}:{document_id}" + ("" if generation is None else f":{generation}")
+    return JobSpec(REVIEW_JOB, tenant, key, {"document_id": document_id})
 
 
 DPI_MISMATCH: Final = 0.05

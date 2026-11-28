@@ -23,7 +23,8 @@ from ocricr.api.problems import ApiError
 from ocricr.api.security import Principal, requires
 from ocricr.core.ids import DocumentId, EntityId, PageId, TaskId, UploadId, UserId
 from ocricr.core.permissions import Permission
-from ocricr.review.api import Decision, RejectReason, ReviewError, Supervision
+from ocricr.pipeline.api import Classification, PageKind
+from ocricr.review.api import Decision, PageWork, RejectReason, ReviewError, Supervision
 
 router = APIRouter(prefix="/supervision", tags=["supervision"])
 
@@ -269,3 +270,186 @@ def prioritize(
     except ReviewError as exc:
         raise _error(exc) from None
     return PriorityOut(tasks=changed)
+
+
+# ---------------------------------------------------------------- pages (step 16b)
+
+
+class FormPageOut(BaseModel):
+    number: int
+    width_mm: float
+    height_mm: float
+
+
+class FormOut(BaseModel):
+    form_id: str
+    version: str
+    title: str
+    pages: list[FormPageOut]
+
+
+class ClassificationIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: PageKind
+    form_id: str | None = Field(default=None, max_length=64)
+    version: str | None = Field(default=None, max_length=32)
+    page: int | None = Field(default=None, ge=1, le=50)
+    """For ``form_page``: which published form, version and page this is."""
+
+
+class ClassificationOut(BaseModel):
+    assembly_queued: bool
+
+
+class DocumentPageOut(BaseModel):
+    id: str
+    form_page: int | None
+    status: str
+    reason: str | None
+    width_px: int
+    height_px: int
+    width_mm: float | None
+    height_mm: float | None
+    alignment_method: str | None
+
+
+class AlignmentIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    corners: list[Annotated[list[float], Field(min_length=2, max_length=2)]] = Field(
+        min_length=4, max_length=4
+    )
+    """The form's corners on the page image, in pixels: top-left, top-right, bottom-right,
+    bottom-left."""
+
+
+class AlignmentOut(BaseModel):
+    cropping: bool
+    """Every form page is aligned: the document is being cropped again."""
+
+
+class RetryOut(BaseModel):
+    state: str
+
+
+def _pages(request: Request) -> PageWork:
+    return PageWork(_service(request))
+
+
+@router.get("/forms")
+def forms(
+    request: Request, principal: Annotated[Principal, requires(Permission.EXCEPTION_HANDLE)]
+) -> list[FormOut]:
+    """Published forms and their pages, to classify pages by hand."""
+    return [
+        FormOut(
+            form_id=f.form_id,
+            version=f.version,
+            title=f.title,
+            pages=[FormPageOut(number=n, width_mm=w, height_mm=h) for n, w, h in f.pages],
+        )
+        for f in _pages(request).forms(principal.tenant)
+    ]
+
+
+@router.get(
+    "/pages/{page_id}/image",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}, "description": "The normalized page"}},
+)
+def page_image(
+    request: Request,
+    page_id: str,
+    principal: Annotated[Principal, requires(Permission.EXCEPTION_HANDLE)],
+) -> Response:
+    """The whole page, as aligned and cropped (audited)."""
+    try:
+        image = _pages(request).page_image(principal.tenant, _user(principal), _id(PageId, page_id))
+    except ReviewError as exc:
+        raise _error(exc) from None
+    return Response(image, media_type="image/png")
+
+
+@router.post("/pages/{page_id}/classification")
+def classify(
+    request: Request,
+    page_id: str,
+    body: ClassificationIn,
+    principal: Annotated[Principal, requires(Permission.EXCEPTION_HANDLE)],
+) -> ClassificationOut:
+    given = (body.form_id, body.version, body.page)
+    if body.kind is PageKind.FORM_PAGE and None in given:
+        raise ApiError(422, "form_required")
+    if body.kind is not PageKind.FORM_PAGE and given != (None, None, None):
+        raise ApiError(422, "form_unexpected")
+    form = None
+    if body.kind is PageKind.FORM_PAGE:
+        form = (str(body.form_id), str(body.version), int(body.page or 0))
+    try:
+        queued = _pages(request).classify(
+            principal.tenant,
+            _user(principal),
+            _id(PageId, page_id),
+            Classification(body.kind, form),
+        )
+    except ReviewError as exc:
+        raise _error(exc) from None
+    return ClassificationOut(assembly_queued=queued)
+
+
+@router.get("/documents/{document_id}/pages")
+def document_pages(
+    request: Request,
+    document_id: str,
+    principal: Annotated[Principal, requires(Permission.EXCEPTION_HANDLE)],
+) -> list[DocumentPageOut]:
+    try:
+        pages = _pages(request).document_pages(principal.tenant, _id(DocumentId, document_id))
+    except ReviewError as exc:
+        raise _error(exc) from None
+    return [
+        DocumentPageOut(
+            id=str(p.page_id),
+            form_page=p.form_page,
+            status=p.status,
+            reason=p.reason,
+            width_px=p.width_px,
+            height_px=p.height_px,
+            width_mm=p.width_mm,
+            height_mm=p.height_mm,
+            alignment_method=p.alignment_method,
+        )
+        for p in pages
+    ]
+
+
+@router.post("/pages/{page_id}/alignment")
+def align(
+    request: Request,
+    page_id: str,
+    body: AlignmentIn,
+    principal: Annotated[Principal, requires(Permission.EXCEPTION_HANDLE)],
+) -> AlignmentOut:
+    corners = [(c[0], c[1]) for c in body.corners]
+    try:
+        cropping = _pages(request).align(
+            principal.tenant, _user(principal), _id(PageId, page_id), corners
+        )
+    except ReviewError as exc:
+        raise _error(exc) from None
+    return AlignmentOut(cropping=cropping)
+
+
+@router.post("/documents/{document_id}/retry")
+def retry(
+    request: Request,
+    document_id: str,
+    principal: Annotated[Principal, requires(Permission.EXCEPTION_HANDLE)],
+) -> RetryOut:
+    """Resume a failed document where it failed."""
+    try:
+        state = _pages(request).retry(
+            principal.tenant, _user(principal), _id(DocumentId, document_id)
+        )
+    except ReviewError as exc:
+        raise _error(exc) from None
+    return RetryOut(state=state)

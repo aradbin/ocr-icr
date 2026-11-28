@@ -142,7 +142,14 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
         )
         app.state.review = review
         app.state.supervision = Supervision(
-            engine, config.clock, config.audit, lifecycle, review, definitions
+            engine,
+            config.clock,
+            config.audit,
+            lifecycle,
+            review,
+            definitions,
+            config.store,
+            PostgresJobQueue(engine, config.clock),
         )
     app.state.upload_limiter = config.upload_limiter or config.rate_limiter
     app.state.max_pending_pages = config.max_pending_pages

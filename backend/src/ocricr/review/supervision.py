@@ -29,19 +29,29 @@ from sqlalchemy import Connection, Engine, func, insert, select, update
 from ocricr.core.audit import ActorKind, AuditEvent, AuditLog, AuditType
 from ocricr.core.clock import Clock
 from ocricr.core.db import keyset_after, tenant_transaction
-from ocricr.core.ids import DocumentId, TaskId, TenantId, UserId
+from ocricr.core.ids import DocumentId, PageId, TaskId, TenantId, UserId
 from ocricr.core.log import get_logger
 from ocricr.core.safe import SafeStr
 from ocricr.core.schemas.lifecycle import DocumentState, FieldState, check_field_transition
+from ocricr.core.storage import ObjectStore
 from ocricr.core.tenancy import tenant_scope
 from ocricr.ingestion.api import Intake, RefusedUpload
 from ocricr.pipeline.api import (
+    Classification,
     DocumentLifecycle,
     DocumentNotFoundError,
+    ManualError,
+    PageNotFoundError,
+    PageRegistry,
     StateCount,
     StoppedDocument,
+    TransactionalQueue,
     WaitingPage,
+    align_page,
+    classify_page,
+    corner_homography,
     document_counts,
+    retry_document,
     stopped_documents,
     waiting_page_count,
     waiting_pages,
@@ -120,9 +130,13 @@ class Supervision:
         lifecycle: DocumentLifecycle,
         review: ReviewService,
         definitions: Definitions,
+        store: ObjectStore,
+        queue: TransactionalQueue,
     ) -> None:
         self.engine, self.clock, self.audit = engine, clock, audit
         self.lifecycle, self.review, self.definitions = lifecycle, review, definitions
+        self.store, self.queue = store, queue
+        self.pages = PageRegistry(clock)
 
     # ---------------------------------------------------------------- reading
 
@@ -446,3 +460,200 @@ class Supervision:
                 ),
             )
         return int(changed)
+
+
+# ---------------------------------------------------------------- pages (step 16b)
+
+
+@dataclass(frozen=True, slots=True)
+class FormPages:
+    form_id: str
+    version: str
+    title: str
+    pages: list[tuple[int, float, float]]
+    """(page number, width mm, height mm)."""
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentPage:
+    page_id: PageId
+    form_page: int | None
+    status: str
+    reason: str | None
+    width_px: int
+    height_px: int
+    width_mm: float | None
+    height_mm: float | None
+    alignment_method: str | None
+
+
+def _manual(exc: ManualError) -> ReviewError:
+    return ReviewError(exc.status, exc.code)
+
+
+class PageWork:
+    """Classification, manual alignment and retries for supervisors (ADR 0040, step 16b)."""
+
+    def __init__(self, supervision: Supervision) -> None:
+        self.s = supervision
+
+    def forms(self, tenant: TenantId) -> list[FormPages]:
+        return [
+            FormPages(
+                d.form_id,
+                d.version,
+                d.title.en,
+                [(p.number, p.size_mm.width, p.size_mm.height) for p in d.pages],
+            )
+            for d in self.s.definitions.published(tenant)
+        ]
+
+    def page_image(self, tenant: TenantId, user: UserId, page_id: PageId) -> bytes:
+        """The normalized page (what alignment corners refer to); an audited content view."""
+        with tenant_scope(tenant), tenant_transaction(self.s.engine) as conn:
+            page = self._page(conn, page_id)
+            if page.normalized_key is None:
+                raise ReviewError(409, "page_not_ready")
+            self.s.audit.append(
+                conn,
+                AuditEvent(
+                    AuditType.PAGE_VIEWED,
+                    ActorKind.USER,
+                    actor=user,
+                    targets={"page": page_id},
+                ),
+            )
+        return self.s.store.get(tenant, page.normalized_key)
+
+    def classify(
+        self, tenant: TenantId, user: UserId, page_id: PageId, choice: Classification
+    ) -> bool:
+        if choice.form is not None:
+            form_id, version, number = choice.form
+            definition = next(
+                (
+                    d
+                    for d in self.s.definitions.published(tenant)
+                    if (d.form_id, d.version) == (form_id, version)
+                ),
+                None,
+            )
+            if definition is None or number not in {p.number for p in definition.pages}:
+                raise ReviewError(422, "form_page_unknown")
+        with tenant_scope(tenant), tenant_transaction(self.s.engine) as conn:
+            try:
+                queued = classify_page(conn, self.s.queue, self.s.pages, tenant, page_id, choice)
+            except ManualError as exc:
+                raise _manual(exc) from None
+            self.s.audit.append(
+                conn,
+                AuditEvent(
+                    AuditType.PAGE_CLASSIFIED,
+                    ActorKind.USER,
+                    actor=user,
+                    targets={"page": page_id},
+                    reason=choice.kind.value,
+                ),
+            )
+        return queued
+
+    def document_pages(self, tenant: TenantId, document_id: DocumentId) -> list[DocumentPage]:
+        """The document's form pages, with their size, for aligning them by hand."""
+        with tenant_scope(tenant), tenant_transaction(self.s.engine) as conn:
+            document = self.s._document(conn, document_id)
+            pages = [
+                p for p in self.s.pages.for_document(conn, document_id) if p.role == "form_page"
+            ]
+        sizes: dict[int, tuple[float, float]] = {}
+        if document.form_id is not None and document.form_version is not None:
+            definition = self.s.definitions.definition(
+                tenant, str(document.form_id), str(document.form_version)
+            )
+            if definition is not None:
+                sizes = {p.number: (p.size_mm.width, p.size_mm.height) for p in definition.pages}
+        out = []
+        for p in sorted(pages, key=lambda p: p.form_page or 0):
+            size = sizes.get(p.form_page or 0)
+            out.append(
+                DocumentPage(
+                    p.page_id,
+                    p.form_page,
+                    p.status.value,
+                    None if p.reason is None else str(p.reason),
+                    p.record.width,
+                    p.record.height,
+                    None if size is None else size[0],
+                    None if size is None else size[1],
+                    None if p.alignment_method is None else str(p.alignment_method),
+                )
+            )
+        return out
+
+    def align(
+        self,
+        tenant: TenantId,
+        user: UserId,
+        page_id: PageId,
+        corners: list[tuple[float, float]],
+    ) -> bool:
+        """Align a form page by the form's four corners on the scan; returns whether the document
+        is being cropped again."""
+        with tenant_scope(tenant), tenant_transaction(self.s.engine) as conn:
+            page = self._page(conn, page_id)
+            if page.document_id is None or page.form is None or page.form_page is None:
+                raise ReviewError(409, "page_not_alignable")
+            definition = self.s.definitions.definition(tenant, str(page.form[0]), str(page.form[1]))
+            page_def = (
+                None
+                if definition is None
+                else next((p for p in definition.pages if p.number == page.form_page), None)
+            )
+            if page_def is None:
+                raise ReviewError(409, "form_unavailable")
+            try:
+                homography = corner_homography(
+                    corners,
+                    (page_def.size_mm.width, page_def.size_mm.height),
+                    (page.record.width, page.record.height),
+                )
+                cropping = align_page(
+                    conn, self.s.queue, self.s.lifecycle, self.s.pages, tenant, page_id, homography
+                )
+            except ManualError as exc:
+                raise _manual(exc) from None
+            self.s.audit.append(
+                conn,
+                AuditEvent(
+                    AuditType.PAGE_ALIGNED,
+                    ActorKind.USER,
+                    actor=user,
+                    targets={"page": page_id, "document": page.document_id},
+                ),
+            )
+        return cropping
+
+    def retry(self, tenant: TenantId, user: UserId, document_id: DocumentId) -> str:
+        with tenant_scope(tenant), tenant_transaction(self.s.engine) as conn:
+            self.s._document(conn, document_id)
+            try:
+                state = retry_document(
+                    conn, self.s.queue, self.s.lifecycle, self.s.pages, tenant, document_id
+                )
+            except ManualError as exc:
+                raise _manual(exc) from None
+            self.s.audit.append(
+                conn,
+                AuditEvent(
+                    AuditType.DOCUMENT_RETRIED,
+                    ActorKind.USER,
+                    actor=user,
+                    targets={"document": document_id},
+                ),
+            )
+        return state.value
+
+    def _page(self, conn: Connection, page_id: PageId) -> Any:
+        try:
+            return self.s.pages.get(conn, page_id)
+        except PageNotFoundError:
+            raise ReviewError(404, "not_found") from None

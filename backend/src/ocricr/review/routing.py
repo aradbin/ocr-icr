@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Callable
-from typing import Final
+from typing import Any, Final
 
-from sqlalchemy import Engine, insert
+from sqlalchemy import Connection, Engine, insert, select, update
 
 from ocricr.core.clock import Clock
 from ocricr.core.db import tenant_transaction
@@ -116,6 +116,8 @@ class RouteHandler(DocumentFailureRouting):
             )
             if not moved:
                 return  # routed by an earlier attempt
+            if self._reroute(conn, ctx, document_id, now):
+                return
             conn.execute(
                 insert(review_documents).values(
                     document_id=document_id,
@@ -136,3 +138,71 @@ class RouteHandler(DocumentFailureRouting):
             tasks=Count(len(tasks)),
             qa_sampled=Count(sampled),
         )
+
+    def _reroute(
+        self, conn: Connection, ctx: JobContext, document_id: DocumentId, now: Any
+    ) -> bool:
+        """A document review has seen before, cropped again after a manual alignment (ADR 0040):
+        every field that isn't final gets a new round of blind keys from its new crop; final
+        values stay final. Returns False for a document seen for the first time."""
+        exists = conn.execute(
+            select(review_documents.c.document_id)
+            .where(review_documents.c.document_id == document_id)
+            .with_for_update()
+        ).first()
+        if exists is None:
+            return False
+        f = review_fields
+        open_fields = conn.execute(
+            select(f).where(f.c.document_id == document_id, f.c.state != FieldState.FINAL.value)
+        ).all()
+        conn.execute(
+            update(review_tasks)
+            .where(review_tasks.c.document_id == document_id)
+            .where(review_tasks.c.state.in_(["open", "leased"]))
+            .values(state="cancelled", holder=None, lease_expires_at=None)
+        )
+        types = dict(
+            conn.execute(
+                select(review_tasks.c.field_name, review_tasks.c.field_type)
+                .where(review_tasks.c.document_id == document_id)
+                .distinct()
+            ).all()
+        )
+        for row in open_fields:
+            conn.execute(
+                update(f)
+                .where(f.c.document_id == document_id, f.c.field_name == row.field_name)
+                .values(
+                    state=FieldState.NEEDS_REVIEW.value,
+                    final_mark=None,
+                    round=row.round + 1,
+                    updated_at=now,
+                )
+            )
+            conn.execute(
+                insert(review_tasks),
+                [
+                    {
+                        "id": TaskId.new(self.clock),
+                        "tenant_id": ctx.tenant,
+                        "document_id": document_id,
+                        "field_name": row.field_name,
+                        "field_type": types[row.field_name],
+                        "kind": "key",
+                        "slot": slot,
+                        "round": row.round + 1,
+                        "state": "open",
+                        "priority": 1,
+                        "created_at": now,
+                    }
+                    for slot in range(1, row.keys_needed + 1)
+                ],
+            )
+        conn.execute(
+            update(review_documents)
+            .where(review_documents.c.document_id == document_id)
+            .values(status="in_review", reason=None, updated_at=now)
+        )
+        log.info("review.rerouted", document_id=document_id, fields=Count(len(open_fields)))
+        return True

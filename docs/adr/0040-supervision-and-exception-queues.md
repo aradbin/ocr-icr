@@ -1,6 +1,6 @@
 # 0040. Supervision and exception queues
 
-- **Status:** Accepted (step 16a; classification, manual alignment and retries follow in 16b)
+- **Status:** Accepted (step 16a; step 16b addendum: classification, manual alignment, retries)
 - **Date:** 2026-11-28
 - **Deciders:** human (supervisor decisions on required-field marks: re-key, accept or reject,
   2026-11-28); agent
@@ -128,3 +128,82 @@ Supervisors need to see these queues with counts and ages, decide, and move work
   - four-point manual alignment for `alignment_failed` pages and wrong crops, then re-cropping and
     review in a new round;
   - retrying failed documents from where they stopped.
+
+## Addendum (step 16b): classification, manual alignment, retries
+
+### What the pipeline does by hand (`pipeline.manual`)
+
+- **Classify a page** waiting for classification:
+  - as page N of a published form (checked against the registry; `identify_method: manual`);
+  - as an attachment (`unidentified`, so assembly attaches it);
+  - as blank;
+  - or reject it.
+
+  The upload is then assembled once nothing else in it is waiting (`assemble_if_ready`, as the
+  stages do).
+- **Align a form page by its four corners.**
+  - The supervisor clicks where the form's corners are on the page image: top-left, top-right,
+    bottom-right, bottom-left. The image is the normalized page, the same pixels registration
+    and cropping use.
+  - The four pairs (template page corners in mm → those pixels) give the homography
+    (`corner_homography`, solved directly with NumPy).
+  - Refused: fewer than four corners, corners outside the scan (2% slack for paper edges), not
+    convex and clockwise, or enclosing under 20% of it.
+  - The page becomes `registered` with method `manual`, and its crops are deleted (migration 0020
+    lets the application do that).
+  - Once every form page of the document is registered, the document goes `in_review →
+    classified` (an existing transition) and is cropped again.
+  - This covers both `alignment_failed` pages and pages re-aligned after an operator reported a
+    wrong crop.
+- **Retry a failed document** from the state it failed in, read from its event history:
+  - from `classified`, the form pages that aren't registered get registration again (or the
+    document is cropped, if all are);
+  - from `extracted`, review routing runs again;
+  - anything else is 409 `retry_not_available`.
+
+### Three things that would have silently broken
+
+1. **Crop objects are write-once.** A re-crop under the same key would have kept the old, wrong
+   image. Crops after a manual alignment now carry that alignment's tag (a digest of the
+   homography) in their key; automatic crops keep their keys.
+2. **Jobs are idempotent by key, and finished jobs keep their key.** A second crop, a retried
+   registration, or routing a re-cropped document would never have run. Their keys now include
+   the alignment tag or the failure event.
+3. **Re-routing a document review had already seen.** `review.route` now reopens it:
+   - every field that isn't final gets a new round of blind keys from its new crop;
+   - final values stay final, and leftover tasks are cancelled;
+   - the document is back `in_review`.
+
+### API (`/api/v1/supervision`, `exception.handle`)
+
+| Route | Purpose |
+|---|---|
+| `GET /forms` | published forms and their pages, to classify by hand |
+| `GET /pages/{id}/image` | the normalized page; an audited content view (`supervision.page_viewed`) |
+| `POST /pages/{id}/classification` | `form_page` (with form, version, page), `attachment`, `blank` or `reject` |
+| `GET /documents/{id}/pages` | the document's form pages, with status and sizes in px and mm |
+| `POST /pages/{id}/alignment` | the four corners; answers whether the document is being cropped again |
+| `POST /documents/{id}/retry` | resume a failed document |
+
+- Each action is audited: `supervision.page_classified`, `page_aligned`, `document_retried`.
+- Another tenant's IDs answer 404 on all five ID routes.
+
+### Evidence (16b)
+
+- **`backend/tests/pipeline/test_manual.py`:**
+  - the corners map exactly to the template corners;
+  - a straight scan gives a plain scale;
+  - six kinds of bad corners are refused.
+- **`backend/tests/db/test_manual_work.py`** (14 tests on PostgreSQL):
+  - the form list;
+  - classification: invalid forms refused, a manual form page queuing assembly, the other kinds,
+    a second decision 409;
+  - the audited page image;
+  - aligning the last failed page queues a re-crop with its own key, while one of two waits;
+  - **the wrong-crop path end to end:** report, align, crops dropped, re-routing, finals kept,
+    new rounds open, keying continuing;
+  - alignment refused once the document has ended;
+  - retries from `extracted` and from `classified`, a second retry 409, nothing to rerun 409;
+  - tenants.
+- **Pipeline:** the end-to-end tests (`test_page_stages.py`) still pass with the crop and job
+  keys.

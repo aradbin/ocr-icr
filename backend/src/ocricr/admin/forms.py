@@ -387,3 +387,11 @@ class RegistryDefinitions:
         definition = parse_form_definition(text)
         self._cache[key] = definition
         return definition
+
+    def published(self, tenant: TenantId) -> list[FormDefinition]:
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            versions = [
+                (f.form_id, f.version) for f in self.registry.forms(conn) if f.status == "published"
+            ]
+        found = [self.definition(tenant, form_id, version) for form_id, version in versions]
+        return [d for d in found if d is not None]

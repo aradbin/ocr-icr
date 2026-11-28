@@ -11,6 +11,7 @@ document's transition; objects already stored are kept.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 from collections.abc import Sequence
@@ -47,8 +48,24 @@ COMPONENT_VERSION: Final = SafeStr("1.0.0")
 _PRESENCE: Final = frozenset({FieldType.PHOTO, FieldType.SIGNATURE})
 
 
-def crop_key(document_id: DocumentId, field_name: str) -> ObjectKey:
-    return ObjectKey.of("documents", document_id, "fields", f"{field_name}.png")
+def crop_key(document_id: DocumentId, field_name: str, alignment: str | None = None) -> ObjectKey:
+    """Where a field's crop is stored. Objects are write-once, so crops made after a manual
+    alignment carry that alignment's tag and never collide with earlier ones (ADR 0040)."""
+    name = field_name if alignment is None else f"{field_name}-{alignment}"
+    return ObjectKey.of("documents", document_id, "fields", f"{name}.png")
+
+
+def homography_tag(values: Sequence[float]) -> str:
+    """A short, stable digest of a homography (row-major)."""
+    text = ",".join(f"{v:.9g}" for v in values)
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
+def alignment_tag(page: PageView) -> str | None:
+    """The tag of a manual alignment; None for automatic registration."""
+    if page.alignment_method != "manual" or page.homography is None:
+        return None
+    return homography_tag(page.homography)
 
 
 def _candidates_context(document_id: DocumentId, field_name: str) -> str:
@@ -215,9 +232,16 @@ class CropHandler:
                 document_id,
                 DocumentState.EXTRACTED,
                 actor=self.ACTOR,
-                next_jobs=[review_job(ctx.tenant, document_id)],
+                next_jobs=[review_job(ctx.tenant, document_id, self._generation(pages))],
             )
         log.info("document.cropped", document_id=document_id, fields=len(rows), outside=outside)
+
+    @staticmethod
+    def _generation(pages: Sequence[PageView]) -> str | None:
+        """Distinguishes the review routing after a manual re-alignment (jobs are idempotent by
+        key, so the same key would never run again)."""
+        tags = sorted(t for p in pages if (t := alignment_tag(p)) is not None)
+        return None if not tags else hashlib.sha256(",".join(tags).encode()).hexdigest()[:12]
 
     def _crop_page(
         self,
@@ -243,7 +267,7 @@ class CropHandler:
             crop = crop_field(
                 original, normalized, template.image, template.dpi, mm_to_px, field.region, dpi
             )
-            key = crop_key(document_id, field.name)
+            key = crop_key(document_id, field.name, alignment_tag(page))
             self._store(ctx, key, crop)
             recognition = self._recognize(field, crop)
             rows.append(self._row(ctx, document_id, page.page_id, field, key, crop, recognition))
