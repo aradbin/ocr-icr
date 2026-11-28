@@ -7,6 +7,7 @@ import { ErrorPanel } from "../app/pages";
 import { can, type Session } from "../auth/session";
 import { messageId } from "../i18n/messages";
 import { Text } from "../i18n/Text";
+import { Code } from "./codes";
 import { codeOf, dataOf } from "./query";
 
 type Queue = Schemas["ExceptionOut"]["queue"];
@@ -29,28 +30,6 @@ export function SupervisionPage() {
       {can(session, "queue.manage") ? <Leases /> : null}
     </section>
   );
-}
-
-const CODES = {
-  status: (code: string) => `status.${code}`,
-  reason: (code: string) => `reason.${code}`,
-  fieldState: (code: string) => `fieldState.${code}`,
-  mark: (code: string) => `mark.${code}`,
-} as const;
-
-/** A constant code from the server, translated; unknown codes are shown as they are (codes are
- * constants, never values). */
-export function Code({
-  prefix,
-  code,
-}: {
-  prefix: keyof typeof CODES;
-  code: string | null | undefined;
-}) {
-  if (code === null || code === undefined) {
-    return null;
-  }
-  return <Text id={messageId(CODES[prefix](code), "code.unknown")} values={{ code }} />;
 }
 
 function When({ at }: { at: string | null | undefined }) {
@@ -208,12 +187,18 @@ function Queues() {
             {items.map((item) => (
               <tr key={item.id}>
                 <td>
-                  {item.queue === "review" || item.queue === "documents" ? (
-                    <Link to={`/supervision/documents/${item.id}`}>
+                  {item.queue === "uploads" ? (
+                    <code>{item.id}</code>
+                  ) : (
+                    <Link
+                      to={
+                        item.queue === "classification"
+                          ? `/supervision/pages/${item.id}/classify`
+                          : `/supervision/documents/${item.id}`
+                      }
+                    >
                       <code>{item.id}</code>
                     </Link>
-                  ) : (
-                    <code>{item.id}</code>
                   )}
                 </td>
                 <td>

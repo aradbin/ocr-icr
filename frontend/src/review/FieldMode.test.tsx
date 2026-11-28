@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Schemas } from "../api/client";
@@ -326,5 +326,100 @@ describe("undo", () => {
     await userEvent.keyboard("{Alt>}u{/Alt}");
     await userEvent.type(await screen.findByLabelText("Applicant name"), "KARIM{Enter}");
     expect(await screen.findByText("The 30 seconds to undo have passed.")).toBeTruthy();
+  });
+});
+
+describe("adjudicator's document mode", () => {
+  const document = {
+    id: "doc_1",
+    form_id: "demo_bank.aof_individual",
+    form_version: "1.0.0",
+    state: "in_review",
+    review_status: "in_review",
+    reason: null,
+    warnings: [],
+    fields: [
+      {
+        name: "date_of_birth",
+        label: "Date of birth",
+        page: 1,
+        region: [10, 20, 50, 8],
+        type: "char_boxes",
+        required: true,
+        pii: "date_of_birth",
+        state: "needs_review",
+        value: null,
+        masked: false,
+        mark: null,
+        produced_by: null,
+        warnings: [],
+        round: 1,
+      },
+      {
+        name: "nid_number",
+        label: "NID number",
+        page: 1,
+        region: [10, 40, 80, 8],
+        type: "char_boxes",
+        required: true,
+        pii: "government_id",
+        state: "final",
+        value: "••••••••••789",
+        masked: true,
+        mark: null,
+        produced_by: "agreement",
+        warnings: [],
+        round: 1,
+      },
+    ],
+    pages: [
+      {
+        id: "pag_1",
+        form_page: 1,
+        width_px: 2100,
+        height_px: 2970,
+        homography: [10, 0, 0, 0, 10, 0, 0, 0, 1],
+      },
+    ],
+  };
+  const adjudication = detail("tsk_9", {
+    kind: "adjudicate",
+    field_name: "date_of_birth",
+    label: "Date of birth",
+    keyed: [
+      { value: "05031990", mark: null },
+      { value: "05031991", mark: null },
+    ],
+  });
+
+  test("Alt+D shows the other fields masked and the field outlined on its page", async () => {
+    const api = backend([adjudication], () => OK, {
+      "GET /api/v1/review/tasks/tsk_9/document": { status: 200, body: document },
+      "GET /api/v1/review/tasks/tsk_9/page": { status: 200, bytes: PNG, contentType: "image/png" },
+    });
+    show(api, "adjudicate");
+    await screen.findByText("Key 1: 05031990");
+    expect(screen.getByText(/Alt\+D: the whole document/)).toBeTruthy();
+    await userEvent.keyboard("{Alt>}d{/Alt}");
+    expect(await screen.findByText("••••••••••789")).toBeTruthy();
+    const current = screen.getByRole("row", { current: true });
+    expect(within(current).getByText("Date of birth")).toBeTruthy();
+    const page = await screen.findByRole("img", { name: "Page 1 of the document, as scanned" });
+    await waitFor(() => expect(page.querySelector("polygon")).toBeTruthy());
+    expect(page.querySelector("polygon")?.getAttribute("points")).toBe(
+      "100.0,200.0 600.0,200.0 600.0,280.0 100.0,280.0",
+    );
+    await userEvent.keyboard("{Alt>}d{/Alt}");
+    expect(screen.queryByText("••••••••••789")).toBeNull();
+    expect(api.calls.filter((c) => c.path.endsWith("/document"))).toHaveLength(1);
+  });
+
+  test("keyers have no document mode", async () => {
+    const api = backend([detail("tsk_1")], () => OK);
+    show(api);
+    await screen.findByLabelText("Applicant name");
+    expect(screen.queryByText(/Alt\+D/)).toBeNull();
+    await userEvent.keyboard("{Alt>}d{/Alt}");
+    expect(api.calls.some((c) => c.path.endsWith("/document"))).toBe(false);
   });
 });

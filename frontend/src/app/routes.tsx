@@ -1,5 +1,6 @@
 import type { RouteObject } from "react-router";
 import { FieldMode } from "../review/FieldMode";
+import { ClassifyPage } from "../supervision/ClassifyPage";
 import { DocumentPage } from "../supervision/DocumentPage";
 import { SupervisionPage } from "../supervision/SupervisionPage";
 import { UploadPage } from "../upload/UploadPage";
@@ -20,6 +21,7 @@ export const ROUTES: RouteObject[] = [
       { path: "upload", element: <UploadPage /> },
       { path: "supervision", element: <SupervisionPage /> },
       { path: "supervision/documents/:documentId", element: <DocumentPage /> },
+      { path: "supervision/pages/:pageId/classify", element: <ClassifyPage /> },
       { path: "configuration", element: <NotYetPage /> },
       { path: "audit", element: <NotYetPage /> },
       { path: "*", element: <NotFoundPage /> },

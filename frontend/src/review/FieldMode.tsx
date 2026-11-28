@@ -11,6 +11,7 @@ import { useApi } from "../api/context";
 import { messageId } from "../i18n/messages";
 import { Text, useText } from "../i18n/Text";
 import { ActiveTimer } from "./activeTime";
+import { DocumentPanel } from "./DocumentPanel";
 import { FieldInput } from "./FieldInput";
 import { complete, type Value } from "./input";
 import { type Prepared, ReviewQueue, type TaskKind } from "./queue";
@@ -117,6 +118,7 @@ function Field({ item, queue, mode = "submit", onUndo, onDone }: FieldProps) {
   const [zoom, setZoom] = useState(false);
   const [flagging, setFlagging] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [showDocument, setShowDocument] = useState(false);
   const timer = useRef(new ActiveTimer());
   const input = useRef<HTMLInputElement>(null);
   const surface = useRef<HTMLElement>(null);
@@ -198,7 +200,11 @@ function Field({ item, queue, mode = "submit", onUndo, onDone }: FieldProps) {
         "1": () => choose(keyedValue(detail, 0)),
         "2": () => choose(keyedValue(detail, 1)),
         u: () => onUndo?.(),
+        d: () => setShowDocument((shown) => !shown),
       };
+      if (queue.kind !== "adjudicate") {
+        delete actions.d; // document mode is for adjudicators (ADR 0030)
+      }
       if (mode === "correct") {
         for (const only of ["s", "w", "u"]) {
           delete actions[only]; // a correction is only a new value or mark
@@ -315,6 +321,7 @@ function Field({ item, queue, mode = "submit", onUndo, onDone }: FieldProps) {
           <Text id="review.markEmpty" />
         </button>
       </div>
+      {showDocument ? <DocumentPanel taskId={item.task.id} fieldName={detail.field_name} /> : null}
       <p className="muted keys">
         {mode === "correct" ? null : <Text id="review.keys" />}
         {rules.kind === "choice" ? (
@@ -333,6 +340,12 @@ function Field({ item, queue, mode = "submit", onUndo, onDone }: FieldProps) {
           <>
             {" · "}
             <Text id="review.keys.adjudicate" />
+          </>
+        ) : null}
+        {queue.kind === "adjudicate" ? (
+          <>
+            {" · "}
+            <Text id="review.keys.document" />
           </>
         ) : null}
         {onUndo !== undefined && queue.kind === "key" ? (

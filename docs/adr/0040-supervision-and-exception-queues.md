@@ -262,6 +262,43 @@ remount, and a page image leaves memory with the page (`gcTime: 0`, object URL r
 - Chromium against the production build under the CSP: overview, queues, leases, document mode,
   a reveal, and the outline on the right box of a synthetic page. No violations.
 
-### Still to come
+## Addendum (2026-11-28): classification and alignment on screen (step 16d-3)
 
-- **Step 16d-3:** classifying pages by hand and four-corner alignment on screen.
+### Classifying a page
+
+- The classification queue links each page to **`/supervision/pages/{id}/classify`**: the page
+  beside the choices (a page of a published form, with its form and page; an attachment; a blank
+  page; reject).
+- After it, the screen says whether the upload is being put together or other pages still wait.
+
+### Aligning a page by four corners
+
+- In document mode, a page that failed alignment (or any page of a document stopped for a wrong
+  crop) has **"Align page N by hand"**. The editor draws the form's four corners on the page
+  image and they are moved:
+  - by dragging (pointer events, mapped through the SVG's screen matrix into page pixels);
+  - or by keyboard: 1–4 chooses a corner, the arrow keys move it (Shift further), Enter aligns,
+    Esc cancels.
+- The corners start from the page's current alignment where there is one (its homography applied
+  to the template's corners), else just inside the scan's edges.
+- They are sent clockwise from top left, rounded to pixels. The server's refusals (not clockwise,
+  outside the scan, too close) are shown as messages.
+
+### Page images are loaded once
+
+Page images have their own query keys (`page-image`), outside the `supervision` keys that a
+decision invalidates. A decision, classification or alignment refreshes the lists and the
+document, never an image, so it doesn't add an audited view.
+
+### Evidence (16d-3)
+
+- `frontend/src/supervision/Supervision.test.tsx`:
+  - the queue links a page to its classification;
+  - a form page classified with form, version and page (one image view);
+  - a blank page needs no form; a refusal is shown;
+  - corners moved by keyboard and sent in order;
+  - impossible corners refused with the reason; Esc leaves the editor;
+  - an aligned page starts from its homography.
+- Chromium against the production build under the CSP: a corner dragged by mouse lands exactly
+  where it was dropped (in page pixels); classification sends the chosen form page. No
+  violations.

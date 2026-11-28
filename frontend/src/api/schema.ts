@@ -1232,6 +1232,7 @@ export interface components {
     ocricr__api__review_routes__DocumentPageOut: {
       form_page: number | null;
       height_px: number;
+      homography: number[] | null;
       id: string;
       width_px: number;
     };
