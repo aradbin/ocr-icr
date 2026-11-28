@@ -1240,6 +1240,7 @@ export interface components {
       form_page: number | null;
       height_mm: number | null;
       height_px: number;
+      homography: number[] | null;
       id: string;
       reason: string | null;
       status: string;

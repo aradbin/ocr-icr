@@ -2322,6 +2322,20 @@
             "title": "Height Px",
             "type": "integer"
           },
+          "homography": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Homography"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -2366,7 +2380,8 @@
           "height_px",
           "width_mm",
           "height_mm",
-          "alignment_method"
+          "alignment_method",
+          "homography"
         ],
         "title": "DocumentPageOut",
         "type": "object"

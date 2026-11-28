@@ -390,6 +390,5 @@ bidirectional overrides are refused.
 
 ### Still to come
 
-- **Step 16d-2:** the supervision screens (overview, queues and decisions, classification,
-  four-corner alignment, document mode with reveal). Supervisor queues and reassignment are in
-  ADR 0040.
+- **Step 16d-2:** the supervision screens, including document mode with reveal (ADR 0040
+  addendum). Adjudicators' document mode on screen follows with 16d-3.

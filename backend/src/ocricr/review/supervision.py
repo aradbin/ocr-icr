@@ -485,6 +485,8 @@ class DocumentPage:
     width_mm: float | None
     height_mm: float | None
     alignment_method: str | None
+    homography: tuple[float, ...] | None
+    """Template millimetres to page pixels, row-major 3x3; null until the page is aligned."""
 
 
 def _manual(exc: ManualError) -> ReviewError:
@@ -585,6 +587,7 @@ class PageWork:
                     None if size is None else size[0],
                     None if size is None else size[1],
                     None if p.alignment_method is None else str(p.alignment_method),
+                    p.homography,
                 )
             )
         return out

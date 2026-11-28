@@ -211,6 +211,9 @@ def test_aligning_the_last_failed_page_crops_the_document_again(
         state = api.env.lifecycle.get(conn, document_id).state
     assert (row.status, row.alignment_method) == ("registered", "manual")
     assert state is DocumentState.CLASSIFIED
+    after = client.get(f"/api/v1/supervision/documents/{document_id}/pages").json()
+    assert pages[0]["homography"] is None
+    assert after[0]["homography"] == pytest.approx(list(row.homography))  # to draw regions
     (crop_job,) = jobs(migrated, api.env.tenant)
     assert crop_job[0] == "pipeline.crop"
     assert crop_job[1].startswith(f"pipeline.crop:{document_id}:manual:")
