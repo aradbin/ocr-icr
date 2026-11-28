@@ -139,7 +139,7 @@ Classification per field comes from the Form Definition's `pii` class (ADR 0006)
 | T24 | I | Over-exposure of PII in the review UI (full NID, full document) | Field-level masking by role; show field crops rather than full pages where possible; no bulk export for operators | 1 | Planned |
 | T25 | I | Mass viewing or scraping by an insider (A2, A3) | Rate limits; audit of every view; anomaly alerts to SIEM (mass viewing, unusual hours) | 1–3 | Planned |
 | T26 | T | Insider changes a value for fraud (A2) | Every change audited with user and time; double review for critical fields; supervisor QA sampling; cross-field and master-data validation; reports per operator | 1–3 | Planned |
-| T27 | T | Web attacks: XSS, CSRF, injection | Framework escaping (React); CSRF protection (SameSite=Strict plus a per-session token on every state-changing request, **Done**, ADR 0026); parameterized SQL only; strict Content Security Policy (API responses **Done**, ADR 0037; frontend with step 14); SAST (**Done** in CI) | 1 | Partial |
+| T27 | T | Web attacks: XSS, CSRF, injection | Framework escaping (React); CSRF protection (SameSite=Strict plus a per-session token on every state-changing request, **Done**, ADR 0026); parameterized SQL only; strict Content Security Policy (API responses **Done**, ADR 0037; frontend **Done**, ADR 0031: `'self'` only, no inline scripts or styles, build output checked, no raw HTML or style props in components); SAST (**Done** in CI for Python; frontend only Biome's security rules so far) | 1 | Partial |
 | T28 | I | PII in error messages or API validation errors (Pydantic echoes inputs) | Logger never logs exception messages (**Done**); API error handler strips input values, client-invented keys and validator messages; bare 500s with a request ID (**Done**, ADR 0037) | 0–1 | Done |
 | T29 | D | API abuse exhausts workers or database | Rate limits per principal, cursor pagination with a page cap, 5 s API query timeout (**Done**, ADR 0037); upload rate limits per user and API client, and a pending-pages quota per tenant (**Done**, ADR 0038); rate limits for public sign-in routes (step 10); pre-fetch limits (review, step 15) | 1 | Partial |
 
@@ -184,7 +184,7 @@ Classification per field comes from the Form Definition's `pii` class (ADR 0006)
 
 | ID | STRIDE | Threat | Mitigation | Phase | Status |
 |---|---|---|---|---|---|
-| T70 | T | Malicious or vulnerable dependency | Locked dependencies with hashes; OSV-Scanner and Dependabot; license gate; SBOM per build | 0 | **Done** (ADR 0011) |
+| T70 | T | Malicious or vulnerable dependency | Locked dependencies with hashes; OSV-Scanner and Dependabot; license gate; SBOM per build. Frontend (ADR 0031): pnpm lockfile with integrity hashes, frozen installs, only versions at least 14 days old, no install scripts, pinned and checksum-verified Node and pnpm, OSV-Scanner, Dependabot with a 14-day cooldown, npm license gate (frontend SBOM with Syft, step 18) | 0 | **Done** (ADRs 0011, 0031) |
 | T71 | T | Compromised GitHub Action or CI step | Actions pinned by commit SHA; minimal `contents: read` permissions; scanner binaries pinned and checksum-verified | 0 | **Done** |
 | T72 | T | Tampered release bundle or container image | Signed images and bundles (cosign, key-based so verification works offline); minimal, non-root, read-only images; signature check in the installer | 1–3 | Planned (ADR 0010) |
 | T73 | I | Real customer data committed to the repository | Synthetic-only media gate (**Done**); CLAUDE.md rule 1; data never in cloud sessions | 0 | **Done** |
