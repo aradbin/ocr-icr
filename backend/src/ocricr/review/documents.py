@@ -54,6 +54,8 @@ class PageView:
     form_page: int | None
     width_px: int
     height_px: int
+    homography: tuple[float, ...] | None
+    """Template millimetres to page pixels, row-major 3x3; null until the page is aligned."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -235,7 +237,7 @@ class DocumentViews:
                 )
             )
         pages = [
-            PageView(p.page_id, p.form_page, p.record.width, p.record.height)
+            PageView(p.page_id, p.form_page, p.record.width, p.record.height, p.homography)
             for p in sorted(
                 self.pages.for_document(conn, document_id), key=lambda p: p.form_page or 0
             )

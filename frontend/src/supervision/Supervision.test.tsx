@@ -212,7 +212,7 @@ function documentOut(over: Partial<Schemas["DocumentOut"]> = {}): Schemas["Docum
         mark: "illegible",
       }),
     ],
-    pages: [{ id: PAGE, form_page: 1, width_px: 2480, height_px: 3508 }],
+    pages: [{ id: PAGE, form_page: 1, width_px: 2480, height_px: 3508, homography: null }],
     ...over,
   };
 }
@@ -385,5 +385,199 @@ describe("document mode", () => {
       ),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Reject" })).toBeTruthy();
+  });
+});
+
+// ---------------------------------------------------------------- classification and alignment
+
+const FORMS = [
+  {
+    form_id: "demo_bank.aof_individual",
+    version: "1.0.0",
+    title: "Account opening",
+    pages: [
+      { number: 1, width_mm: 210, height_mm: 297 },
+      { number: 2, width_mm: 210, height_mm: 297 },
+    ],
+  },
+];
+
+function classifyReplies(over: Replies = {}): Replies {
+  return {
+    "GET /api/v1/supervision/forms": { status: 200, body: FORMS },
+    [`GET /api/v1/supervision/pages/${PAGE}/image`]: {
+      status: 200,
+      bytes: PNG,
+      contentType: "image/png",
+    },
+    ...over,
+  };
+}
+
+describe("classification", () => {
+  test("the queue links a waiting page to its classification", async () => {
+    show(
+      overviewReplies({
+        "GET /api/v1/supervision/exceptions": {
+          status: 200,
+          body: {
+            items: [{ queue: "classification", id: PAGE, state: null, reason: null, since: SINCE }],
+            next_cursor: null,
+          },
+        },
+      }),
+      "/supervision",
+    );
+    const link = await screen.findByRole("link", { name: PAGE });
+    expect(link.getAttribute("href")).toBe(`/supervision/pages/${PAGE}/classify`);
+  });
+
+  test("a page is classified as a page of a published form", async () => {
+    const api = show(
+      classifyReplies({
+        [`POST /api/v1/supervision/pages/${PAGE}/classification`]: {
+          status: 200,
+          body: { assembly_queued: true },
+        },
+      }),
+      `/supervision/pages/${PAGE}/classify`,
+    );
+    expect(
+      await screen.findByRole("img", { name: "The page to classify, as scanned" }),
+    ).toBeTruthy();
+    const submit = screen.getByRole("button", { name: "Classify" });
+    expect((submit as HTMLButtonElement).disabled).toBe(true); // a form first
+    await userEvent.selectOptions(
+      await screen.findByLabelText("Form"),
+      "demo_bank.aof_individual@1.0.0",
+    );
+    await userEvent.selectOptions(screen.getByLabelText("Page of the form"), "2");
+    await userEvent.click(submit);
+    expect(
+      await screen.findByText("Classified. The upload is being put together into documents."),
+    ).toBeTruthy();
+    expect(api.calls.find((c) => c.path.endsWith("/classification"))?.body).toEqual({
+      kind: "form_page",
+      form_id: "demo_bank.aof_individual",
+      version: "1.0.0",
+      page: 2,
+    });
+    expect(api.calls.filter((c) => c.path.endsWith("/image"))).toHaveLength(1);
+  });
+
+  test("a blank page needs no form; a refusal says why", async () => {
+    const api = show(
+      classifyReplies({
+        [`POST /api/v1/supervision/pages/${PAGE}/classification`]: {
+          status: 409,
+          body: { code: "page_not_waiting" },
+        },
+      }),
+      `/supervision/pages/${PAGE}/classify`,
+    );
+    await userEvent.click(await screen.findByLabelText("A blank page"));
+    expect(screen.queryByLabelText("Form")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Classify" }));
+    expect(
+      await screen.findByText("This page is no longer waiting for classification."),
+    ).toBeTruthy();
+    expect(api.calls.find((c) => c.path.endsWith("/classification"))?.body).toEqual({
+      kind: "blank",
+    });
+  });
+});
+
+function alignReplies(over: Replies = {}): Replies {
+  return documentReplies({
+    [`GET /api/v1/supervision/documents/${DOC}`]: {
+      status: 200,
+      body: documentOut({ state: "classified", review_status: null, reason: null }),
+    },
+    [`GET /api/v1/supervision/documents/${DOC}/pages`]: {
+      status: 200,
+      body: [
+        {
+          id: PAGE,
+          form_page: 1,
+          status: "alignment_failed",
+          reason: "alignment_failed",
+          width_px: 1000,
+          height_px: 1400,
+          width_mm: 210,
+          height_mm: 297,
+          alignment_method: null,
+          homography: null,
+        },
+      ],
+    },
+    ...over,
+  });
+}
+
+describe("alignment", () => {
+  test("corners are moved with the keyboard and sent clockwise from top left", async () => {
+    const api = show(
+      alignReplies({
+        [`POST /api/v1/supervision/pages/${PAGE}/alignment`]: {
+          status: 200,
+          body: { cropping: true },
+        },
+      }),
+      `/supervision/documents/${DOC}`,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Align page 1 by hand" }));
+    await screen.findByRole("img", { name: "Page 1 with the form's corners marked" });
+    // no alignment yet: the corners start 5% inside the scan
+    expect(screen.getByRole("button", { name: "Top left (50, 70)" })).toBeTruthy();
+    await userEvent.keyboard("3{Shift>}{ArrowRight}{/Shift}{ArrowDown}");
+    expect(screen.getByRole("button", { name: "Bottom right (960, 1331)" })).toBeTruthy();
+    await userEvent.keyboard("{Enter}");
+    expect(
+      await screen.findByText(
+        "Aligned. The document's fields are being cut out again and go back to review.",
+      ),
+    ).toBeTruthy();
+    expect(api.calls.find((c) => c.path.endsWith("/alignment"))?.body).toEqual({
+      corners: [
+        [50, 70],
+        [950, 70],
+        [960, 1331],
+        [50, 1330],
+      ],
+    });
+  });
+
+  test("impossible corners are refused with the reason; Esc leaves the editor", async () => {
+    show(
+      alignReplies({
+        [`POST /api/v1/supervision/pages/${PAGE}/alignment`]: {
+          status: 422,
+          body: { code: "corners_not_clockwise" },
+        },
+      }),
+      `/supervision/documents/${DOC}`,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Align page 1 by hand" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Align the page" }));
+    expect(await screen.findByText(/The corners are in the wrong order/)).toBeTruthy();
+    await userEvent.keyboard("{Escape}");
+    expect(
+      await screen.findByRole("img", { name: "Page 1 of the document, as scanned" }),
+    ).toBeTruthy();
+  });
+
+  test("an aligned page starts from its current alignment", async () => {
+    show(
+      documentReplies({
+        [`GET /api/v1/supervision/documents/${DOC}`]: {
+          status: 200,
+          body: documentOut({ reason: "wrong_crop" }),
+        },
+      }),
+      `/supervision/documents/${DOC}`,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Align page 1 by hand" }));
+    // homography 10 px/mm + (5, 7): the A4 corners
+    expect(await screen.findByRole("button", { name: "Bottom right (2105, 2977)" })).toBeTruthy();
   });
 });

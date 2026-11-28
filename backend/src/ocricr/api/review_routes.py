@@ -301,6 +301,9 @@ class DocumentPageOut(BaseModel):
     form_page: int | None
     width_px: int
     height_px: int
+    homography: list[float] | None
+    """Template millimetres to page pixels (the page image), row-major 3x3; to draw field
+    regions on the page. Null until the page is aligned."""
 
 
 class DocumentOut(BaseModel):
@@ -345,7 +348,11 @@ def document_out(detail: DocumentDetail) -> DocumentOut:
         ],
         pages=[
             DocumentPageOut(
-                id=str(p.page_id), form_page=p.form_page, width_px=p.width_px, height_px=p.height_px
+                id=str(p.page_id),
+                form_page=p.form_page,
+                width_px=p.width_px,
+                height_px=p.height_px,
+                homography=None if p.homography is None else list(p.homography),
             )
             for p in detail.pages
         ],

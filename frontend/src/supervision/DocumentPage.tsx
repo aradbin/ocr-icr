@@ -1,15 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useOutletContext, useParams } from "react-router";
 import type { Schemas } from "../api/client";
 import { useApi } from "../api/context";
-import { ErrorPanel } from "../app/pages";
 import { can, type Session } from "../auth/session";
 import { messageId } from "../i18n/messages";
 import { Text, useText } from "../i18n/Text";
+import { AlignEditor } from "./AlignEditor";
+import { Code } from "./codes";
 import { regionPoints } from "./homography";
+import { PageSvg, usePageImage } from "./pageImage";
 import { CONTENT_QUERY, codeOf, dataOf } from "./query";
-import { Code } from "./SupervisionPage";
 
 type Doc = Schemas["DocumentOut"];
 type DocField = Schemas["DocumentFieldOut"];
@@ -58,8 +59,13 @@ export function DocumentPage() {
     enabled: can(session, "exception.handle"),
     ...CONTENT_QUERY,
   });
+  const queries = useQueryClient();
   const [shown, setShown] = useState<{ page: number; field: DocField | null } | null>(null);
+  const [aligning, setAligning] = useState(false);
+  const [aligned, setAligned] = useState<"yes" | "no" | null>(null);
   const page = pages.data?.find((p) => p.form_page === shown?.page) ?? null;
+  const alignable = (p: PageOut) =>
+    p.status === "alignment_failed" || doc.data?.reason === "wrong_crop";
 
   return (
     <section className="document">
@@ -110,19 +116,62 @@ export function DocumentPage() {
       {pages.data && pages.data.length > 0 ? (
         <div className="tabs">
           {pages.data.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className="button quiet"
-              aria-pressed={p.form_page === shown?.page}
-              onClick={() => setShown({ page: p.form_page ?? 0, field: null })}
-            >
-              <Text id="document.page" values={{ number: p.form_page ?? 0 }} />
-            </button>
+            <span key={p.id} className="tabs">
+              <button
+                type="button"
+                className="button quiet"
+                aria-pressed={p.form_page === shown?.page && !aligning}
+                onClick={() => {
+                  setAligning(false);
+                  setShown({ page: p.form_page ?? 0, field: null });
+                }}
+              >
+                <Text id="document.page" values={{ number: p.form_page ?? 0 }} />
+                {p.status === "alignment_failed" ? (
+                  <>
+                    {" · "}
+                    <Text id="reason.alignment_failed" />
+                  </>
+                ) : null}
+              </button>
+              {alignable(p) ? (
+                <button
+                  type="button"
+                  className="button quiet"
+                  aria-pressed={p.form_page === shown?.page && aligning}
+                  onClick={() => {
+                    setAligned(null);
+                    setAligning(true);
+                    setShown({ page: p.form_page ?? 0, field: null });
+                  }}
+                >
+                  <Text id="document.align" values={{ number: p.form_page ?? 0 }} />
+                </button>
+              ) : null}
+            </span>
           ))}
         </div>
       ) : null}
-      {page !== null ? <PageImage key={page.id} page={page} field={shown?.field ?? null} /> : null}
+      {aligned !== null ? (
+        <p role="status" className="notice">
+          <Text id="align.done" values={{ cropping: aligned }} />
+        </p>
+      ) : null}
+      {page !== null ? (
+        <PageArea
+          key={page.id}
+          page={page}
+          field={shown?.field ?? null}
+          aligning={aligning}
+          onAligned={(cropping) => {
+            setAligning(false);
+            setAligned(cropping ? "yes" : "no");
+            setShown(null);
+            void queries.invalidateQueries({ queryKey: ["supervision"] });
+          }}
+          onCancel={() => setAligning(false)}
+        />
+      ) : null}
     </section>
   );
 }
@@ -265,54 +314,45 @@ function Value({
   return <span className={revealed !== undefined ? "value revealed" : "value"}>{value}</span>;
 }
 
-/** The page image (an audited view) with the chosen field's region drawn on it. */
-function PageImage({ page, field }: { page: PageOut; field: DocField | null }) {
+/** The page image (one audited view) with the chosen field's region drawn on it, or the
+ * four-corner alignment editor on the same image. */
+function PageArea({
+  page,
+  field,
+  aligning,
+  onAligned,
+  onCancel,
+}: {
+  page: PageOut;
+  field: DocField | null;
+  aligning: boolean;
+  onAligned: (cropping: boolean) => void;
+  onCancel: () => void;
+}) {
   const api = useApi();
   const text = useText();
-  const image = useQuery({
-    queryKey: ["supervision", "page", page.id],
-    queryFn: async () => {
-      const { data, error, response } = await api.GET("/api/v1/supervision/pages/{page_id}/image", {
-        params: { path: { page_id: page.id } },
-        parseAs: "blob",
-      });
-      if (!(data instanceof Blob)) {
-        dataOf({ response, error });
-        throw new Error("not_an_image");
-      }
-      return data;
-    },
-    ...CONTENT_QUERY,
-    gcTime: 0, // the image leaves memory with the page
-  });
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!image.data) {
-      return;
-    }
-    const objectUrl = URL.createObjectURL(image.data);
-    setUrl(objectUrl);
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [image.data]);
-  if (image.isError) {
-    return <ErrorPanel error={image.error} />;
-  }
-  if (url === null) {
-    return <Text id="app.loading" />;
+  const { url, error } = usePageImage(["page-image", page.id], () =>
+    api.GET("/api/v1/supervision/pages/{page_id}/image", {
+      params: { path: { page_id: page.id } },
+      parseAs: "blob",
+    }),
+  );
+  if (aligning && url !== null) {
+    return <AlignEditor page={page} url={url} onAligned={onAligned} onCancel={onCancel} />;
   }
   const region =
     field !== null && page.homography !== null ? regionPoints(page.homography, field.region) : null;
   return (
     <figure className="page-view">
-      <svg
-        className="page"
-        viewBox={`0 0 ${page.width_px} ${page.height_px}`}
-        role="img"
-        aria-label={text("document.pageAlt", { number: page.form_page ?? 0 })}
+      <PageSvg
+        url={url}
+        error={error}
+        width={page.width_px}
+        height={page.height_px}
+        label={text("document.pageAlt", { number: page.form_page ?? 0 })}
       >
-        <image href={url} width={page.width_px} height={page.height_px} />
         {region !== null ? <polygon className="region" points={region} /> : null}
-      </svg>
+      </PageSvg>
       {field !== null ? (
         <figcaption className="muted">
           {region !== null ? (

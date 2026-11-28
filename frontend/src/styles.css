@@ -296,3 +296,56 @@ body {
   background: var(--danger);
   border-color: var(--danger);
 }
+
+/* Manual alignment (ADR 0040): handles and outline in page pixels, strokes kept thin. */
+.align:focus {
+  outline: none;
+}
+
+.outline {
+  fill: rgb(31 78 121 / 0.08);
+  stroke: var(--accent);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.corner {
+  fill: rgb(255 255 255 / 0.8);
+  stroke: var(--accent);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+  cursor: grab;
+  touch-action: none;
+}
+
+.corner.active {
+  fill: var(--focus);
+}
+
+img.page {
+  max-height: 80vh;
+  width: auto;
+}
+
+.files tr.current {
+  background: #fff8e1;
+}
+
+/* The page beside the choices it needs (classification). */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.split img.page {
+  width: 100%;
+  max-height: none;
+}
+
+@media (max-width: 60rem) {
+  .split {
+    grid-template-columns: 1fr;
+  }
+}

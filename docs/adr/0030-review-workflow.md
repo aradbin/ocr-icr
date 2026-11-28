@@ -391,4 +391,21 @@ bidirectional overrides are refused.
 ### Still to come
 
 - **Step 16d-2:** the supervision screens, including document mode with reveal (ADR 0040
-  addendum). Adjudicators' document mode on screen follows with 16d-3.
+  addendum).
+
+## Addendum (2026-11-28): adjudicators' document mode on screen (step 16d-3)
+
+- In adjudication, **Alt+D** shows the whole document under the field:
+  - every field, masked by class, the field being adjudicated highlighted;
+  - the field's page with the field outlined.
+- Alt+D again hides it. Both are audited views, loaded only when asked for and once per task.
+- There is no reveal: adjudicators see masked values only. Revealing stays a supervisor action.
+- Keyers have no document mode: a blind keyer must not see the document around the field.
+- The document's pages now carry their homography here too (`GET /review/tasks/{id}/document`),
+  to outline the field on its page.
+
+Evidence:
+
+- `backend/tests/db/test_document_mode.py` checks the homography in the adjudicator's document.
+- `frontend/src/review/FieldMode.test.tsx` covers Alt+D for adjudicators (masked fields, the
+  current field, the outline, loaded once) and that keyers have no Alt+D.

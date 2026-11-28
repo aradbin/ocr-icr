@@ -26,6 +26,7 @@ from .test_review_api import Api
 MODULE = "db/test_document_mode.py"
 SENIOR, BOSS = Role.SENIOR_VERIFIER, Role.SUPERVISOR
 PAGE_PNG = b"\x89PNG\r\n\x1a\n" + b"synthetic page"
+HOMOGRAPHY = (11.8, 0.0, 4.0, 0.0, 11.8, 6.0, 0.0, 0.0, 1.0)
 
 
 @pytest.fixture
@@ -88,6 +89,8 @@ def with_page(api: Api, document_id: DocumentId) -> None:
                 form_id=FORM.form_id,
                 form_version=FORM.version,
                 form_page=1,
+                homography=list(HOMOGRAPHY),
+                alignment_method="markers",
             )
         )
 
@@ -166,6 +169,8 @@ def test_an_adjudicator_gets_document_mode_for_their_task(api: Api, migrated: Pg
     assert fields["nid_number"]["state"] == "needs_review"
     assert fields["nid_number"]["value"] is None
     assert fields["mobile_number"]["value"] == "••••••••678"
+    (page_out,) = doc["pages"]
+    assert (page_out["form_page"], page_out["homography"]) == (1, list(HOMOGRAPHY))
     page = senior.get(f"/api/v1/review/tasks/{task['id']}/page")
     assert (page.status_code, page.content) == (200, PAGE_PNG)
     assert [e for e, _ in events(migrated, api.env.tenant)].count("supervision.page_viewed") == 1
