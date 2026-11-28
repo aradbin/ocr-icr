@@ -122,3 +122,127 @@ bidirectional overrides are refused.
   costs supervisor time where forms are often incomplete. It can be revisited per bank.
 - **New normalizers and validators** are code changes, reviewed and released. A Form Definition can
   only use what the release ships.
+
+## Addendum (step 15a-2): the review workflow
+
+### Data (`review_*` tables, migration 0018, forced row-level security)
+
+- **`review_documents`:** `in_review`, `done`, or `exception` with a reason; failed cross-field rules
+  as warnings.
+- **`review_fields`:** the field's state (BUILD_PLAN §2.5), whether it needs one or two blind keys,
+  whether it was picked for QA, the final value written and normalized (sealed), a mark, who
+  produced it, and validator warnings.
+  - Who produced it: a user ID, or `agreement` when two blind keys matched.
+  - A check constraint keeps a final field with its producer and with either a value or a mark.
+- **`review_tasks`:** a key task per blind slot, and an adjudication task on a mismatch.
+  - Each task records its lease (holder, expiry), when its crop was first shown, who skipped it, and
+    who finished it.
+  - Constraints: a holder only while leased; a finisher only when done.
+- **`review_actions`:** every action, append-only, partitioned by month like the audit log.
+  - Records the actor, the value written and normalized (sealed), the mark, the warnings confirmed,
+    the client's active time, and when the crop was served.
+- **Grants:** the application role updates only workflow columns and can only insert actions.
+
+### Routing (`review.route`)
+
+- The crop stage queues it in the same transaction as the move to `extracted`.
+- In one transaction with the move to `in_review`, it creates every field in `needs_review`, with
+  one key task, or two:
+  - for `double_review` fields;
+  - for a `qa_sample_rate` draw (`secrets`) on the others.
+- It runs once per document; a retried job finds the document no longer `extracted`.
+- The demo form now has `double_review` on its 11 provisional critical fields, as plan §2 item 5
+  said.
+
+### Workflow (`ReviewService`)
+
+- **Leases:** `next_tasks` renews the tasks a person holds and tops them up to **three** (pre-fetch),
+  with **10-minute** leases.
+  - Order: priority (adjudications first), then field type (field mode groups like fields across
+    documents), then age.
+  - `FOR UPDATE SKIP LOCKED` keeps parallel claims apart.
+  - An expired lease is free for anyone; a skipped task is not offered again to whoever skipped
+    it.
+- **Blind keys:**
+  - Nobody gets a field's second key while holding, or after submitting, its first.
+  - One claim takes at most one slot of a field: the blind check can't see the claim's own rows,
+    which a test caught when one operator got both slots of four fields.
+  - Nobody sees the other key's value.
+- **Submitting:**
+  - Only the holder with a live lease; an adjudication only through its own route.
+  - Then the keying constraints (hard, 422 with a code).
+  - Then the validators: 422 `warnings_unconfirmed`, listing them, until the operator confirms.
+  - The action and the task's completion are written with an audit event (`review.field_keyed`
+    or `review.field_adjudicated`).
+- **Resolving:**
+  - One key: final (`needs_review → reviewed → final`).
+  - Two keys equal in normalized value and mark: `double_reviewed → final`, produced by
+    `agreement`.
+  - Different: back to `needs_review`, with an adjudication task for a senior verifier who keyed
+    neither. Their value is final.
+- **Completing:** when every field is final, the document is checked.
+  - A required field with a mark sends it to the exception queue (`required_field_illegible` or
+    `required_field_empty`).
+  - Otherwise cross-field rules are recorded as warnings, and the document moves to `verified`
+    (export follows in step 17).
+- **Wrong crop:** sends the document to the exception queue at once (`wrong_crop`) and cancels its
+  open tasks. Manual alignment is step 16.
+- **Content views:**
+  - The crop is served only to the task's holder, and audited (`review.crop_viewed`).
+  - An adjudicator's view of the two keys is audited (`review.values_viewed`).
+  - Flags are audited (`review.document_flagged`).
+  - Values are never logged.
+- **Handling time:** the client's active time (`duration_ms`), and the server's span from the crop
+  being served to submission, go with each action (plan §8 reports).
+- **Dates and "today":** `not_in_future` allows one day of slack, so a form dated today in Dhaka is
+  not "in the future" in UTC. Warnings only.
+
+### API (`/api/v1/review`)
+
+| Route | Permission | Purpose |
+|---|---|---|
+| `POST /tasks/next` | `task.work` | lease and list up to three key tasks |
+| `POST /adjudications/next` | `task.adjudicate` | the same for adjudications |
+| `GET /tasks/{id}` | `task.work` | the field: label, required, keying rules with option labels; for adjudications the two keys |
+| `GET /tasks/{id}/crop` | `task.work` | the crop (PNG, `no-store`) |
+| `POST /tasks/{id}`, `POST /adjudications/{id}` | `task.work`, `task.adjudicate` | submit a value or mark, confirmed warnings, active time |
+| `POST /tasks/{id}/skip`, `/wrong-crop` | `task.work` | hand back; flag the document |
+
+- **Problem responses:** they now carry constant `errors` entries; for warnings, each entry's
+  `type` is the validator name. Inputs are never echoed.
+- **Tenants:** another tenant's task IDs answer 404 on every route (`CROSS_TENANT_CASES`).
+- **Form Definitions:** read from the registry (`RegistryDefinitions`, cached, published or retired
+  versions only), or from the directory in development.
+
+### Evidence
+
+- **`backend/tests/db/test_review.py`** (22 tests on PostgreSQL):
+  - routing, once only, and QA sampling;
+  - a full blind double-keying run to `verified`, with producers and final values;
+  - a mismatch adjudicated by a third person, with both keyers refused;
+  - marks agreeing; a required illegible field; an optional empty field; a mark against a value;
+  - four constraint refusals;
+  - warnings that must be confirmed, and are recorded on actions and the field;
+  - cross-field warnings;
+  - values sealed at rest (the NID never appears in stored bytes);
+  - pre-fetch renewal and top-up; lease expiry; skips;
+  - crops for the holder only, audited;
+  - wrong crop cancelling all work;
+  - handling time; other tenants; "today".
+- **`backend/tests/db/test_review_api.py`:**
+  - field mode over HTTP: rules, crop headers, warning confirmation without echo, a charset
+    refusal;
+  - radio labels;
+  - adjudication: 403 for operators, 404 through the key route;
+  - skip and wrong crop;
+  - malformed IDs;
+  - six routes from another tenant.
+- **Pipeline:** `test_page_stages.py` still passes with the crop stage queuing review.
+
+### Still to come
+
+- **Step 15b:** the keyboard-first field-mode screen.
+- **Step 16:**
+  - the 30-second undo window (plan §5.11);
+  - document mode;
+  - supervisor queues for the exceptions above, and reassignment.

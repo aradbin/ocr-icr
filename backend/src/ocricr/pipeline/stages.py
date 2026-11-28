@@ -56,6 +56,14 @@ IDENTIFY_JOB: Final = "pipeline.identify"
 ASSEMBLE_JOB: Final = "pipeline.assemble"
 REGISTER_JOB: Final = "pipeline.register"
 CROP_JOB: Final = "pipeline.crop"
+REVIEW_JOB: Final = "review.route"
+"""Queued when a document is extracted; handled by ``ocricr.review`` (ADR 0030)."""
+
+
+def review_job(tenant: TenantId, document_id: DocumentId) -> JobSpec:
+    return JobSpec(REVIEW_JOB, tenant, f"{REVIEW_JOB}:{document_id}", {"document_id": document_id})
+
+
 DPI_MISMATCH: Final = 0.05
 """Relative difference between file DPI and registered scale that earns a warning."""
 

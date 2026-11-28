@@ -30,6 +30,7 @@ from ocricr.pipeline.api import (
     AssembleHandler,
     CropHandler,
     DirectoryFormCatalog,
+    DocumentLifecycle,
     FormCatalog,
     IdentifyHandler,
     PageRegistry,
@@ -39,6 +40,7 @@ from ocricr.pipeline.api import (
     RegistryFormCatalog,
 )
 from ocricr.recognition.api import Recognizers, default_recognizers
+from ocricr.review.api import CatalogDefinitions, RouteHandler
 
 
 class WiringError(ValueError):
@@ -99,6 +101,9 @@ def handlers(services: Services, clock: Clock) -> Sequence[JobHandler]:
         RegisterHandler(engine, store, queue, clock, services.catalog),
         CropHandler(
             engine, store, queue, clock, services.catalog, services.cipher, services.recognizers
+        ),
+        RouteHandler(
+            engine, DocumentLifecycle(queue, clock), clock, CatalogDefinitions(services.catalog)
         ),
     )
 

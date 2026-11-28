@@ -359,3 +359,31 @@ class FormRetireChange:
             )
             .values(status="retired", retired_at=now)
         )
+
+
+class RegistryDefinitions:
+    """Form Definitions by version from the registry, for review (``review.api.Definitions``).
+
+    Published and retired versions never change (the immutability trigger), so they are cached;
+    drafts are never returned.
+    """
+
+    def __init__(self, engine: Engine, registry: FormRegistry) -> None:
+        self.engine, self.registry = engine, registry
+        self._cache: dict[tuple[TenantId, str, str], FormDefinition] = {}
+
+    def definition(self, tenant: TenantId, form_id: str, version: str) -> FormDefinition | None:
+        key = (tenant, form_id, version)
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            try:
+                registered, text = self.registry.get(conn, form_id, version)
+            except ChangeError:
+                return None
+        if registered.status not in ("published", "retired"):
+            return None
+        definition = parse_form_definition(text)
+        self._cache[key] = definition
+        return definition

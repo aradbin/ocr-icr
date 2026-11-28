@@ -1,0 +1,266 @@
+"""Review API: field-mode keying and adjudication (Phase 1 plan §5.14; ADR 0030).
+
+- ``POST /review/tasks/next`` leases up to three key tasks (``task.work``);
+  ``POST /review/adjudications/next`` up to three adjudications (``task.adjudicate``).
+- ``GET /review/tasks/{id}`` gives the field and its keying rules (and, for an adjudication, the
+  two blind keys); ``GET /review/tasks/{id}/crop`` the crop image. Both only for the task's holder;
+  each view of content is audited.
+- ``POST /review/tasks/{id}`` and ``POST /review/adjudications/{id}`` submit a value or a mark;
+  ``.../skip`` and ``.../wrong-crop`` hand it back or flag the document.
+
+Refusals are constant codes. Unconfirmed validator warnings come back as 422
+``warnings_unconfirmed`` with one ``errors`` entry per warning (its ``type`` is the validator name);
+the client shows them and submits again with ``confirmed_warnings``.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from ocricr.api.problems import ApiError, FieldError
+from ocricr.api.security import Principal, requires
+from ocricr.core.ids import TaskId, UserId
+from ocricr.core.permissions import Permission
+from ocricr.core.schemas.formdef import RadioGroupSpec
+from ocricr.review.api import ReviewError, ReviewService, Submission, TaskDetail, TaskView
+from ocricr.validation.api import InputKind, Mark
+
+router = APIRouter(prefix="/review", tags=["review"])
+
+MAX_DURATION_MS = 3_600_000
+
+
+class TaskOut(BaseModel):
+    id: str
+    kind: Literal["key", "adjudicate"]
+    field_name: str
+    field_type: str
+    lease_expires_at: datetime
+
+
+class OptionOut(BaseModel):
+    value: str
+    label: str
+
+
+class RulesOut(BaseModel):
+    kind: InputKind
+    pattern: str | None
+    """A regular expression the whole text input must match (text and dates)."""
+    max_length: int | None
+    uppercase: bool
+    options: list[OptionOut]
+
+
+class KeyedOut(BaseModel):
+    value: str | bool | None
+    mark: Mark | None
+
+
+class TaskDetailOut(TaskOut):
+    form_id: str
+    form_version: str
+    label: str
+    label_bn: str | None
+    required: bool
+    rules: RulesOut
+    keyed: list[KeyedOut]
+    """For an adjudication: the two blind keys. Empty for key tasks."""
+
+
+class SubmitIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    value: str | bool | None = Field(default=None)
+    mark: Mark | None = None
+    confirmed_warnings: list[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{1,63}$")]] = Field(
+        default_factory=list, max_length=16
+    )
+    duration_ms: int | None = Field(default=None, ge=0, le=MAX_DURATION_MS)
+    """Active handling time measured by the client, idle periods over 60 s excluded."""
+
+
+class OutcomeOut(BaseModel):
+    field_state: str
+    document_status: str
+    warnings: list[str]
+    """Validator warnings the operator confirmed for this value."""
+
+
+def _service(request: Request) -> ReviewService:
+    service: ReviewService | None = request.app.state.review
+    if service is None:
+        raise ApiError(503, "not_ready")
+    return service
+
+
+def _user(principal: Principal) -> UserId:
+    if not isinstance(principal.subject, UserId):
+        raise ApiError(403, "forbidden")
+    return principal.subject
+
+
+def _task_id(text: str) -> TaskId:
+    try:
+        return TaskId.parse(text)
+    except ValueError:
+        raise ApiError(404, "not_found") from None
+
+
+def _raise(exc: ReviewError) -> ApiError:
+    errors = [FieldError(loc=["body", "confirmed_warnings"], type=d) for d in exc.details]
+    return ApiError(exc.status, exc.code, errors=errors or None)
+
+
+def _task_out(view: TaskView) -> TaskOut:
+    return TaskOut(
+        id=str(view.task_id),
+        kind="adjudicate" if view.kind == "adjudicate" else "key",
+        field_name=view.field_name,
+        field_type=view.field_type,
+        lease_expires_at=view.lease_expires_at,
+    )
+
+
+def _detail_out(detail: TaskDetail) -> TaskDetailOut:
+    field, rules = detail.field, detail.rules
+    labels = {}
+    if isinstance(field.spec, RadioGroupSpec):
+        labels = {o.value: o.label.en for o in field.spec.options}
+    return TaskDetailOut(
+        **_task_out(detail.task).model_dump(),
+        form_id=detail.form_id,
+        form_version=detail.form_version,
+        label=field.label.en,
+        label_bn=field.label.bn,
+        required=field.required,
+        rules=RulesOut(
+            kind=rules.kind,
+            pattern=rules.pattern,
+            max_length=rules.max_length,
+            uppercase=rules.uppercase,
+            options=[OptionOut(value=o, label=labels.get(o, o)) for o in rules.options],
+        ),
+        keyed=[KeyedOut(value=k.written, mark=k.mark) for k in detail.keyed],
+    )
+
+
+def _submit(
+    request: Request, principal: Principal, task_id: str, body: SubmitIn, kind: str
+) -> OutcomeOut:
+    submission = Submission(
+        value=body.value,
+        mark=body.mark,
+        confirmed_warnings=tuple(body.confirmed_warnings),
+        duration_ms=body.duration_ms,
+    )
+    try:
+        outcome = _service(request).submit(
+            principal.tenant, _user(principal), _task_id(task_id), submission, kind
+        )
+    except ReviewError as exc:
+        raise _raise(exc) from None
+    return OutcomeOut(
+        field_state=outcome.field_state.value,
+        document_status=outcome.document_status,
+        warnings=list(outcome.warnings),
+    )
+
+
+@router.post("/tasks/next")
+def next_tasks(
+    request: Request, principal: Annotated[Principal, requires(Permission.TASK_WORK)]
+) -> list[TaskOut]:
+    """The key tasks leased to you, topped up to three (field mode pre-fetch)."""
+    views = _service(request).next_tasks(principal.tenant, _user(principal), "key")
+    return [_task_out(v) for v in views]
+
+
+@router.post("/adjudications/next")
+def next_adjudications(
+    request: Request, principal: Annotated[Principal, requires(Permission.TASK_ADJUDICATE)]
+) -> list[TaskOut]:
+    """Mismatches to decide, leased to you; never one whose values you keyed."""
+    views = _service(request).next_tasks(principal.tenant, _user(principal), "adjudicate")
+    return [_task_out(v) for v in views]
+
+
+@router.get("/tasks/{task_id}")
+def get_task(
+    request: Request,
+    task_id: str,
+    principal: Annotated[Principal, requires(Permission.TASK_WORK)],
+) -> TaskDetailOut:
+    try:
+        detail = _service(request).task(principal.tenant, _user(principal), _task_id(task_id))
+    except ReviewError as exc:
+        raise _raise(exc) from None
+    return _detail_out(detail)
+
+
+@router.get(
+    "/tasks/{task_id}/crop",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}, "description": "The field's crop"}},
+)
+def get_crop(
+    request: Request,
+    task_id: str,
+    principal: Annotated[Principal, requires(Permission.TASK_WORK)],
+) -> Response:
+    try:
+        image = _service(request).crop(principal.tenant, _user(principal), _task_id(task_id))
+    except ReviewError as exc:
+        raise _raise(exc) from None
+    return Response(image, media_type="image/png")
+
+
+@router.post("/tasks/{task_id}")
+def submit_key(
+    request: Request,
+    task_id: str,
+    body: SubmitIn,
+    principal: Annotated[Principal, requires(Permission.TASK_WORK)],
+) -> OutcomeOut:
+    return _submit(request, principal, task_id, body, "key")
+
+
+@router.post("/adjudications/{task_id}")
+def submit_adjudication(
+    request: Request,
+    task_id: str,
+    body: SubmitIn,
+    principal: Annotated[Principal, requires(Permission.TASK_ADJUDICATE)],
+) -> OutcomeOut:
+    return _submit(request, principal, task_id, body, "adjudicate")
+
+
+@router.post("/tasks/{task_id}/skip", status_code=204)
+def skip_task(
+    request: Request,
+    task_id: str,
+    principal: Annotated[Principal, requires(Permission.TASK_WORK)],
+) -> Response:
+    """Hand the task back for someone else; it is not offered to you again."""
+    try:
+        _service(request).skip(principal.tenant, _user(principal), _task_id(task_id))
+    except ReviewError as exc:
+        raise _raise(exc) from None
+    return Response(status_code=204)
+
+
+@router.post("/tasks/{task_id}/wrong-crop", status_code=204)
+def wrong_crop(
+    request: Request,
+    task_id: str,
+    principal: Annotated[Principal, requires(Permission.TASK_WORK)],
+) -> Response:
+    """The crop doesn't show the field: the document goes to the supervisors' exception queue."""
+    try:
+        _service(request).wrong_crop(principal.tenant, _user(principal), _task_id(task_id))
+    except ReviewError as exc:
+        raise _raise(exc) from None
+    return Response(status_code=204)

@@ -63,6 +63,14 @@ class AuditType(StrEnum):
     CHANGE_STALE = "change.stale"
     """Approval refused: what the request was based on changed meanwhile."""
     AUDIT_VERIFIED = "audit.verified"
+    CROP_VIEWED = "review.crop_viewed"
+    """A field crop was shown to the holder of a review task (content view)."""
+    VALUES_VIEWED = "review.values_viewed"
+    """An adjudicator was shown the two keyed values of a field (content view)."""
+    FIELD_KEYED = "review.field_keyed"
+    FIELD_ADJUDICATED = "review.field_adjudicated"
+    DOCUMENT_FLAGGED = "review.document_flagged"
+    """Sent to the supervisor exception queue (wrong crop, required field marked)."""
 
 
 class ActorKind(StrEnum):

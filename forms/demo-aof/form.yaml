@@ -71,6 +71,7 @@ fields:
     script: none
     required: true
     criticality: critical
+    verification: double_review
     pii: financial
     group: application
 
@@ -126,6 +127,7 @@ fields:
     script: latin
     required: true
     criticality: critical
+    verification: double_review
     pii: personal
     validators: [{name: valid_date}, {name: not_in_future}]
     group: applicant
@@ -161,6 +163,7 @@ fields:
     charset: digits
     required: true
     criticality: critical
+    verification: double_review
     pii: government_id
     normalizers: [{name: digits_only}]
     validators: [{name: nid_format, params: {lengths: [10, 13, 17]}}]
@@ -174,6 +177,7 @@ fields:
     charset: digits
     required: true
     criticality: critical
+    verification: double_review
     pii: contact
     normalizers: [{name: digits_only}]
     validators: [{name: bd_mobile_format}]
@@ -247,6 +251,7 @@ fields:
     charset: digits
     required: true
     criticality: critical
+    verification: double_review
     pii: financial
     normalizers: [{name: digits_only}]
     validators: [{name: positive_amount}]
@@ -271,6 +276,7 @@ fields:
     charset: latin_text
     required: true
     criticality: critical
+    verification: double_review
     pii: personal
     normalizers: [{name: collapse_whitespace}, {name: uppercase}]
     group: nominee
@@ -283,6 +289,7 @@ fields:
     charset: latin_text
     required: true
     criticality: critical
+    verification: double_review
     pii: personal
     normalizers: [{name: collapse_whitespace}, {name: uppercase}]
     group: nominee
@@ -295,6 +302,7 @@ fields:
     charset: digits
     required: true
     criticality: critical
+    verification: double_review
     pii: financial
     normalizers: [{name: digits_only}]
     validators: [{name: integer_range, params: {min: 1, max: 100}}]
@@ -307,6 +315,7 @@ fields:
     script: latin
     required: true
     criticality: critical
+    verification: double_review
     pii: personal
     validators: [{name: valid_date}, {name: not_in_future}]
     group: nominee
@@ -319,6 +328,7 @@ fields:
     charset: digits
     required: true
     criticality: critical
+    verification: double_review
     pii: government_id
     normalizers: [{name: digits_only}]
     validators: [{name: nid_format, params: {lengths: [10, 13, 17]}}]
@@ -361,6 +371,7 @@ fields:
     script: latin
     charset: digits
     criticality: critical
+    verification: double_review
     pii: financial
     normalizers: [{name: digits_only}]
     group: bank_use

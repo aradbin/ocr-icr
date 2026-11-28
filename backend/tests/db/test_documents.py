@@ -262,6 +262,7 @@ def test_worker_startup_checks_and_queue_metrics(
             "pipeline.preprocess",
             "pipeline.qa",
             "pipeline.register",
+            "review.route",
         ]
         queue.enqueue(stage_job(tenant, DocumentId.new()))
         assert (

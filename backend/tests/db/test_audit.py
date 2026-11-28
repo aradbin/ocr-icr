@@ -254,7 +254,12 @@ def test_partitions_fail_closed_and_can_be_extended(
     assert horizon == datetime(2028, 11, 1, tzinfo=UTC)
     with owner_engine.connect() as conn:
         tables = partitions.partitioned_tables(conn)
-    assert tables == ["core_audit_events", "pipeline_document_events", "pipeline_stage_runs"]
+    assert tables == [
+        "core_audit_events",
+        "pipeline_document_events",
+        "pipeline_stage_runs",
+        "review_actions",
+    ]
     assert {partitions.horizon(app_engine, t) for t in tables} == {horizon}
     late = FakeClock(horizon + timedelta(days=40))
     with pytest.raises(DBAPIError):  # no partition: the action fails rather than go unaudited
@@ -284,7 +289,7 @@ def test_the_horizon_check_warns_ahead(app_engine: Engine, logs: io.StringIO) ->
     assert partitions.check_horizons(app_engine, horizon - timedelta(days=200))
     assert "partitions.ending" not in logs.getvalue()
     assert partitions.check_horizons(app_engine, horizon - timedelta(days=30))
-    assert logs.getvalue().count("partitions.ending") == 3
+    assert logs.getvalue().count("partitions.ending") == 4  # every partitioned table
     assert not partitions.check_horizons(app_engine, horizon + timedelta(days=1))
     assert "partitions.exhausted" in logs.getvalue()
 
