@@ -1,5 +1,6 @@
 # Developer shortcuts. CI runs the same commands (.github/workflows/ci.yml).
-.PHONY: sync fmt lint types imports test gates scan schemas openapi check migrate migration-sql
+.PHONY: sync fmt lint types imports test gates scan schemas openapi api-types check migrate migration-sql \
+	node frontend-install frontend frontend-licenses
 
 sync:
 	uv sync --locked --all-groups
@@ -26,6 +27,7 @@ gates:
 	uv run --frozen python tools/ci/check_media_provenance.py
 	uv run --frozen python tools/ci/export_schemas.py --check
 	uv run --frozen python tools/ci/export_openapi.py --check
+	uv run --frozen python tools/ci/export_api_types.py --check
 
 schemas:
 	uv run --frozen python tools/ci/export_schemas.py
@@ -33,10 +35,14 @@ schemas:
 openapi:
 	uv run --frozen python tools/ci/export_openapi.py
 
+# Frontend API types from the OpenAPI document (ADR 0031); run after `make openapi`.
+api-types:
+	uv run --frozen python tools/ci/export_api_types.py
+
 scan:
 	./scripts/install-ci-tools.sh
 	.tools/bin/gitleaks git --no-banner --redact .
-	.tools/bin/osv-scanner scan source --lockfile uv.lock
+	.tools/bin/osv-scanner scan source --lockfile uv.lock --lockfile frontend/pnpm-lock.yaml
 
 check: lint types imports test gates
 
@@ -47,3 +53,20 @@ migrate:
 # SQL of all migrations for a bank DBA to review and run (no database connection needed).
 migration-sql:
 	uv run --frozen alembic -c backend/alembic.ini upgrade head --sql
+
+# Frontend (ADR 0031): pinned Node.js and pnpm in .tools/node, then Biome, tsc, Vitest, the
+# production build and its CSP check, and the npm license gate.
+NODE_PATH_PREFIX := PATH="$(CURDIR)/.tools/node/bin:$$PATH"
+
+node:
+	./scripts/install-node.sh
+
+frontend-install: node
+	cd frontend && $(NODE_PATH_PREFIX) pnpm install --frozen-lockfile
+
+frontend: frontend-install
+	cd frontend && $(NODE_PATH_PREFIX) pnpm run check
+	$(MAKE) frontend-licenses
+
+frontend-licenses:
+	$(NODE_PATH_PREFIX) uv run --frozen python tools/ci/check_frontend_licenses.py

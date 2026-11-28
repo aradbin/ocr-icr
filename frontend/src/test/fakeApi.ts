@@ -1,0 +1,57 @@
+import { makeClient } from "../api/client";
+import type { Session } from "../auth/session";
+
+export interface Call {
+  method: string;
+  path: string;
+  headers: Headers;
+}
+
+type Reply = { status: number; body?: unknown };
+
+/** A fake backend: replies per "METHOD /path", and a log of every request it saw. */
+export function fakeApi(replies: Record<string, Reply | (() => Reply)>) {
+  const calls: Call[] = [];
+  const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    const path = new URL(request.url).pathname;
+    calls.push({ method: request.method, path, headers: request.headers });
+    const entry = replies[`${request.method} ${path}`];
+    const reply = typeof entry === "function" ? entry() : entry;
+    if (reply === undefined) {
+      return problem(404, "not_found");
+    }
+    return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
+      status: reply.status,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  return { client: makeClient(fetchImpl), calls };
+}
+
+export function problem(status: number, code: string, requestId = "req_0123456789abcdef01234567") {
+  return new Response(
+    JSON.stringify({
+      type: `urn:ocricr:problem:${code}`,
+      title: code,
+      status,
+      code,
+      request_id: requestId,
+    }),
+    { status, headers: { "Content-Type": "application/problem+json" } },
+  );
+}
+
+export function session(overrides: Partial<Session> = {}): Session {
+  return {
+    user_id: "usr_0190f3a0c0de7000800000000000aaaa",
+    tenant_id: "ten_0190f3a0c0de7000800000000000bbbb",
+    expires_at: "2026-11-28T18:00:00Z",
+    idle_expires_at: "2026-11-28T08:15:00Z",
+    auth_time: "2026-11-28T08:00:00Z",
+    csrf_token: "csrf-test-token",
+    roles: ["operator"],
+    permissions: ["batch.upload", "task.work"],
+    ...overrides,
+  };
+}

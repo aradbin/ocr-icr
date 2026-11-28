@@ -1,0 +1,125 @@
+/* No inline styles anywhere: the CSP allows stylesheets from 'self' only (ADR 0031). */
+:root {
+  --ink: #1b1f24;
+  --muted: #57606a;
+  --line: #d0d7de;
+  --paper: #ffffff;
+  --page: #f6f8fa;
+  --accent: #1f4e79;
+  --focus: #e8a400;
+  font-family: system-ui, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Bengali", sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--page);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  left: -999px;
+}
+
+.skip-link:focus {
+  left: 1rem;
+  top: 1rem;
+  background: var(--paper);
+  padding: 0.5rem 1rem;
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: 14rem 1fr;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+}
+
+.header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1.5rem;
+  background: var(--accent);
+  color: var(--paper);
+}
+
+.brand {
+  font-weight: 600;
+  margin-right: auto;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 0;
+  background: var(--paper);
+  border-right: 1px solid var(--line);
+}
+
+.nav a {
+  padding: 0.5rem 1.5rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.nav a.active {
+  font-weight: 600;
+  border-left: 4px solid var(--accent);
+  padding-left: calc(1.5rem - 4px);
+}
+
+.main {
+  padding: 1.5rem 2rem;
+}
+
+.card {
+  max-width: 32rem;
+  padding: 2rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.centered {
+  margin: 10vh auto;
+  text-align: center;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.button {
+  display: inline-block;
+  padding: 0.5rem 1.25rem;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--paper);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button.secondary {
+  background: transparent;
+  border-color: var(--paper);
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
