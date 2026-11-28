@@ -32,14 +32,17 @@ from ocricr.pipeline.preview import render_preview
 from ocricr.pipeline.quality import QaThresholds
 from ocricr.pipeline.routing import DocumentFailureRouting
 from ocricr.pipeline.stages import (
+    REVIEW_JOB,
     AssembleHandler,
     IdentifyHandler,
     PreprocessHandler,
     QaHandler,
     RegisterHandler,
+    review_job,
 )
 
 __all__ = [
+    "REVIEW_JOB",
     "AssembleHandler",
     "CatalogError",
     "CatalogForm",
@@ -70,4 +73,5 @@ __all__ = [
     "crop_key",
     "load_catalog_form",
     "render_preview",
+    "review_job",
 ]

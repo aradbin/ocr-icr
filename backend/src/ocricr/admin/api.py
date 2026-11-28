@@ -31,6 +31,7 @@ from ocricr.admin.forms import (
     FormRegistrySource,
     FormRetireChange,
     RegisteredForm,
+    RegistryDefinitions,
     bundle_from_directory,
     check_bundle,
 )
@@ -72,6 +73,7 @@ __all__ = [
     "FormRetireChange",
     "PendingSignIn",
     "RegisteredForm",
+    "RegistryDefinitions",
     "RoleMappings",
     "RoleMappingsChange",
     "RoleMappingsPayload",

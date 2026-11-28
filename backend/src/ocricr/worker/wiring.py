@@ -13,8 +13,10 @@ from ocricr.core.audit import AuditLog
 from ocricr.core.clock import Clock
 from ocricr.core.config import Environment, Settings
 from ocricr.core.crypto import DataKeyRing, ValueCipher
+from ocricr.core.ids import TenantId
 from ocricr.core.jobs import JobHandler
 from ocricr.core.pgqueue import PostgresJobQueue
+from ocricr.core.schemas.formdef import FormDefinition
 from ocricr.core.services import build_keys, build_store
 from ocricr.core.storage import ObjectStore
 from ocricr.ingestion.api import (
@@ -30,6 +32,7 @@ from ocricr.pipeline.api import (
     AssembleHandler,
     CropHandler,
     DirectoryFormCatalog,
+    DocumentLifecycle,
     FormCatalog,
     IdentifyHandler,
     PageRegistry,
@@ -39,6 +42,7 @@ from ocricr.pipeline.api import (
     RegistryFormCatalog,
 )
 from ocricr.recognition.api import Recognizers, default_recognizers
+from ocricr.review.api import RouteHandler
 
 
 class WiringError(ValueError):
@@ -100,7 +104,21 @@ def handlers(services: Services, clock: Clock) -> Sequence[JobHandler]:
         CropHandler(
             engine, store, queue, clock, services.catalog, services.cipher, services.recognizers
         ),
+        RouteHandler(
+            engine, DocumentLifecycle(queue, clock), clock, CatalogDefinitions(services.catalog)
+        ),
     )
+
+
+class CatalogDefinitions:
+    """``review.api.Definitions`` from the worker's catalog (which also holds retired versions)."""
+
+    def __init__(self, catalog: FormCatalog) -> None:
+        self.catalog = catalog
+
+    def definition(self, tenant: TenantId, form_id: str, version: str) -> FormDefinition | None:
+        form = self.catalog.form(tenant, form_id, version)
+        return None if form is None else form.definition
 
 
 def build_watcher(

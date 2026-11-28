@@ -161,6 +161,10 @@ class SourceId(EntityId):
     prefix = "src"
 
 
+class TaskId(EntityId):
+    prefix = "tsk"
+
+
 class UploadId(EntityId):
     """One received file (a batch holds many)."""
 

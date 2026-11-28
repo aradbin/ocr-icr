@@ -36,7 +36,7 @@ from ocricr.pipeline.catalog import CatalogPageNotFoundError, FormCatalog, find_
 from ocricr.pipeline.cropping import CROP_DPI, FieldCrop, crop_field
 from ocricr.pipeline.documents import DocumentLifecycle, TransactionalQueue
 from ocricr.pipeline.pages import PageRegistry, PageStatus, PageView
-from ocricr.pipeline.stages import CROP_JOB
+from ocricr.pipeline.stages import CROP_JOB, review_job
 from ocricr.pipeline.tables import pipeline_documents, pipeline_field_crops
 from ocricr.recognition.api import Candidate, FieldImage, Recognition, Recognizers
 
@@ -210,7 +210,13 @@ class CropHandler:
                 finished_at=self.clock.now(),
                 job_id=ctx.job_id,
             )
-            self.lifecycle.transition(conn, document_id, DocumentState.EXTRACTED, actor=self.ACTOR)
+            self.lifecycle.transition(
+                conn,
+                document_id,
+                DocumentState.EXTRACTED,
+                actor=self.ACTOR,
+                next_jobs=[review_job(ctx.tenant, document_id)],
+            )
         log.info("document.cropped", document_id=document_id, fields=len(rows), outside=outside)
 
     def _crop_page(

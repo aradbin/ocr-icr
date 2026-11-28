@@ -1,0 +1,754 @@
+"""The review workflow: leases, keying, blind double keying, adjudication (ADR 0030).
+
+- **Leases and pre-fetch.** ``next_tasks`` leases up to ``prefetch`` tasks (3) to a person, renewing
+  the ones they hold, ordered by priority, field type (field mode groups like fields across
+  documents) and age. An expired lease is free for anyone; a skipped task is not offered again to
+  the person who skipped it.
+- **Blind keys.** A person never gets the second key of a field whose other key they hold or
+  submitted, and never sees the other key's value.
+- **Submitting** checks the lease, the keying constraints (hard) and the validators (warnings the
+  person must confirm), records the action with its handling time, and resolves the field:
+  - one key needed: final;
+  - two: equal normalized values (or the same mark) are final; different ones open an
+    adjudication task for a senior verifier who keyed neither (human decision 2026-11-28).
+- **A document** is complete when every field is final: a required field marked illegible or
+  empty sends it to the supervisor exception queue, otherwise it becomes ``verified`` with any
+  failed cross-field rules as warnings. "Wrong crop" sends it to the exception queue at once.
+
+Values are sealed (``ValueCipher``), and every view of content (crop, adjudication values) and every
+decision is audited in its transaction (ADR 0028).
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import Any, Final
+
+from sqlalchemy import (
+    Connection,
+    Engine,
+    Uuid,
+    and_,
+    any_,
+    exists,
+    func,
+    insert,
+    literal,
+    or_,
+    select,
+    update,
+)
+
+from ocricr.core.audit import ActorKind, AuditEvent, AuditLog, AuditType
+from ocricr.core.clock import Clock
+from ocricr.core.crypto import ValueCipher
+from ocricr.core.db import tenant_transaction
+from ocricr.core.ids import DocumentId, TaskId, TenantId, UserId
+from ocricr.core.log import get_logger
+from ocricr.core.safe import SafeStr
+from ocricr.core.schemas.formdef import FieldDef, FormDefinition
+from ocricr.core.schemas.lifecycle import DocumentState, FieldState, check_field_transition
+from ocricr.core.storage import ObjectStore
+from ocricr.core.tenancy import tenant_scope
+from ocricr.pipeline.api import DocumentLifecycle, FieldCrops
+from ocricr.review.definitions import Definitions
+from ocricr.review.tables import review_actions, review_documents, review_fields, review_tasks
+from ocricr.validation.api import (
+    Context,
+    KeyingError,
+    KeyingRules,
+    Mark,
+    cross_field_warnings,
+    keying_rules,
+    normalize,
+    prepare,
+    warnings,
+)
+
+log = get_logger(__name__)
+
+PREFETCH: Final = 3
+LEASE: Final = timedelta(minutes=10)
+AGREEMENT: Final = "agreement"
+"""``produced_by`` of a value two blind keys agreed on (both keyers are in the actions)."""
+ACTOR: Final = SafeStr("review")
+
+
+class ReviewError(Exception):
+    """Refused; ``status`` and constant ``code`` for the API. ``details`` are constant codes too."""
+
+    def __init__(self, status: int, code: str, details: tuple[str, ...] = ()) -> None:
+        super().__init__(code)
+        self.status, self.code, self.details = status, code, details
+
+
+@dataclass(frozen=True, slots=True)
+class TaskView:
+    task_id: TaskId
+    kind: str
+    document_id: DocumentId
+    field_name: str
+    field_type: str
+    lease_expires_at: Any
+
+
+@dataclass(frozen=True, slots=True)
+class Keyed:
+    written: str | bool | None
+    mark: Mark | None
+
+
+@dataclass(frozen=True, slots=True)
+class TaskDetail:
+    task: TaskView
+    form_id: str
+    form_version: str
+    field: FieldDef
+    rules: KeyingRules
+    keyed: tuple[Keyed, ...]
+    """For adjudication: the two blind keys, in slot order. Empty for key tasks."""
+
+
+@dataclass(frozen=True, slots=True)
+class Submission:
+    value: str | bool | None = None
+    mark: Mark | None = None
+    confirmed_warnings: tuple[str, ...] = ()
+    duration_ms: int | None = None
+    """Active handling time measured by the client (idle periods excluded)."""
+
+
+@dataclass(frozen=True, slots=True)
+class Outcome:
+    field_state: FieldState
+    document_status: str
+    warnings: tuple[str, ...]
+
+
+def _seal_value(value: str | bool | None) -> bytes:
+    return json.dumps(value, ensure_ascii=False).encode()
+
+
+def _view(row: Any) -> TaskView:
+    return TaskView(
+        row.id, row.kind, row.document_id, row.field_name, row.field_type, row.lease_expires_at
+    )
+
+
+class ReviewService:
+    def __init__(
+        self,
+        engine: Engine,
+        store: ObjectStore,
+        cipher: ValueCipher,
+        clock: Clock,
+        definitions: Definitions,
+        audit: AuditLog,
+        lifecycle: DocumentLifecycle,
+        prefetch: int = PREFETCH,
+        lease: timedelta = LEASE,
+    ) -> None:
+        self.engine, self.store, self.cipher, self.clock = engine, store, cipher, clock
+        self.definitions, self.audit, self.lifecycle = definitions, audit, lifecycle
+        self.crops = FieldCrops(cipher)
+        self.prefetch, self.lease = prefetch, lease
+
+    # ---------------------------------------------------------------- leasing
+
+    def next_tasks(self, tenant: TenantId, user: UserId, kind: str) -> list[TaskView]:
+        """The tasks leased to ``user`` (renewed), topped up to ``prefetch``."""
+        now = self.clock.now()
+        until = now + self.lease
+        t = review_tasks
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            conn.execute(
+                update(t)
+                .where(t.c.holder == user, t.c.state == "leased", t.c.kind == kind)
+                .where(t.c.lease_expires_at > now)
+                .values(lease_expires_at=until)
+            )
+            held = conn.execute(
+                select(func.count())
+                .select_from(t)
+                .where(t.c.holder == user, t.c.state == "leased", t.c.kind == kind)
+                .where(t.c.lease_expires_at > now)
+            ).scalar_one()
+            wanted = self.prefetch - held
+            if wanted > 0:
+                other = t.alias("other")
+                same_field = and_(
+                    other.c.document_id == t.c.document_id,
+                    other.c.field_name == t.c.field_name,
+                    other.c.kind == "key",
+                    other.c.id != t.c.id,
+                )
+                if kind == "key":
+                    blind = ~exists().where(
+                        same_field,
+                        or_(
+                            and_(other.c.holder == user, other.c.state == "leased"),
+                            other.c.done_by == user,
+                        ),
+                    )
+                else:
+                    blind = ~exists().where(same_field, other.c.done_by == user)
+                free = or_(
+                    t.c.state == "open", and_(t.c.state == "leased", t.c.lease_expires_at <= now)
+                )
+                candidates = conn.execute(
+                    select(t.c.id, t.c.document_id, t.c.field_name)
+                    .where(t.c.kind == kind, free, blind)
+                    .where(~(literal(user.uuid, Uuid()) == any_(t.c.skipped_by)))
+                    .order_by(t.c.priority.desc(), t.c.field_type, t.c.created_at, t.c.id)
+                    .limit(wanted * 2)  # both slots of a field may be among them
+                    .with_for_update(of=t, skip_locked=True)
+                ).all()
+                chosen: list[TaskId] = []
+                fields: set[tuple[DocumentId, str]] = set()
+                for c in candidates:  # one slot per field: the blind check can't see this claim
+                    if (c.document_id, c.field_name) not in fields and len(chosen) < wanted:
+                        fields.add((c.document_id, c.field_name))
+                        chosen.append(c.id)
+                if chosen:
+                    conn.execute(
+                        update(t)
+                        .where(t.c.id.in_(chosen))
+                        .values(
+                            state="leased",
+                            holder=user,
+                            leased_at=now,
+                            served_at=None,
+                            lease_expires_at=until,
+                        )
+                    )
+            rows = conn.execute(
+                select(t)
+                .where(t.c.holder == user, t.c.state == "leased", t.c.kind == kind)
+                .where(t.c.lease_expires_at > now)
+                .order_by(t.c.leased_at, t.c.field_type, t.c.created_at, t.c.id)
+            ).all()
+        return [_view(r) for r in rows]
+
+    def _held(self, conn: Connection, task_id: TaskId, user: UserId, *, lock: bool) -> Any:
+        query = select(review_tasks).where(review_tasks.c.id == task_id)
+        row = conn.execute(query.with_for_update() if lock else query).one_or_none()
+        if row is None:
+            raise ReviewError(404, "not_found")
+        if row.state != "leased" or row.holder != user:
+            raise ReviewError(409, "task_not_held")
+        if row.lease_expires_at <= self.clock.now():
+            raise ReviewError(409, "lease_expired")
+        return row
+
+    def _definition(
+        self, tenant: TenantId, conn: Connection, document_id: DocumentId
+    ) -> FormDefinition:
+        doc = conn.execute(
+            select(review_documents.c.form_id, review_documents.c.form_version).where(
+                review_documents.c.document_id == document_id
+            )
+        ).one()
+        definition = self.definitions.definition(tenant, doc.form_id, doc.form_version)
+        if definition is None:
+            raise ReviewError(409, "form_unavailable")
+        return definition
+
+    # ---------------------------------------------------------------- reading
+
+    def task(self, tenant: TenantId, user: UserId, task_id: TaskId) -> TaskDetail:
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            row = self._held(conn, task_id, user, lock=False)
+            definition = self._definition(tenant, conn, row.document_id)
+            keyed: tuple[Keyed, ...] = ()
+            if row.kind == "adjudicate":
+                keyed = tuple(self._keys(conn, tenant, row.document_id, row.field_name))
+                self.audit.append(
+                    conn,
+                    AuditEvent(
+                        AuditType.VALUES_VIEWED,
+                        ActorKind.USER,
+                        actor=user,
+                        targets={"task": task_id, "document": row.document_id},
+                    ),
+                )
+        field = definition.field(row.field_name)
+        return TaskDetail(
+            _view(row),
+            definition.form_id,
+            definition.version,
+            field,
+            keying_rules(field),
+            keyed,
+        )
+
+    def crop(self, tenant: TenantId, user: UserId, task_id: TaskId) -> bytes:
+        """The field's crop (PNG), for the task's holder only; audited."""
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            row = self._held(conn, task_id, user, lock=True)
+            crops = self.crops.for_document(conn, row.document_id)
+            crop = next((c for c in crops if c.field_name == row.field_name), None)
+            if crop is None:
+                raise ReviewError(409, "crop_missing")
+            if row.served_at is None:
+                conn.execute(
+                    update(review_tasks)
+                    .where(review_tasks.c.id == task_id)
+                    .values(served_at=self.clock.now())
+                )
+            self.audit.append(
+                conn,
+                AuditEvent(
+                    AuditType.CROP_VIEWED,
+                    ActorKind.USER,
+                    actor=user,
+                    targets={"task": task_id, "document": row.document_id},
+                ),
+            )
+        return self.store.get(tenant, crop.crop_key)
+
+    def _keys(
+        self, conn: Connection, tenant: TenantId, document_id: DocumentId, field_name: str
+    ) -> list[Keyed]:
+        rows = conn.execute(
+            select(review_actions.c.task_id, review_actions.c.written, review_actions.c.mark)
+            .join(review_tasks, review_tasks.c.id == review_actions.c.task_id)
+            .where(
+                review_actions.c.document_id == document_id,
+                review_actions.c.field_name == field_name,
+                review_actions.c.action.in_(["key", "mark"]),
+                review_tasks.c.kind == "key",
+            )
+            .order_by(review_tasks.c.slot)
+        ).all()
+        return [
+            Keyed(
+                None if r.written is None else self._open(tenant, r.task_id, "written", r.written),
+                None if r.mark is None else Mark(r.mark),
+            )
+            for r in rows
+        ]
+
+    def _open(self, tenant: TenantId, task_id: TaskId, column: str, sealed: bytes) -> Any:
+        return json.loads(self.cipher.open(tenant, f"review_actions:{task_id}:{column}", sealed))
+
+    # ---------------------------------------------------------------- acting
+
+    def submit(
+        self, tenant: TenantId, user: UserId, task_id: TaskId, submission: Submission
+    ) -> Outcome:
+        now = self.clock.now()
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            task = self._held(conn, task_id, user, lock=True)
+            definition = self._definition(tenant, conn, task.document_id)
+            field = definition.field(task.field_name)
+            written, normalized, failed = self._check(field, submission, now.date())
+            conn.execute(
+                insert(review_actions).values(
+                    tenant_id=tenant,
+                    task_id=task_id,
+                    document_id=task.document_id,
+                    field_name=task.field_name,
+                    actor=user,
+                    action=(
+                        "adjudicate"
+                        if task.kind == "adjudicate"
+                        else ("mark" if submission.mark else "key")
+                    ),
+                    written=self._seal(tenant, task_id, "written", written, submission.mark),
+                    normalized=self._seal(
+                        tenant, task_id, "normalized", normalized, submission.mark
+                    ),
+                    mark=None if submission.mark is None else submission.mark.value,
+                    warnings_confirmed=list(failed),
+                    duration_ms=submission.duration_ms,
+                    served_at=task.served_at,
+                    at=now,
+                )
+            )
+            conn.execute(
+                update(review_tasks)
+                .where(review_tasks.c.id == task_id)
+                .values(state="done", done_by=user, done_at=now, holder=None, lease_expires_at=None)
+            )
+            adjudicating = task.kind == "adjudicate"
+            self.audit.append(
+                conn,
+                AuditEvent(
+                    AuditType.FIELD_ADJUDICATED if adjudicating else AuditType.FIELD_KEYED,
+                    ActorKind.USER,
+                    actor=user,
+                    targets={"task": task_id, "document": task.document_id},
+                ),
+            )
+            state = self._resolve(conn, tenant, task, user, definition, now)
+            status = self._document_status(conn, task.document_id)
+        log.info(
+            "review.submitted",
+            task_id=task_id,
+            document_id=task.document_id,
+            kind=SafeStr(task.kind),
+            field_state=state,
+            warnings_confirmed=len(failed),
+        )
+        return Outcome(state, status, failed)
+
+    def _check(
+        self, field: FieldDef, submission: Submission, today: date
+    ) -> tuple[str | bool | None, str | bool | None, tuple[str, ...]]:
+        """(written, normalized, confirmed warnings); raises ``ReviewError`` with a code."""
+        if submission.mark is not None:
+            if submission.value is not None:
+                raise ReviewError(422, "value_and_mark")
+            return None, None, ()
+        if submission.value is None:
+            raise ReviewError(422, "value_missing")
+        try:
+            prepared = prepare(field, submission.value)
+        except KeyingError as exc:
+            raise ReviewError(422, exc.code) from None
+        normalized = normalize(field, prepared.base)
+        # Forms are dated in local time; a day of slack keeps "today" from looking like the future
+        # anywhere east of UTC (warnings only).
+        failed = warnings(field, normalized, Context(today=today + timedelta(days=1)))
+        missing = tuple(w for w in failed if w not in submission.confirmed_warnings)
+        if missing:
+            raise ReviewError(422, "warnings_unconfirmed", missing)
+        return prepared.written, normalized, failed
+
+    def _seal(
+        self,
+        tenant: TenantId,
+        task_id: TaskId,
+        column: str,
+        value: str | bool | None,
+        mark: Mark | None,
+    ) -> bytes | None:
+        if mark is not None:
+            return None
+        return self.cipher.seal(tenant, f"review_actions:{task_id}:{column}", _seal_value(value))
+
+    # ---------------------------------------------------------------- resolving
+
+    def _actions(
+        self, conn: Connection, tenant: TenantId, document_id: DocumentId, field_name: str
+    ) -> list[tuple[TaskId, str, Any, Any, str | None, UserId]]:
+        """Submitted key and adjudication actions of a field: (task, kind, written, normalized,
+        mark, actor), key slots first."""
+        rows = conn.execute(
+            select(
+                review_actions.c.task_id,
+                review_tasks.c.kind,
+                review_actions.c.written,
+                review_actions.c.normalized,
+                review_actions.c.mark,
+                review_actions.c.actor,
+            )
+            .join(review_tasks, review_tasks.c.id == review_actions.c.task_id)
+            .where(
+                review_actions.c.document_id == document_id,
+                review_actions.c.field_name == field_name,
+                review_actions.c.action.in_(["key", "mark", "adjudicate"]),
+            )
+            .order_by(review_tasks.c.kind.desc(), review_tasks.c.slot)
+        ).all()
+        out = []
+        for r in rows:
+            written = (
+                None if r.written is None else self._open(tenant, r.task_id, "written", r.written)
+            )
+            normalized = (
+                None
+                if r.normalized is None
+                else self._open(tenant, r.task_id, "normalized", r.normalized)
+            )
+            out.append((r.task_id, r.kind, written, normalized, r.mark, r.actor))
+        return out
+
+    def _resolve(
+        self,
+        conn: Connection,
+        tenant: TenantId,
+        task: Any,
+        user: UserId,
+        definition: FormDefinition,
+        now: Any,
+    ) -> FieldState:
+        f = review_fields
+        row = conn.execute(
+            select(f)
+            .where(f.c.document_id == task.document_id, f.c.field_name == task.field_name)
+            .with_for_update()
+        ).one()
+        state = FieldState(row.state)
+        actions = self._actions(conn, tenant, task.document_id, task.field_name)
+        field = definition.field(task.field_name)
+        today = now.date() + timedelta(days=1)
+
+        def move(*states: FieldState) -> None:
+            """Check each transition; write the state unless it is final (``_finalize`` writes
+            the final state together with the value, as the table's constraint requires)."""
+            nonlocal state
+            for new in states:
+                check_field_transition(state, new)
+                state = new
+            if state is FieldState.FINAL:
+                return
+            conn.execute(
+                update(f)
+                .where(f.c.document_id == task.document_id, f.c.field_name == task.field_name)
+                .values(state=state.value, updated_at=now)
+            )
+
+        if task.kind == "adjudicate":
+            _, _, written, normalized, mark, _ = actions[-1]
+            move(FieldState.REVIEWED, FieldState.FINAL)
+            self._finalize(
+                conn, tenant, task, field, written, normalized, mark, str(user), today, now
+            )
+        else:
+            keys = [a for a in actions if a[1] == "key"]
+            if row.keys_needed == 1:
+                _, _, written, normalized, mark, _ = keys[0]
+                move(FieldState.REVIEWED, FieldState.FINAL)
+                self._finalize(
+                    conn, tenant, task, field, written, normalized, mark, str(user), today, now
+                )
+            elif len(keys) == 1:
+                move(FieldState.REVIEWED)
+            else:
+                first, second = keys[0], keys[1]
+                if (first[3], first[4]) == (second[3], second[4]):
+                    move(FieldState.DOUBLE_REVIEWED, FieldState.FINAL)
+                    self._finalize(
+                        conn, tenant, task, field, second[2], second[3], second[4], AGREEMENT,
+                        today, now,
+                    )  # fmt: skip
+                else:
+                    move(FieldState.NEEDS_REVIEW)
+                    conn.execute(
+                        insert(review_tasks).values(
+                            id=TaskId.new(self.clock),
+                            tenant_id=tenant,
+                            document_id=task.document_id,
+                            field_name=task.field_name,
+                            field_type=task.field_type,
+                            kind="adjudicate",
+                            slot=0,
+                            state="open",
+                            priority=1,
+                            created_at=now,
+                        )
+                    )
+        if state is FieldState.FINAL:
+            self._complete_if_done(conn, tenant, task.document_id, definition, now)
+        return state
+
+    def _finalize(
+        self,
+        conn: Connection,
+        tenant: TenantId,
+        task: Any,
+        field: FieldDef,
+        written: Any,
+        normalized: Any,
+        mark: str | None,
+        produced_by: str,
+        today: date,
+        now: Any,
+    ) -> None:
+        context = f"review_fields:{task.document_id}:{task.field_name}"
+        values: dict[str, Any] = {
+            "state": FieldState.FINAL.value,
+            "produced_by": produced_by,
+            "final_mark": mark,
+        }
+        if mark is None:
+            values["final_written"] = self.cipher.seal(
+                tenant, f"{context}:written", _seal_value(written)
+            )
+            values["final_normalized"] = self.cipher.seal(
+                tenant, f"{context}:normalized", _seal_value(normalized)
+            )
+            values["warnings"] = list(warnings(field, normalized, Context(today=today)))
+        conn.execute(
+            update(review_fields)
+            .where(
+                review_fields.c.document_id == task.document_id,
+                review_fields.c.field_name == task.field_name,
+            )
+            .values(updated_at=now, **values)
+        )
+
+    def final_values(
+        self, conn: Connection, tenant: TenantId, document_id: DocumentId
+    ) -> dict[str, tuple[Any, Any, str | None]]:
+        """Final (written, normalized, mark) per field name, for fields that are final."""
+        rows = conn.execute(
+            select(review_fields).where(
+                review_fields.c.document_id == document_id, review_fields.c.state == "final"
+            )
+        ).all()
+        out = {}
+        for r in rows:
+            context = f"review_fields:{document_id}:{r.field_name}"
+
+            def opened(column: str, sealed: bytes | None, ctx: str = context) -> Any:
+                if sealed is None:
+                    return None
+                return json.loads(self.cipher.open(tenant, f"{ctx}:{column}", sealed))
+
+            out[r.field_name] = (
+                opened("written", r.final_written),
+                opened("normalized", r.final_normalized),
+                r.final_mark,
+            )
+        return out
+
+    def _complete_if_done(
+        self,
+        conn: Connection,
+        tenant: TenantId,
+        document_id: DocumentId,
+        definition: FormDefinition,
+        now: Any,
+    ) -> None:
+        pending = conn.execute(
+            select(func.count())
+            .select_from(review_fields)
+            .where(review_fields.c.document_id == document_id, review_fields.c.state != "final")
+        ).scalar_one()
+        if pending:
+            return
+        doc = conn.execute(
+            select(review_documents.c.status)
+            .where(review_documents.c.document_id == document_id)
+            .with_for_update()
+        ).one()
+        if doc.status != "in_review":
+            return
+        finals = self.final_values(conn, tenant, document_id)
+        for field in definition.fields:
+            mark = finals[field.name][2]
+            if field.required and mark is not None:
+                self._flag(conn, document_id, f"required_field_{mark}", ActorKind.SYSTEM, None, now)
+                return
+        failed = cross_field_warnings(
+            definition,
+            {name: value[1] for name, value in finals.items()},
+            Context(today=now.date() + timedelta(days=1)),
+        )
+        conn.execute(
+            update(review_documents)
+            .where(review_documents.c.document_id == document_id)
+            .values(status="done", warnings=list(failed), updated_at=now)
+        )
+        self.lifecycle.transition(conn, document_id, DocumentState.VERIFIED, actor=ACTOR)
+        log.info("review.document_verified", document_id=document_id, warnings=len(failed))
+
+    def _flag(
+        self,
+        conn: Connection,
+        document_id: DocumentId,
+        reason: str,
+        kind: ActorKind,
+        user: UserId | None,
+        now: Any,
+    ) -> None:
+        """Into the supervisor exception queue; open work on the document is cancelled."""
+        conn.execute(
+            update(review_documents)
+            .where(review_documents.c.document_id == document_id)
+            .values(status="exception", reason=reason, updated_at=now)
+        )
+        conn.execute(
+            update(review_tasks)
+            .where(review_tasks.c.document_id == document_id)
+            .where(review_tasks.c.state.in_(["open", "leased"]))
+            .values(state="cancelled", holder=None, lease_expires_at=None)
+        )
+        self.audit.append(
+            conn,
+            AuditEvent(
+                AuditType.DOCUMENT_FLAGGED,
+                kind,
+                actor=user if user is not None else "review",
+                targets={"document": document_id},
+                reason=reason,
+            ),
+        )
+        log.info("review.document_flagged", document_id=document_id, reason=SafeStr(reason))
+
+    def _document_status(self, conn: Connection, document_id: DocumentId) -> str:
+        status: str = conn.execute(
+            select(review_documents.c.status).where(review_documents.c.document_id == document_id)
+        ).scalar_one()
+        return status
+
+    # ---------------------------------------------------------------- skipping, flagging
+
+    def skip(self, tenant: TenantId, user: UserId, task_id: TaskId) -> None:
+        """Back to the queue for someone else; not offered to this person again."""
+        now = self.clock.now()
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            task = self._held(conn, task_id, user, lock=True)
+            conn.execute(
+                update(review_tasks)
+                .where(review_tasks.c.id == task_id)
+                .values(
+                    state="open",
+                    holder=None,
+                    leased_at=None,
+                    served_at=None,
+                    lease_expires_at=None,
+                    skipped_by=func.array_append(review_tasks.c.skipped_by, user.uuid),
+                )
+            )
+            self._record(conn, tenant, task, user, "skip", now)
+
+    def wrong_crop(self, tenant: TenantId, user: UserId, task_id: TaskId) -> None:
+        """The crop doesn't show the field: the document goes to the supervisor exception queue
+        (manual alignment, step 16)."""
+        now = self.clock.now()
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            task = self._held(conn, task_id, user, lock=True)
+            self._record(conn, tenant, task, user, "wrong_crop", now)
+            conn.execute(
+                select(review_documents.c.status)
+                .where(review_documents.c.document_id == task.document_id)
+                .with_for_update()
+            ).one()
+            self._flag(conn, task.document_id, "wrong_crop", ActorKind.USER, user, now)
+
+    def _record(
+        self, conn: Connection, tenant: TenantId, task: Any, user: UserId, action: str, now: Any
+    ) -> None:
+        conn.execute(
+            insert(review_actions).values(
+                tenant_id=tenant,
+                task_id=task.id,
+                document_id=task.document_id,
+                field_name=task.field_name,
+                actor=user,
+                action=action,
+                served_at=task.served_at,
+                at=now,
+            )
+        )
+
+    # ---------------------------------------------------------------- for tests and reports
+
+    @staticmethod
+    def counts(conn: Connection, document_id: DocumentId) -> Mapping[str, int]:
+        rows = conn.execute(
+            select(review_tasks.c.kind, review_tasks.c.state, func.count())
+            .where(review_tasks.c.document_id == document_id)
+            .group_by(review_tasks.c.kind, review_tasks.c.state)
+        ).all()
+        return {f"{r[0]}:{r[1]}": int(r[2]) for r in rows}
+
+
+def task_ids(views: Sequence[TaskView]) -> list[TaskId]:
+    return [v.task_id for v in views]
