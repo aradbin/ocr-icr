@@ -72,6 +72,9 @@ log = get_logger(__name__)
 
 PREFETCH: Final = 3
 LEASE: Final = timedelta(minutes=10)
+UNDO: Final = timedelta(seconds=30)
+"""An operator may correct their own submitted value this long after (plan §5.11)."""
+KEYED: Final = ("key", "mark", "correct")
 AGREEMENT: Final = "agreement"
 """``produced_by`` of a value two blind keys agreed on (both keyers are in the actions)."""
 ACTOR: Final = SafeStr("review")
@@ -324,12 +327,13 @@ class ReviewService:
             .where(
                 review_actions.c.document_id == document_id,
                 review_actions.c.field_name == field_name,
-                review_actions.c.action.in_(["key", "mark"]),
+                review_actions.c.action.in_(KEYED),
                 review_tasks.c.kind == "key",
                 review_tasks.c.round == round_,
             )
-            .order_by(review_tasks.c.slot)
+            .order_by(review_tasks.c.slot, review_actions.c.id)
         ).all()
+        rows = list({r.task_id: r for r in rows}.values())  # a correction replaces the key
         return [
             Keyed(
                 None if r.written is None else self._open(tenant, r.task_id, "written", r.written),
@@ -470,11 +474,12 @@ class ReviewService:
             .where(
                 review_actions.c.document_id == document_id,
                 review_actions.c.field_name == field_name,
-                review_actions.c.action.in_(["key", "mark", "adjudicate"]),
+                review_actions.c.action.in_([*KEYED, "adjudicate"]),
                 review_tasks.c.round == round_,
             )
-            .order_by(review_tasks.c.kind.desc(), review_tasks.c.slot)
+            .order_by(review_tasks.c.kind.desc(), review_tasks.c.slot, review_actions.c.id)
         ).all()
+        rows = list({r.task_id: r for r in rows}.values())  # the latest action of each task
         out = []
         for r in rows:
             written = (
@@ -608,6 +613,8 @@ class ReviewService:
                 tenant, f"{context}:normalized", _seal_value(normalized)
             )
             values["warnings"] = list(warnings(field, normalized, Context(today=today)))
+        else:  # a mark has no value (a correction may replace one)
+            values |= {"final_written": None, "final_normalized": None, "warnings": []}
         conn.execute(
             update(review_fields)
             .where(
@@ -735,6 +742,98 @@ class ReviewService:
             select(review_documents.c.status).where(review_documents.c.document_id == document_id)
         ).scalar_one()
         return status
+
+    # ---------------------------------------------------------------- correcting (undo)
+
+    def correct(
+        self, tenant: TenantId, user: UserId, task_id: TaskId, submission: Submission
+    ) -> Outcome:
+        """Replace your own key within the undo window (30 s), while nothing depends on it yet:
+        the document is still in review and no other key of the field has been compared with it.
+        A single key's final value is corrected in place (same producer, still final)."""
+        now = self.clock.now()
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            task = conn.execute(
+                select(review_tasks).where(review_tasks.c.id == task_id).with_for_update()
+            ).one_or_none()
+            if task is None:
+                raise ReviewError(404, "not_found")
+            if task.kind != "key" or task.state != "done" or task.done_by != user:
+                raise ReviewError(409, "correction_not_allowed")
+            if now - task.done_at > UNDO:
+                raise ReviewError(409, "undo_window_passed")
+            doc = conn.execute(
+                select(review_documents.c.status)
+                .where(review_documents.c.document_id == task.document_id)
+                .with_for_update()
+            ).one()
+            f = review_fields
+            field_row = conn.execute(
+                select(f)
+                .where(f.c.document_id == task.document_id, f.c.field_name == task.field_name)
+                .with_for_update()
+            ).one()
+            others = conn.execute(
+                select(func.count())
+                .select_from(review_tasks)
+                .where(
+                    review_tasks.c.document_id == task.document_id,
+                    review_tasks.c.field_name == task.field_name,
+                    review_tasks.c.round == task.round,
+                    review_tasks.c.id != task_id,
+                    review_tasks.c.state == "done",
+                )
+            ).scalar_one()
+            if doc.status != "in_review" or field_row.round != task.round or others:
+                raise ReviewError(409, "too_late")
+            definition = self._definition(tenant, conn, task.document_id)
+            field = definition.field(task.field_name)
+            written, normalized, failed = self._check(field, submission, now.date())
+            single = field_row.keys_needed == 1
+            if single and submission.mark is not None and field.required:
+                raise ReviewError(409, "correction_not_allowed")  # a supervisor matter now
+            conn.execute(
+                insert(review_actions).values(
+                    tenant_id=tenant,
+                    task_id=task_id,
+                    document_id=task.document_id,
+                    field_name=task.field_name,
+                    actor=user,
+                    action="correct",
+                    written=self._seal(tenant, task_id, "written", written, submission.mark),
+                    normalized=self._seal(
+                        tenant, task_id, "normalized", normalized, submission.mark
+                    ),
+                    mark=None if submission.mark is None else submission.mark.value,
+                    warnings_confirmed=list(failed),
+                    duration_ms=submission.duration_ms,
+                    at=now,
+                )
+            )
+            if single:
+                today = now.date() + timedelta(days=1)
+                mark = None if submission.mark is None else submission.mark.value
+                self._finalize(
+                    conn, tenant, task, field, written, normalized, mark, str(user), today, now
+                )
+            self.audit.append(
+                conn,
+                AuditEvent(
+                    AuditType.FIELD_CORRECTED,
+                    ActorKind.USER,
+                    actor=user,
+                    targets={"task": task_id, "document": task.document_id},
+                ),
+            )
+            state = FieldState(
+                conn.execute(
+                    select(f.c.state).where(
+                        f.c.document_id == task.document_id, f.c.field_name == task.field_name
+                    )
+                ).scalar_one()
+            )
+        log.info("review.corrected", task_id=task_id, document_id=task.document_id)
+        return Outcome(state, "in_review", failed)
 
     # ---------------------------------------------------------------- skipping, flagging
 

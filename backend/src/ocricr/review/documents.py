@@ -1,0 +1,266 @@
+"""Document mode: one document's fields in Form Definition order (plan §5.14; ADR 0030).
+
+For supervisors (``document.view``), and for a senior verifier holding an adjudication task of the
+document (their "assigned" document, plan §5.11). Operators never get it: they see fragments.
+
+- Final values are shown **masked** for ``government_id``, ``financial`` and ``contact`` fields
+  (last three characters, plan §5.11); fields not final show no value at all (keys are blind).
+- **Reveal** shows one masked value in full, on request.
+- Every view of a document, page image and revealed value is audited (content views).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy import Connection, Engine, select
+
+from ocricr.core.audit import ActorKind, AuditEvent, AuditLog, AuditType
+from ocricr.core.db import tenant_transaction
+from ocricr.core.ids import DocumentId, PageId, TaskId, TenantId, UserId
+from ocricr.core.masking import is_masked, mask
+from ocricr.core.storage import ObjectStore
+from ocricr.core.tenancy import tenant_scope
+from ocricr.pipeline.api import DocumentLifecycle, DocumentNotFoundError, PageRegistry
+from ocricr.review.definitions import Definitions
+from ocricr.review.service import ReviewError, ReviewService
+from ocricr.review.tables import review_documents, review_fields, review_tasks
+
+
+@dataclass(frozen=True, slots=True)
+class FieldView:
+    name: str
+    label: str
+    page: int
+    region: tuple[float, float, float, float]
+    """x, y, width, height in mm on the template page (to highlight it on the page image)."""
+    type: str
+    required: bool
+    pii: str
+    state: str
+    value: str | bool | None
+    """The final value as written; masked where its class is masked; None until final."""
+    masked: bool
+    mark: str | None
+    produced_by: str | None
+    warnings: tuple[str, ...]
+    round: int
+
+
+@dataclass(frozen=True, slots=True)
+class PageView:
+    page_id: PageId
+    form_page: int | None
+    width_px: int
+    height_px: int
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentDetail:
+    document_id: DocumentId
+    form_id: str
+    form_version: str
+    state: str
+    review_status: str | None
+    reason: str | None
+    warnings: tuple[str, ...]
+    fields: list[FieldView]
+    pages: list[PageView]
+
+
+class DocumentViews:
+    def __init__(
+        self,
+        engine: Engine,
+        store: ObjectStore,
+        review: ReviewService,
+        definitions: Definitions,
+        audit: AuditLog,
+        lifecycle: DocumentLifecycle,
+        pages: PageRegistry,
+    ) -> None:
+        self.engine, self.store, self.review = engine, store, review
+        self.definitions, self.audit, self.lifecycle, self.pages = (
+            definitions,
+            audit,
+            lifecycle,
+            pages,
+        )
+
+    # ---------------------------------------------------------------- supervisors
+
+    def view(self, tenant: TenantId, user: UserId, document_id: DocumentId) -> DocumentDetail:
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            detail = self._detail(conn, tenant, document_id)
+            self._audit(conn, AuditType.DOCUMENT_VIEWED, user, {"document": document_id})
+        return detail
+
+    def reveal(
+        self, tenant: TenantId, user: UserId, document_id: DocumentId, field_name: str
+    ) -> str | bool | None:
+        """One final value in full; audited."""
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            self._document(conn, document_id)
+            finals = self.review.final_values(conn, tenant, document_id)
+            if field_name not in finals:
+                known = conn.execute(
+                    select(review_fields.c.field_name).where(
+                        review_fields.c.document_id == document_id,
+                        review_fields.c.field_name == field_name,
+                    )
+                ).first()
+                raise ReviewError(409 if known else 404, "not_final" if known else "not_found")
+            self._audit(
+                conn,
+                AuditType.VALUE_REVEALED,
+                user,
+                {"document": document_id},
+                reason=field_name,  # a Form Definition identifier, never a value
+            )
+        written: str | bool | None = finals[field_name][0]
+        return written
+
+    # ---------------------------------------------------------------- adjudicators
+
+    def for_task(self, tenant: TenantId, user: UserId, task_id: TaskId) -> DocumentDetail:
+        """Document mode for the holder of an adjudication task, on that task's document."""
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            task = self._adjudication(conn, task_id, user)
+            detail = self._detail(conn, tenant, task.document_id)
+            self._audit(
+                conn,
+                AuditType.DOCUMENT_VIEWED,
+                user,
+                {"document": task.document_id, "task": task_id},
+            )
+        return detail
+
+    def page_for_task(self, tenant: TenantId, user: UserId, task_id: TaskId) -> bytes:
+        """The page image of the field being adjudicated (normalized; audited)."""
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            task = self._adjudication(conn, task_id, user)
+            doc = conn.execute(
+                select(review_documents.c.form_id, review_documents.c.form_version).where(
+                    review_documents.c.document_id == task.document_id
+                )
+            ).one()
+            definition = self.definitions.definition(tenant, doc.form_id, doc.form_version)
+            if definition is None:
+                raise ReviewError(409, "form_unavailable")
+            number = definition.field(task.field_name).page
+            page = next(
+                (
+                    p
+                    for p in self.pages.for_document(conn, task.document_id)
+                    if p.form_page == number and p.role == "form_page"
+                ),
+                None,
+            )
+            if page is None or page.normalized_key is None:
+                raise ReviewError(409, "page_unavailable")
+            self._audit(
+                conn,
+                AuditType.PAGE_VIEWED,
+                user,
+                {"page": page.page_id, "task": task_id},
+            )
+        return self.store.get(tenant, page.normalized_key)
+
+    # ---------------------------------------------------------------- internals
+
+    def _adjudication(self, conn: Connection, task_id: TaskId, user: UserId) -> Any:
+        task = conn.execute(select(review_tasks).where(review_tasks.c.id == task_id)).one_or_none()
+        if task is None:
+            raise ReviewError(404, "not_found")
+        if task.kind != "adjudicate" or task.state != "leased" or task.holder != user:
+            raise ReviewError(409, "task_not_held")
+        return task
+
+    def _document(self, conn: Connection, document_id: DocumentId) -> Any:
+        try:
+            return self.lifecycle.get(conn, document_id)
+        except DocumentNotFoundError:
+            raise ReviewError(404, "not_found") from None
+
+    def _detail(
+        self, conn: Connection, tenant: TenantId, document_id: DocumentId
+    ) -> DocumentDetail:
+        document = self._document(conn, document_id)
+        if document.form_id is None or document.form_version is None:
+            raise ReviewError(409, "form_unknown")
+        definition = self.definitions.definition(
+            tenant, str(document.form_id), str(document.form_version)
+        )
+        if definition is None:
+            raise ReviewError(409, "form_unavailable")
+        review = conn.execute(
+            select(review_documents).where(review_documents.c.document_id == document_id)
+        ).one_or_none()
+        rows = {
+            r.field_name: r
+            for r in conn.execute(
+                select(review_fields).where(review_fields.c.document_id == document_id)
+            )
+        }
+        finals = self.review.final_values(conn, tenant, document_id)
+        fields = []
+        for field in definition.fields:
+            row = rows.get(field.name)
+            written = finals.get(field.name, (None, None, None))[0]
+            masked = isinstance(written, str) and is_masked(field.pii)
+            fields.append(
+                FieldView(
+                    name=field.name,
+                    label=field.label.en,
+                    page=field.page,
+                    region=(
+                        field.region.x,
+                        field.region.y,
+                        field.region.width,
+                        field.region.height,
+                    ),
+                    type=field.type.value,
+                    required=field.required,
+                    pii=field.pii.value,
+                    state="not_routed" if row is None else row.state,
+                    value=mask(written, field.pii)
+                    if masked and isinstance(written, str)
+                    else written,
+                    masked=masked,
+                    mark=None if row is None else row.final_mark,
+                    produced_by=None if row is None else row.produced_by,
+                    warnings=() if row is None else tuple(row.warnings),
+                    round=1 if row is None else row.round,
+                )
+            )
+        pages = [
+            PageView(p.page_id, p.form_page, p.record.width, p.record.height)
+            for p in sorted(
+                self.pages.for_document(conn, document_id), key=lambda p: p.form_page or 0
+            )
+            if p.role == "form_page"
+        ]
+        return DocumentDetail(
+            document_id,
+            definition.form_id,
+            definition.version,
+            document.state.value,
+            None if review is None else review.status,
+            None if review is None else review.reason,
+            () if review is None else tuple(review.warnings),
+            fields,
+            pages,
+        )
+
+    def _audit(
+        self,
+        conn: Connection,
+        kind: AuditType,
+        user: UserId,
+        targets: dict[str, Any],
+        reason: str | None = None,
+    ) -> None:
+        self.audit.append(
+            conn, AuditEvent(kind, ActorKind.USER, actor=user, targets=targets, reason=reason)
+        )

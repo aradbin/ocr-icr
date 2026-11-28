@@ -607,9 +607,42 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/review/tasks/{task_id}/correct": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    post: operations["correct_api_v1_review_tasks__task_id__correct_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/review/tasks/{task_id}/crop": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     get: operations["get_crop_api_v1_review_tasks__task_id__crop_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/review/tasks/{task_id}/document": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get: operations["task_document_api_v1_review_tasks__task_id__document_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/review/tasks/{task_id}/page": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get: operations["task_page_api_v1_review_tasks__task_id__page_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -643,6 +676,17 @@ export interface paths {
   "/api/v1/role-mappings": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     get: operations["list_role_mappings_api_v1_role_mappings_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/supervision/documents/{document_id}": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get: operations["document_api_v1_supervision_documents__document_id__get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -689,6 +733,17 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations["retry_api_v1_supervision_documents__document_id__retry_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/supervision/documents/{document_id}/reveal": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    post: operations["reveal_api_v1_supervision_documents__document_id__reveal_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -904,16 +959,32 @@ export interface components {
     DecisionOut: {
       status: string;
     };
-    DocumentPageOut: {
-      alignment_method: string | null;
-      form_page: number | null;
-      height_mm: number | null;
-      height_px: number;
+    DocumentFieldOut: {
+      label: string;
+      mark: string | null;
+      masked: boolean;
+      name: string;
+      page: number;
+      pii: string;
+      produced_by: string | null;
+      region: number[];
+      required: boolean;
+      round: number;
+      state: string;
+      type: string;
+      value: string | boolean | null;
+      warnings: string[];
+    };
+    DocumentOut: {
+      fields: components["schemas"]["DocumentFieldOut"][];
+      form_id: string;
+      form_version: string;
       id: string;
+      pages: components["schemas"]["ocricr__api__review_routes__DocumentPageOut"][];
       reason: string | null;
-      status: string;
-      width_mm: number | null;
-      width_px: number;
+      review_status: string | null;
+      state: string;
+      warnings: string[];
     };
     ExceptionOut: {
       id: string;
@@ -1017,6 +1088,12 @@ export interface components {
     RejectReason: "unreadable" | "incomplete" | "wrong_form" | "duplicate" | "other";
     RetryOut: {
       state: string;
+    };
+    RevealIn: {
+      field: string;
+    };
+    RevealOut: {
+      value: string | boolean | null;
     };
     /** Phase 1 roles (plan §5.11; ADR 0027). Users get roles from their IdP groups. */
     Role: "operator" | "senior_verifier" | "supervisor" | "config_admin" | "system_admin" | "auditor";
@@ -1135,6 +1212,23 @@ export interface components {
       submitted_at: string;
       submitted_by: string;
       version: string;
+    };
+    ocricr__api__review_routes__DocumentPageOut: {
+      form_page: number | null;
+      height_px: number;
+      id: string;
+      width_px: number;
+    };
+    ocricr__api__supervision_routes__DocumentPageOut: {
+      alignment_method: string | null;
+      form_page: number | null;
+      height_mm: number | null;
+      height_px: number;
+      id: string;
+      reason: string | null;
+      status: string;
+      width_mm: number | null;
+      width_px: number;
     };
     ocricr__api__supervision_routes__FormOut: {
       form_id: string;
@@ -1896,6 +1990,71 @@ export interface operations {
       };
     };
   };
+  correct_api_v1_review_tasks__task_id__correct_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        task_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SubmitIn"];
+      };
+    };
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["OutcomeOut"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
   create_batch_api_v1_batches_post: {
     parameters: {
       query?: never;
@@ -2024,6 +2183,67 @@ export interface operations {
       };
     };
   };
+  document_api_v1_supervision_documents__document_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["DocumentOut"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
   document_pages_api_v1_supervision_documents__document_id__pages_get: {
     parameters: {
       query?: never;
@@ -2038,7 +2258,7 @@ export interface operations {
       200: {
         headers: { [name: string]: unknown };
         content: {
-          "application/json": components["schemas"]["DocumentPageOut"][];
+          "application/json": components["schemas"]["ocricr__api__supervision_routes__DocumentPageOut"][];
         };
       };
       401: {
@@ -4606,6 +4826,71 @@ export interface operations {
       };
     };
   };
+  reveal_api_v1_supervision_documents__document_id__reveal_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RevealIn"];
+      };
+    };
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["RevealOut"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
   session_api_v1_auth_session_get: {
     parameters: {
       query?: never;
@@ -4936,6 +5221,128 @@ export interface operations {
         headers: { [name: string]: unknown };
         content: {
           "application/json": components["schemas"]["OutcomeOut"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  task_document_api_v1_review_tasks__task_id__document_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        task_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["DocumentOut"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  task_page_api_v1_review_tasks__task_id__page_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        task_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "image/png": unknown;
         };
       };
       401: {

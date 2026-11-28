@@ -20,11 +20,19 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ocricr.api.pagination import Page, PageParams, page_params
 from ocricr.api.problems import ApiError
+from ocricr.api.review_routes import DocumentOut, document_out
 from ocricr.api.security import Principal, requires
 from ocricr.core.ids import DocumentId, EntityId, PageId, TaskId, UploadId, UserId
 from ocricr.core.permissions import Permission
 from ocricr.pipeline.api import Classification, PageKind
-from ocricr.review.api import Decision, PageWork, RejectReason, ReviewError, Supervision
+from ocricr.review.api import (
+    Decision,
+    DocumentViews,
+    PageWork,
+    RejectReason,
+    ReviewError,
+    Supervision,
+)
 
 router = APIRouter(prefix="/supervision", tags=["supervision"])
 
@@ -453,3 +461,52 @@ def retry(
     except ReviewError as exc:
         raise _error(exc) from None
     return RetryOut(state=state)
+
+
+# ---------------------------------------------------------------- document view (16c)
+
+
+class RevealIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    field: str = Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")
+
+
+class RevealOut(BaseModel):
+    value: str | bool | None
+
+
+@router.get("/documents/{document_id}")
+def document(
+    request: Request,
+    document_id: str,
+    principal: Annotated[Principal, requires(Permission.DOCUMENT_VIEW)],
+) -> DocumentOut:
+    """Every field of a document in form order, values masked by class (audited)."""
+    views: DocumentViews | None = request.app.state.documents
+    if views is None:
+        raise ApiError(503, "not_ready")
+    try:
+        detail = views.view(principal.tenant, _user(principal), _id(DocumentId, document_id))
+    except ReviewError as exc:
+        raise _error(exc) from None
+    return document_out(detail)
+
+
+@router.post("/documents/{document_id}/reveal")
+def reveal(
+    request: Request,
+    document_id: str,
+    body: RevealIn,
+    principal: Annotated[Principal, requires(Permission.DOCUMENT_VIEW)],
+) -> RevealOut:
+    """One masked value in full (audited with the field's name)."""
+    views: DocumentViews | None = request.app.state.documents
+    if views is None:
+        raise ApiError(503, "not_ready")
+    try:
+        value = views.reveal(
+            principal.tenant, _user(principal), _id(DocumentId, document_id), body.field
+        )
+    except ReviewError as exc:
+        raise _error(exc) from None
+    return RevealOut(value=value)

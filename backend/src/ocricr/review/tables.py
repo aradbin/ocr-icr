@@ -147,7 +147,9 @@ review_actions = Table(
     Column("served_at", DateTime(timezone=True)),
     Column("at", DateTime(timezone=True), nullable=False),
     PrimaryKeyConstraint("id", "at"),
-    CheckConstraint("action IN ('key', 'mark', 'adjudicate', 'skip', 'wrong_crop')", name="action"),
+    CheckConstraint(
+        "action IN ('key', 'mark', 'adjudicate', 'skip', 'wrong_crop', 'correct')", name="action"
+    ),
     CheckConstraint("mark IN ('illegible', 'empty')", name="mark"),
     CheckConstraint("duration_ms >= 0", name="duration"),
     Index("ix_review_actions_task", "task_id", "id"),

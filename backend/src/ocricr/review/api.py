@@ -4,11 +4,13 @@ Other feature modules may import from this file only (ADR 0002).
 """
 
 from ocricr.review.definitions import CatalogDefinitions, Definitions
+from ocricr.review.documents import DocumentDetail, DocumentViews, FieldView
 from ocricr.review.routing import RouteHandler, keys_needed
 from ocricr.review.service import (
     AGREEMENT,
     LEASE,
     PREFETCH,
+    UNDO,
     Keyed,
     Outcome,
     ReviewError,
@@ -34,10 +36,14 @@ __all__ = [
     "AGREEMENT",
     "LEASE",
     "PREFETCH",
+    "UNDO",
     "CatalogDefinitions",
     "Decision",
     "Definitions",
+    "DocumentDetail",
     "DocumentPage",
+    "DocumentViews",
+    "FieldView",
     "FormPages",
     "Keyed",
     "LeasedTask",

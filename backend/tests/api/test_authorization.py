@@ -84,6 +84,16 @@ CROSS_TENANT_CASES: dict[tuple[str, str], str] = {
             ("POST", "/api/v1/supervision/documents/{document_id}/retry"),
         )
     },
+    **{
+        key: "db/test_document_mode.py"
+        for key in (
+            ("GET", "/api/v1/supervision/documents/{document_id}"),
+            ("POST", "/api/v1/supervision/documents/{document_id}/reveal"),
+            ("GET", "/api/v1/review/tasks/{task_id}/document"),
+            ("GET", "/api/v1/review/tasks/{task_id}/page"),
+            ("POST", "/api/v1/review/tasks/{task_id}/correct"),
+        )
+    },
 }
 """(method, path) -> the test module that calls the route with another tenant's object and expects
 404 (it checks it covers exactly its entries here)."""
