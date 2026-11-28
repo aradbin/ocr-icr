@@ -28,7 +28,7 @@ from sqlalchemy import Connection, Engine, func, insert, select, update
 from ocricr.core.clock import Clock
 from ocricr.core.crypto import ValueCipher
 from ocricr.core.db import tenant_transaction
-from ocricr.core.ids import BatchId, EntityId, PageId, TenantId, UploadId
+from ocricr.core.ids import BatchId, EntityId, PageId, SourceId, TenantId, UploadId
 from ocricr.core.jobs import JobContext, PermanentJobError, RetryableJobError
 from ocricr.core.log import get_logger
 from ocricr.core.queue import JobSpec
@@ -172,6 +172,7 @@ class Intake:
         *,
         actor: EntityId | SafeStr,
         form_hint: str | None = None,
+        source_id: SourceId | None = None,
     ) -> BatchId:
         """``actor`` is the user or API client, or a constant name for system channels."""
         batch_id = BatchId.new(self.clock)
@@ -185,6 +186,7 @@ class Intake:
                     created_at=self.clock.now(),
                     status=BatchStatus.OPEN.value,
                     form_hint=form_hint,
+                    source_id=source_id,
                 )
             )
         return batch_id
@@ -254,6 +256,7 @@ class Intake:
         *,
         original_name: str | None = None,
         on_received: Callable[[Connection, UploadId], None] | None = None,
+        source_ref: str | None = None,
     ) -> UploadId:
         """Store one file and queue its intake. Too-large files are rejected while streaming.
         Raises ``BatchNotFoundError`` or ``BatchClosedError`` before reading anything.
@@ -299,6 +302,7 @@ class Intake:
                             tenant, _name_context(upload_id), original_name.encode()
                         )
                     ),
+                    source_ref=source_ref,
                     created_at=now,
                     updated_at=now,
                 )
@@ -327,6 +331,14 @@ class Intake:
         if row is None:
             raise UploadNotFoundError("upload not found")
         return _upload_view(row)
+
+    def by_source_ref(self, tenant: TenantId, source_ref: str) -> UploadView | None:
+        """The upload a watched-folder file became, if it was received (ADR 0039)."""
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            row = conn.execute(
+                select(ingestion_uploads).where(ingestion_uploads.c.source_ref == source_ref)
+            ).one_or_none()
+        return None if row is None else _upload_view(row)
 
     def original_name(self, upload_id: UploadId) -> str | None:
         """For supervisors matching an exception to a paper batch. Inside ``tenant_scope``."""

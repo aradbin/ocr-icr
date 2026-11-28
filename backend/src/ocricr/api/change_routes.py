@@ -35,6 +35,11 @@ from ocricr.admin.api import (
     RegisteredForm,
     RoleMappings,
     RoleMappingsPayload,
+    SourceChange,
+    SourceRef,
+    SourceRegistry,
+    SourceSpec,
+    SourceView,
     check_bundle,
 )
 from ocricr.api.auth import require_recent_auth
@@ -528,3 +533,111 @@ for _kind, _slug in (
     ("api_client_revoke", "api-client-revoke"),
 ):
     decision_routes(_kind, _slug, Permission.SYSTEM_ADMIN, Permission.SYSTEM_ADMIN)
+
+
+# ---------------------------------------------------------------- ingestion sources (ADR 0039)
+
+
+class SourceOut(BaseModel):
+    id: str
+    name: str
+    kind: str
+    folder: str
+    """Below the tenant's directory of the installation's watch root."""
+    form_hint: str | None
+    max_pending_pages: int
+    after_success: str
+    status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class SourceCreateProposal(SourceSpec):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class SourceUpdateProposal(SourceChange):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class SourceDisableProposal(SourceRef):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+def _source_out(view: SourceView) -> SourceOut:
+    return SourceOut(
+        id=str(view.source_id),
+        name=view.name,
+        kind=view.kind,
+        folder=view.folder,
+        form_hint=view.form_hint,
+        max_pending_pages=view.max_pending_pages,
+        after_success=view.after_success,
+        status=view.status,
+        created_at=view.created_at,
+        updated_at=view.updated_at,
+    )
+
+
+@router.get("/ingestion-sources")
+def list_ingestion_sources(
+    request: Request,
+    principal: Annotated[Principal, requires(Permission.CONFIG_READ)],
+) -> list[SourceOut]:
+    """Every source of the tenant, active ones first (a handful per installation)."""
+    sources: SourceRegistry | None = request.app.state.sources
+    if sources is None:
+        raise ApiError(503, "not_ready")
+    return [_source_out(v) for v in sources.all(principal.tenant)]
+
+
+def _propose_source(
+    request: Request, principal: Principal, kind: str, payload: BaseModel, reason: str
+) -> ChangeRequestOut:
+    view: ChangeView = _run(
+        _service(request).propose, principal.tenant, kind, payload, _user(principal), reason
+    )
+    return _out(view)
+
+
+def _spec(body: SourceSpec) -> dict[str, Any]:
+    return body.model_dump(include=set(SourceSpec.model_fields))
+
+
+@router.post("/change-requests/source-create", status_code=201)
+def propose_source_create(
+    request: Request,
+    body: SourceCreateProposal,
+    principal: Annotated[Principal, requires(Permission.CONFIG_PROPOSE)],
+) -> ChangeRequestOut:
+    return _propose_source(
+        request, principal, "source_create", SourceSpec(**_spec(body)), body.reason
+    )
+
+
+@router.post("/change-requests/source-update", status_code=201)
+def propose_source_update(
+    request: Request,
+    body: SourceUpdateProposal,
+    principal: Annotated[Principal, requires(Permission.CONFIG_PROPOSE)],
+) -> ChangeRequestOut:
+    payload = SourceChange(source_id=body.source_id, **_spec(body))
+    return _propose_source(request, principal, "source_update", payload, body.reason)
+
+
+@router.post("/change-requests/source-disable", status_code=201)
+def propose_source_disable(
+    request: Request,
+    body: SourceDisableProposal,
+    principal: Annotated[Principal, requires(Permission.CONFIG_PROPOSE)],
+) -> ChangeRequestOut:
+    payload = SourceRef(source_id=body.source_id)
+    return _propose_source(request, principal, "source_disable", payload, body.reason)
+
+
+for _kind, _slug in (
+    ("source_create", "source-create"),
+    ("source_update", "source-update"),
+    ("source_disable", "source-disable"),
+):
+    decision_routes(_kind, _slug, Permission.CONFIG_APPROVE, Permission.CONFIG_PROPOSE)

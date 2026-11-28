@@ -16,7 +16,13 @@ from fastapi import APIRouter, FastAPI
 from prometheus_client import CollectorRegistry
 from sqlalchemy import Engine
 
-from ocricr.admin.api import ApiClients, ChangeRequests, FormRegistry, change_kinds
+from ocricr.admin.api import (
+    ApiClients,
+    ChangeRequests,
+    FormRegistry,
+    SourceRegistry,
+    change_kinds,
+)
 from ocricr.api import db, health, problems
 from ocricr.api.middleware import ApiMetrics, RequestContext
 from ocricr.api.problems import Problem
@@ -115,6 +121,7 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
         if engine is not None and config.store is not None and config.cipher is not None
         else None
     )
+    app.state.sources = SourceRegistry(engine) if engine is not None else None
     app.state.upload_limiter = config.upload_limiter or config.rate_limiter
     app.state.max_pending_pages = config.max_pending_pages
     problems.install(app)

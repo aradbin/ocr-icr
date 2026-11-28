@@ -5,9 +5,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from prometheus_client import CollectorRegistry
 from sqlalchemy import Engine
 
-from ocricr.admin.api import FormRegistry, FormRegistrySource
+from ocricr.admin.api import FormRegistry, FormRegistrySource, SourceRegistry
+from ocricr.core.audit import AuditLog
 from ocricr.core.clock import Clock
 from ocricr.core.config import Environment, Settings
 from ocricr.core.crypto import DataKeyRing, ValueCipher
@@ -18,6 +20,7 @@ from ocricr.core.storage import ObjectStore
 from ocricr.ingestion.api import (
     DecodeHandler,
     Decoder,
+    FolderWatcher,
     Intake,
     SafetyCheckHandler,
     SandboxDecoder,
@@ -97,4 +100,23 @@ def handlers(services: Services, clock: Clock) -> Sequence[JobHandler]:
         CropHandler(
             engine, store, queue, clock, services.catalog, services.cipher, services.recognizers
         ),
+    )
+
+
+def build_watcher(
+    settings: Settings, services: Services, clock: Clock, registry: CollectorRegistry
+) -> FolderWatcher | None:
+    """The watched-folder poller (ADR 0039), if ``ingestion.watch_root`` is set."""
+    root = settings.ingestion.watch_root
+    if root is None:
+        return None
+    if not root.is_absolute():
+        raise WiringError("ingestion.watch_root must be an absolute path")
+    return FolderWatcher(
+        services.intake,
+        SourceRegistry(services.intake.engine),
+        root,
+        PageRegistry.pending,
+        AuditLog(clock),
+        registry,
     )

@@ -21,12 +21,21 @@ from ocricr.ingestion.intake import (
 from ocricr.ingestion.limits import DEFAULT_LIMITS, HARD_CAPS, IntakeLimits
 from ocricr.ingestion.sandbox import Decoder, SandboxDecoder
 from ocricr.ingestion.sniff import MEDIA_TYPES, SNIFF_BYTES, FileKind, detect_kind
+from ocricr.ingestion.watcher import (
+    WATCH_SUBFOLDERS,
+    FolderWatcher,
+    WatchedFolder,
+    WatchLeader,
+    WatchSources,
+    watch_loop,
+)
 
 __all__ = [
     "DEFAULT_LIMITS",
     "HARD_CAPS",
     "MEDIA_TYPES",
     "SNIFF_BYTES",
+    "WATCH_SUBFOLDERS",
     "BatchClosedError",
     "BatchNotFoundError",
     "BatchStatus",
@@ -37,6 +46,7 @@ __all__ = [
     "DecodedPage",
     "Decoder",
     "FileKind",
+    "FolderWatcher",
     "Intake",
     "IntakeLimits",
     "SafetyCheckHandler",
@@ -45,5 +55,9 @@ __all__ = [
     "UploadNotFoundError",
     "UploadStatus",
     "UploadView",
+    "WatchLeader",
+    "WatchSources",
+    "WatchedFolder",
     "detect_kind",
+    "watch_loop",
 ]

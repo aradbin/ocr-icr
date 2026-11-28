@@ -37,6 +37,16 @@ from ocricr.admin.forms import (
 from ocricr.admin.role_changes import RoleMappingsChange, RoleMappingsPayload
 from ocricr.admin.roles import BootstrapRefusedError, RoleMappings, bootstrap
 from ocricr.admin.sessions import PendingSignIn, SessionPolicy, SessionStore, SessionView
+from ocricr.admin.sources import (
+    SourceChange,
+    SourceCreateChange,
+    SourceDisableChange,
+    SourceRef,
+    SourceRegistry,
+    SourceSpec,
+    SourceUpdateChange,
+    SourceView,
+)
 from ocricr.core.crypto import ValueCipher
 
 __all__ = [
@@ -68,6 +78,14 @@ __all__ = [
     "SessionPolicy",
     "SessionStore",
     "SessionView",
+    "SourceChange",
+    "SourceCreateChange",
+    "SourceDisableChange",
+    "SourceRef",
+    "SourceRegistry",
+    "SourceSpec",
+    "SourceUpdateChange",
+    "SourceView",
     "bootstrap",
     "bundle_from_directory",
     "change_kinds",
@@ -78,7 +96,14 @@ __all__ = [
 def change_kinds(cipher: ValueCipher | None = None) -> list[ChangeKind]:
     """The change types of this release. API client types need the value cipher (tokens are
     sealed until picked up)."""
-    kinds: list[ChangeKind] = [RoleMappingsChange(), FormPublishChange(), FormRetireChange()]
+    kinds: list[ChangeKind] = [
+        RoleMappingsChange(),
+        FormPublishChange(),
+        FormRetireChange(),
+        SourceCreateChange(),
+        SourceUpdateChange(),
+        SourceDisableChange(),
+    ]
     if cipher is not None:
         kinds += [
             ApiClientCreateChange(cipher),

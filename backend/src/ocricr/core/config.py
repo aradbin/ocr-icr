@@ -95,6 +95,11 @@ class IngestionSettings(BaseModel):
     """``service``: the isolated decoder container (ADR 0022). ``local``: a sandboxed child process
     of the worker, for development and tests only; refused in production."""
     decoder_socket: Path = Path("/run/ocricr/decoder/decoder.sock")
+    watch_root: Path | None = None
+    """Watched-folder sources live in ``<watch_root>/<tenant id>/<folder>`` (ADR 0039). None: the
+    worker watches no folders."""
+    watch_poll_seconds: float = Field(default=10.0, ge=1.0, le=600.0)
+    """A file is picked up once its size and modification time were the same in two polls."""
 
 
 class PipelineSettings(BaseModel):
