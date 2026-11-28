@@ -11,6 +11,9 @@ export interface Prepared {
   cropUrl: string;
 }
 
+/** An operator may correct their own submitted key this long after (plan §5.11). */
+export const UNDO_MS = 30_000;
+
 const NEXT = {
   key: "/api/v1/review/tasks/next",
   adjudicate: "/api/v1/review/adjudications/next",
@@ -25,11 +28,14 @@ export class ReviewQueue {
   private listeners = new Set<() => void>();
   private refilling: Promise<void> | null = null;
   status: "idle" | "loading" | "ready" | "empty" | "error" = "idle";
+  /** The last submitted key task, kept loaded for the 30-second undo (plan §5.11). */
+  private recent: { item: Prepared; at: number } | null = null;
   error: unknown = null;
 
   constructor(
     private readonly api: ApiClient,
     readonly kind: TaskKind,
+    private readonly now: () => number = () => Date.now(),
   ) {}
 
   subscribe = (listener: () => void): (() => void) => {
@@ -104,9 +110,17 @@ export class ReviewQueue {
     return { task, detail: detail.data, cropUrl: URL.createObjectURL(crop.data) };
   }
 
-  /** The current task is finished (or lost): show the next, and top up behind it. */
-  advance(taskId: string): void {
-    this.drop(taskId);
+  /** The current task is finished (or lost): show the next, and top up behind it. A submitted
+   * key task is kept for the undo window. */
+  advance(taskId: string, submitted = false): void {
+    const done = this.items.find((p) => p.task.id === taskId);
+    if (submitted && done !== undefined && this.kind === "key") {
+      this.forget();
+      this.recent = { item: done, at: this.now() };
+      this.items = this.items.filter((p) => p !== done);
+    } else {
+      this.drop(taskId);
+    }
     this.status = this.items.length > 0 ? "ready" : "loading";
     this.changed();
     void this.refill();
@@ -120,7 +134,23 @@ export class ReviewQueue {
     }
   }
 
+  /** The last submitted field, if it can still be corrected. */
+  undoable(): Prepared | null {
+    if (this.recent === null || this.now() - this.recent.at > UNDO_MS) {
+      return null;
+    }
+    return this.recent.item;
+  }
+
+  private forget(): void {
+    if (this.recent !== null) {
+      URL.revokeObjectURL(this.recent.item.cropUrl);
+      this.recent = null;
+    }
+  }
+
   dispose(): void {
+    this.forget();
     for (const item of this.items) {
       URL.revokeObjectURL(item.cropUrl);
     }

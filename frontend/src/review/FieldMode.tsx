@@ -46,9 +46,37 @@ export function FieldMode({ kind }: { kind: TaskKind }) {
     return () => window.clearTimeout(timer);
   }, [queue, status]);
 
+  const [correcting, setCorrecting] = useState<Prepared | null>(null);
+  const [nothingToUndo, setNothingToUndo] = useState(false);
+  function undo(): void {
+    const recent = queue.undoable();
+    setNothingToUndo(recent === null);
+    setCorrecting(recent);
+  }
+
+  if (correcting !== null) {
+    return (
+      <Field
+        key={`correct:${correcting.task.id}`}
+        item={correcting}
+        queue={queue}
+        mode="correct"
+        onDone={() => setCorrecting(null)}
+      />
+    );
+  }
   const current = queue.current();
   if (current !== null) {
-    return <Field key={current.task.id} item={current} queue={queue} />;
+    return (
+      <>
+        {nothingToUndo ? (
+          <p className="notice" role="status">
+            <Text id="review.undo.none" />
+          </p>
+        ) : null}
+        <Field key={current.task.id} item={current} queue={queue} onUndo={undo} />
+      </>
+    );
   }
   if (status === "empty" || status === "error") {
     return (
@@ -69,7 +97,16 @@ export function FieldMode({ kind }: { kind: TaskKind }) {
   );
 }
 
-function Field({ item, queue }: { item: Prepared; queue: ReviewQueue }) {
+interface FieldProps {
+  item: Prepared;
+  queue: ReviewQueue;
+  /** ``correct``: replace the key just submitted (undo, 30 s; plan §5.11). */
+  mode?: "submit" | "correct";
+  onUndo?: () => void;
+  onDone?: () => void;
+}
+
+function Field({ item, queue, mode = "submit", onUndo, onDone }: FieldProps) {
   const api = useApi();
   const text = useText();
   const { detail } = item;
@@ -97,10 +134,16 @@ function Field({ item, queue }: { item: Prepared; queue: ReviewQueue }) {
         ? await api.POST("/api/v1/review/tasks/{task_id}/skip", request)
         : path === "wrong-crop"
           ? await api.POST("/api/v1/review/tasks/{task_id}/wrong-crop", request)
-          : await api.POST(PATHS[queue.kind], { ...request, body });
+          : mode === "correct"
+            ? await api.POST("/api/v1/review/tasks/{task_id}/correct", { ...request, body })
+            : await api.POST(PATHS[queue.kind], { ...request, body });
     setBusy(false);
     if (response.ok) {
-      queue.advance(item.task.id);
+      if (mode === "correct") {
+        onDone?.();
+      } else {
+        queue.advance(item.task.id, path === "submit");
+      }
       return;
     }
     const body422 = (problem ?? {}) as Partial<Problem>;
@@ -109,7 +152,7 @@ function Field({ item, queue }: { item: Prepared; queue: ReviewQueue }) {
       setWarnings((body422.errors ?? []).map((e) => e.type));
       return;
     }
-    if (LOST.has(code)) {
+    if (LOST.has(code) && mode === "submit") {
       queue.advance(item.task.id); // given to someone else meanwhile
       return;
     }
@@ -154,7 +197,13 @@ function Field({ item, queue }: { item: Prepared; queue: ReviewQueue }) {
         w: () => (flagging ? void send({}, "wrong-crop") : setFlagging(true)),
         "1": () => choose(keyedValue(detail, 0)),
         "2": () => choose(keyedValue(detail, 1)),
+        u: () => onUndo?.(),
       };
+      if (mode === "correct") {
+        for (const only of ["s", "w", "u"]) {
+          delete actions[only]; // a correction is only a new value or mark
+        }
+      }
       const action = actions[key];
       if (action) {
         event.preventDefault();
@@ -162,7 +211,10 @@ function Field({ item, queue }: { item: Prepared; queue: ReviewQueue }) {
       }
       return;
     }
-    if (key === "enter") {
+    if (key === "escape" && mode === "correct") {
+      event.preventDefault();
+      onDone?.();
+    } else if (key === "enter") {
       event.preventDefault();
       submit();
     } else if (rules.kind === "choice" && /^[1-9]$/.test(key)) {
@@ -187,6 +239,11 @@ function Field({ item, queue }: { item: Prepared; queue: ReviewQueue }) {
       <h1>
         <Text id={queue.kind === "adjudicate" ? "adjudicate.title" : "review.title"} />
       </h1>
+      {mode === "correct" ? (
+        <p className="notice" role="status">
+          <Text id="review.correcting" />
+        </p>
+      ) : null}
       <img
         className={zoom ? "crop zoomed" : "crop"}
         src={item.cropUrl}
@@ -259,7 +316,7 @@ function Field({ item, queue }: { item: Prepared; queue: ReviewQueue }) {
         </button>
       </div>
       <p className="muted keys">
-        <Text id="review.keys" />
+        {mode === "correct" ? null : <Text id="review.keys" />}
         {rules.kind === "choice" ? (
           <>
             {" · "}
@@ -276,6 +333,12 @@ function Field({ item, queue }: { item: Prepared; queue: ReviewQueue }) {
           <>
             {" · "}
             <Text id="review.keys.adjudicate" />
+          </>
+        ) : null}
+        {onUndo !== undefined && queue.kind === "key" ? (
+          <>
+            {" · "}
+            <Text id="review.keys.undo" />
           </>
         ) : null}
       </p>

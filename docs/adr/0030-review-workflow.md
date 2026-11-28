@@ -355,7 +355,41 @@ bidirectional overrides are refused.
 - a blind key corrected before the second key arrives and then compared, refused after;
 - another tenant gets 404 on all five routes.
 
+## Addendum (2026-11-28): the undo and upload screens (step 16d-1)
+
+### Undo in field mode
+
+- **Alt+U** within 30 seconds of a submitted key reopens that field, its crop still loaded: the
+  queue keeps the last submitted key task (and its crop's object URL) aside instead of discarding
+  it. Enter sends `POST /review/tasks/{id}/correct`; Esc goes back to the queue without sending.
+- A correction is only a new value or mark: skip, wrong crop and a second undo are not offered
+  while correcting. The server's refusals (`undo_window_passed`, `too_late`,
+  `correction_not_allowed`) are shown as messages.
+- Adjudication has no undo (a decision is final at once), so the hint and the key are only in key
+  mode. After 30 seconds Alt+U says there is nothing to undo.
+
+### Upload screen
+
+- `/upload` for anyone with `batch.upload`: an optional form hint from the published forms
+  (`GET /batches/forms`, titles only, no layout), files by drop or a file button (the keyboard
+  path), then submit.
+- Each file is sent as the raw body with its name percent-encoded in `X-File-Name` (ADR 0038),
+  never in the URL. The batch is created with the first file; the hint can't change after that.
+- After submit, the batch is polled every 3 seconds until every upload is decoded, rejected or
+  failed. Refusal reasons and send problems are shown as message codes, never server text.
+
+### Evidence (16d-1)
+
+- `backend/tests/db/test_forms.py`: uploaders see published forms as hints; auditors get 403.
+- `frontend/src/review/FieldMode.test.tsx`: Alt+U corrects the last field and returns to the
+  queue; Esc sends nothing; after 30 s nothing to undo; a refused correction says why.
+- `frontend/src/upload/UploadPage.test.tsx`: one batch with the hint, file names (Bangla
+  included) only in the header, the raw body; a refused file says why; polling stops once settled.
+- Chromium against the production build under the CSP: upload, submit and poll, and an undo
+  with the crop still loaded; no violations.
+
 ### Still to come
 
-- **Step 16d:** the screens for document mode, the undo, supervision and upload. Supervisor
-  queues and reassignment are in ADR 0040.
+- **Step 16d-2:** the supervision screens (overview, queues and decisions, classification,
+  four-corner alignment, document mode with reveal). Supervisor queues and reassignment are in
+  ADR 0040.

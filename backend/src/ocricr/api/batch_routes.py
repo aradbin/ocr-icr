@@ -268,6 +268,27 @@ def submit_batch(
     return _batch_out(view)
 
 
+class FormHintOut(BaseModel):
+    form_id: str
+    version: str
+    title: str
+
+
+@router.get("/forms")
+def form_hints(
+    request: Request,
+    principal: Annotated[Principal, requires(Permission.BATCH_UPLOAD)],
+) -> list[FormHintOut]:
+    """Published forms, to offer as a batch's form hint (titles only, no layout)."""
+    review = request.app.state.review
+    if review is None:
+        raise ApiError(503, "not_ready")
+    return [
+        FormHintOut(form_id=d.form_id, version=d.version, title=d.title.en)
+        for d in review.definitions.published(principal.tenant)
+    ]
+
+
 @router.get("/{batch_id}")
 def get_batch(
     request: Request,

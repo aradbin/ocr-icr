@@ -90,6 +90,17 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/batches/forms": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get: operations["form_hints_api_v1_batches_forms_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/batches/{batch_id}": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     get: operations["get_batch_api_v1_batches__batch_id__get"];
@@ -1006,6 +1017,11 @@ export interface components {
       status: string;
       submitted_at: string;
       submitted_by: string;
+      version: string;
+    };
+    FormHintOut: {
+      form_id: string;
+      title: string;
       version: string;
     };
     FormPageOut: {
@@ -2322,6 +2338,65 @@ export interface operations {
         headers: { [name: string]: unknown };
         content: {
           "application/json": components["schemas"]["Page_ExceptionOut_"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  form_hints_api_v1_batches_forms_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["FormHintOut"][];
         };
       };
       401: {

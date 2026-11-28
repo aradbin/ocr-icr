@@ -21,7 +21,7 @@ export function fakeApi(replies: Record<string, Reply | (() => Reply)>) {
       method: request.method,
       path,
       headers: request.headers,
-      body: text ? JSON.parse(text) : undefined,
+      body: text ? parsed(text) : undefined,
     });
     const entry = replies[`${request.method} ${path}`];
     const reply = typeof entry === "function" ? entry() : entry;
@@ -41,6 +41,15 @@ export function fakeApi(replies: Record<string, Reply | (() => Reply)>) {
     });
   };
   return { client: makeClient(fetchImpl), calls };
+}
+
+/** JSON bodies parsed; anything else (an uploaded file) kept as text. */
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
 }
 
 export function problem(status: number, code: string, requestId = "req_0123456789abcdef01234567") {
