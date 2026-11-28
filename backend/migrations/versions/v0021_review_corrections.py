@@ -24,6 +24,13 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Actions are history: a downgrade with corrections recorded refuses rather than lose them.
+    # The old schema has no corrections: keep them as the key or mark they were (their values
+    # stay; only the label "correction" is lost). Forced RLS hides rows from the owner too.
     op.drop_constraint(op.f("ck_review_actions_action"), "review_actions", type_="check")
+    op.execute("ALTER TABLE review_actions NO FORCE ROW LEVEL SECURITY")
+    op.execute(
+        "UPDATE review_actions SET action = CASE WHEN mark IS NULL THEN 'key' ELSE 'mark' END"
+        " WHERE action = 'correct'"
+    )
+    op.execute("ALTER TABLE review_actions FORCE ROW LEVEL SECURITY")
     op.create_check_constraint(op.f("ck_review_actions_action"), "review_actions", _OLD)
