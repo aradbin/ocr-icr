@@ -239,9 +239,61 @@ bidirectional overrides are refused.
   - six routes from another tenant.
 - **Pipeline:** `test_page_stages.py` still passes with the crop stage queuing review.
 
+## Addendum (step 15b): the field-mode screen
+
+- **Routes:** `/review` (field mode, `task.work`) and `/adjudication` (`task.adjudicate`); the menu
+  shows each only to people with the permission.
+- **Pre-fetch:** `ReviewQueue` keeps the three leased tasks with their detail **and crop already
+  loaded**, so after `Enter` the next field appears without a request. It then tops up behind it.
+  - Crops are object URLs (`blob:`, allowed by the CSP's `img-src`), revoked when done.
+  - A task given to someone else meanwhile (409 `task_not_held` or `lease_expired`) is dropped
+    without fuss.
+  - When nothing is waiting, the screen checks again every 20 s.
+- **Constrained input** (`review/input.ts`), from the server's keying rules:
+  - text is upper-cased where the charset says so, and a keystroke the pattern or length would
+    refuse isn't accepted;
+  - dates are masked as `dd/mm/yyyy` while typing;
+  - options are chosen with number keys; ticks and presence with `Y` and `N`.
+  - The server checks everything again.
+- **Keys** (all listed on screen; nothing needs a mouse):
+
+  | Key | Action |
+  |---|---|
+  | `Enter` | submit; after a warning, `Enter` again keeps the value as written |
+  | `Alt+I`, `Alt+E` | mark illegible, empty |
+  | `Alt+S` | skip |
+  | `Alt+W` twice | wrong crop (the second press confirms: it sends the document to supervisors) |
+  | `Alt+Z` | zoom the crop |
+  | `Alt+1`, `Alt+2` | adjudication: take key 1 or 2 (dates shown back as `dd/mm/yyyy`) |
+
+  - The work surface takes focus when the field has no text input, so these keys always reach
+    it. A component test caught number keys doing nothing on choice fields before that.
+- **Warnings and errors:** validator warnings and keying refusals are shown from typed messages per
+  code, with a generic fallback; server text is never shown. A changed value needs confirming
+  again.
+- **Handling time** (`ActiveTimer`): active time from showing the field to submitting, counting the
+  gaps between key and pointer events of at most 60 s (plan §5.14), sent as `duration_ms`.
+
+### Evidence (15b)
+
+- **Component tests:**
+  - `review/FieldMode.test.tsx` (9 tests):
+    - keying from the crop: a digit refused in a name, the value upper-cased, active time sent,
+      the next field shown;
+    - a warning, then `Enter` again with `confirmed_warnings`;
+    - `Alt+I`; number keys and `N`; an empty value not sent;
+    - `Alt+W` needing two presses; a lost task dropped; the empty queue;
+    - adjudication showing both keys, with `Alt+2` taking the second.
+  - `input.test.ts` (5 tests): the constraints, including Bengali digits only where the pattern
+    allows them.
+  - `activeTime.test.ts` (2 tests): idle gaps left out.
+- **Real browser:** the production build, served with the CSP header, in Chromium.
+  - A field keyed by typing (`md rahim` sent as `MD RAHIM`) and a radio chosen with `2`, both
+    submitted with `Enter`.
+  - The crop image loaded from its `blob:` URL, and there were **zero CSP violations**.
+
 ### Still to come
 
-- **Step 15b:** the keyboard-first field-mode screen.
 - **Step 16:**
   - the 30-second undo window (plan §5.11);
   - document mode;

@@ -9,3 +9,8 @@ export type Locale = "en";
 export const CATALOGS: Readonly<Record<Locale, Readonly<Record<MessageId, string>>>> = { en };
 
 export const DEFAULT_LOCALE: Locale = "en";
+
+/** A message ID built from a server code (e.g. ``review.error.charset``), or ``fallback``. */
+export function messageId(id: string, fallback: MessageId): MessageId {
+  return Object.hasOwn(CATALOGS[DEFAULT_LOCALE], id) ? (id as MessageId) : fallback;
+}

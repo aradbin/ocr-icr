@@ -5,9 +5,10 @@ export interface Call {
   method: string;
   path: string;
   headers: Headers;
+  body: unknown;
 }
 
-type Reply = { status: number; body?: unknown };
+type Reply = { status: number; body?: unknown; bytes?: Blob; contentType?: string };
 
 /** A fake backend: replies per "METHOD /path", and a log of every request it saw. */
 export function fakeApi(replies: Record<string, Reply | (() => Reply)>) {
@@ -15,15 +16,28 @@ export function fakeApi(replies: Record<string, Reply | (() => Reply)>) {
   const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const request = input instanceof Request ? input : new Request(input, init);
     const path = new URL(request.url).pathname;
-    calls.push({ method: request.method, path, headers: request.headers });
+    const text = request.method === "GET" ? "" : await request.text();
+    calls.push({
+      method: request.method,
+      path,
+      headers: request.headers,
+      body: text ? JSON.parse(text) : undefined,
+    });
     const entry = replies[`${request.method} ${path}`];
     const reply = typeof entry === "function" ? entry() : entry;
     if (reply === undefined) {
       return problem(404, "not_found");
     }
+    if (reply.bytes !== undefined) {
+      return new Response(reply.bytes, {
+        status: reply.status,
+        headers: { "Content-Type": reply.contentType ?? "application/octet-stream" },
+      });
+    }
+    const problemType = reply.status >= 400 ? "application/problem+json" : "application/json";
     return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
       status: reply.status,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": problemType },
     });
   };
   return { client: makeClient(fetchImpl), calls };

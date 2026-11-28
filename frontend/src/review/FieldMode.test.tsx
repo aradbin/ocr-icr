@@ -1,0 +1,265 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, test } from "vitest";
+import type { Schemas } from "../api/client";
+import { makeQueryClient, Providers } from "../app/App";
+import { fakeApi } from "../test/fakeApi";
+import { FieldMode } from "./FieldMode";
+
+type Detail = Schemas["TaskDetailOut"];
+const LEASE = "2026-11-28T10:00:00Z";
+const PNG = new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" });
+
+function task(id: string, field: string, kind: "key" | "adjudicate" = "key") {
+  return { id, kind, field_name: field, field_type: "char_boxes", lease_expires_at: LEASE };
+}
+
+function detail(id: string, over: Partial<Detail> = {}): Detail {
+  return {
+    ...task(id, "applicant_name"),
+    form_id: "demo_bank.aof_individual",
+    form_version: "1.0.0",
+    label: "Applicant name",
+    label_bn: null,
+    required: true,
+    rules: {
+      kind: "text",
+      pattern: "^[A-Z .'\\-]*$",
+      max_length: 30,
+      uppercase: true,
+      options: [],
+    },
+    keyed: [],
+    ...over,
+  };
+}
+
+/** A fake review backend: tasks handed out in order, three at a time. */
+function backend(details: Detail[], submit: (body: unknown) => { status: number; body?: unknown }) {
+  const left = [...details];
+  const held: Detail[] = [];
+  const replies: Parameters<typeof fakeApi>[0] = {
+    "POST /api/v1/review/tasks/next": () => {
+      while (held.length < 3 && left.length > 0) {
+        held.push(left.shift() as Detail);
+      }
+      return { status: 200, body: held.map((d) => task(d.id, d.field_name, d.kind)) };
+    },
+  };
+  const next = replies["POST /api/v1/review/tasks/next"];
+  if (next !== undefined) {
+    replies["POST /api/v1/review/adjudications/next"] = next;
+  }
+  for (const d of details) {
+    replies[`GET /api/v1/review/tasks/${d.id}`] = { status: 200, body: d };
+    replies[`GET /api/v1/review/tasks/${d.id}/crop`] = {
+      status: 200,
+      bytes: PNG,
+      contentType: "image/png",
+    };
+    const done = (body: unknown) => {
+      const reply = submit(body);
+      if (reply.status === 200 || reply.status === 204) {
+        held.splice(
+          held.findIndex((h) => h.id === d.id),
+          1,
+        );
+      }
+      return reply;
+    };
+    replies[`POST /api/v1/review/tasks/${d.id}`] = () => done(undefined);
+    replies[`POST /api/v1/review/adjudications/${d.id}`] = () => done(undefined);
+    replies[`POST /api/v1/review/tasks/${d.id}/skip`] = () => done(undefined);
+    replies[`POST /api/v1/review/tasks/${d.id}/wrong-crop`] = () => done(undefined);
+  }
+  return fakeApi(replies);
+}
+
+const OK = {
+  status: 200,
+  body: { field_state: "final", document_status: "in_review", warnings: [] },
+};
+
+function show(api: ReturnType<typeof fakeApi>, kind: "key" | "adjudicate" = "key") {
+  render(
+    <Providers api={api.client} queries={makeQueryClient()}>
+      <FieldMode kind={kind} />
+    </Providers>,
+  );
+}
+
+function bodyOf(call: { body: unknown } | undefined): Record<string, unknown> {
+  return (call?.body ?? {}) as Record<string, unknown>;
+}
+
+function posts(api: ReturnType<typeof fakeApi>, suffix = "") {
+  return api.calls.filter(
+    (c) => c.method === "POST" && !c.path.endsWith("/next") && c.path.endsWith(suffix),
+  );
+}
+
+describe("field mode", () => {
+  test("keys a field from its crop and shows the next one at once", async () => {
+    const api = backend([detail("tsk_1"), detail("tsk_2", { label: "Father's name" })], () => OK);
+    show(api);
+    const input = await screen.findByLabelText("Applicant name");
+    expect(screen.getByRole("img", { name: "The field Applicant name, as scanned" })).toBeTruthy();
+    await userEvent.type(input, "md. rahim2{Enter}");
+    await waitFor(() => expect(posts(api)).toHaveLength(1));
+    const body = bodyOf(posts(api)[0]);
+    expect(body.value).toBe("MD. RAHIM"); // upper-cased; the digit was refused while typing
+    expect(body.mark).toBeNull();
+    expect(typeof body.duration_ms).toBe("number");
+    expect(await screen.findByLabelText("Father's name")).toBeTruthy();
+  });
+
+  test("validator warnings are shown, and Enter again confirms them", async () => {
+    let calls = 0;
+    const api = backend(
+      [
+        detail("tsk_1", {
+          label: "NID number",
+          rules: {
+            kind: "text",
+            pattern: "^[0-9]*$",
+            max_length: 17,
+            uppercase: false,
+            options: [],
+          },
+        }),
+      ],
+      () => {
+        calls += 1;
+        return calls === 1
+          ? {
+              status: 422,
+              body: {
+                code: "warnings_unconfirmed",
+                errors: [{ loc: ["body", "confirmed_warnings"], type: "nid_format" }],
+              },
+            }
+          : OK;
+      },
+    );
+    show(api);
+    await userEvent.type(await screen.findByLabelText("NID number"), "12345{Enter}");
+    expect(await screen.findByText("This does not look like a NID number.")).toBeTruthy();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(posts(api)).toHaveLength(2));
+    expect(bodyOf(posts(api)[1]).confirmed_warnings).toEqual(["nid_format"]);
+  });
+
+  test("Alt+I marks the field illegible", async () => {
+    const api = backend([detail("tsk_1")], () => OK);
+    show(api);
+    await screen.findByLabelText("Applicant name");
+    await userEvent.keyboard("{Alt>}i{/Alt}");
+    await waitFor(() => expect(posts(api)).toHaveLength(1));
+    expect(posts(api)[0]?.body).toMatchObject({ value: null, mark: "illegible" });
+  });
+
+  test("number keys choose an option, Y and N answer a tick box", async () => {
+    const api = backend(
+      [
+        detail("tsk_1", {
+          label: "Gender",
+          rules: {
+            kind: "choice",
+            pattern: null,
+            max_length: null,
+            uppercase: false,
+            options: [
+              { value: "male", label: "Male" },
+              { value: "female", label: "Female" },
+            ],
+          },
+        }),
+        detail("tsk_2", {
+          label: "SMS alerts",
+          field_type: "checkbox",
+          rules: { kind: "flag", pattern: null, max_length: null, uppercase: false, options: [] },
+        }),
+      ],
+      () => OK,
+    );
+    show(api);
+    await screen.findByRole("group", { name: "Gender" });
+    await userEvent.keyboard("2{Enter}");
+    await screen.findByRole("group", { name: "SMS alerts" });
+    expect(screen.getByText("Ticked")).toBeTruthy();
+    await userEvent.keyboard("n{Enter}");
+    await waitFor(() => expect(posts(api)).toHaveLength(2));
+    expect(posts(api).map((c) => bodyOf(c).value)).toEqual(["female", false]);
+  });
+
+  test("an empty value is not sent", async () => {
+    const api = backend([detail("tsk_1")], () => OK);
+    show(api);
+    await screen.findByLabelText("Applicant name");
+    await userEvent.keyboard("{Enter}");
+    expect(
+      await screen.findByText("Type the value, or mark the field illegible or empty."),
+    ).toBeTruthy();
+    expect(posts(api)).toHaveLength(0);
+  });
+
+  test("wrong crop needs Alt+W twice", async () => {
+    const api = backend([detail("tsk_1")], () => ({ status: 204 }));
+    show(api);
+    await screen.findByLabelText("Applicant name");
+    await userEvent.keyboard("{Alt>}w{/Alt}");
+    expect(await screen.findByText(/Press Alt\+W again/)).toBeTruthy();
+    expect(posts(api, "/wrong-crop")).toHaveLength(0);
+    await userEvent.keyboard("{Alt>}w{/Alt}");
+    await waitFor(() => expect(posts(api, "/wrong-crop")).toHaveLength(1));
+  });
+
+  test("a task given to someone else is dropped without fuss", async () => {
+    const api = backend([detail("tsk_1"), detail("tsk_2", { label: "Father's name" })], () => ({
+      status: 409,
+      body: { code: "task_not_held" },
+    }));
+    show(api);
+    await userEvent.type(await screen.findByLabelText("Applicant name"), "RAHIM{Enter}");
+    expect(await screen.findByLabelText("Father's name")).toBeTruthy();
+  });
+
+  test("says so when nothing is waiting", async () => {
+    show(backend([], () => OK));
+    expect(await screen.findByText("No fields are waiting for you right now.")).toBeTruthy();
+  });
+});
+
+describe("adjudication", () => {
+  test("shows both keys and Alt+2 takes the second", async () => {
+    const api = backend(
+      [
+        detail("tsk_9", {
+          kind: "adjudicate",
+          label: "Date of birth",
+          rules: {
+            kind: "date",
+            pattern: "^[0-9/.\\- ]*$",
+            max_length: 10,
+            uppercase: false,
+            options: [],
+          },
+          keyed: [
+            { value: "05031990", mark: null },
+            { value: "05031991", mark: null },
+          ],
+        }),
+      ],
+      () => OK,
+    );
+    show(api, "adjudicate");
+    expect(await screen.findByText("Key 1: 05031990")).toBeTruthy();
+    expect(screen.getByText("Key 2: 05031991")).toBeTruthy();
+    await act(async () => {
+      await userEvent.keyboard("{Alt>}2{/Alt}");
+    });
+    expect((screen.getByLabelText("Date of birth") as HTMLInputElement).value).toBe("05/03/1991");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(posts(api, "/adjudications/tsk_9")).toHaveLength(1));
+  });
+});
