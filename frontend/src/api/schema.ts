@@ -651,6 +651,72 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/supervision/documents/{document_id}/decision": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    post: operations["decide_api_v1_supervision_documents__document_id__decision_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/supervision/documents/{document_id}/priority": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    post: operations["prioritize_api_v1_supervision_documents__document_id__priority_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/supervision/exceptions": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get: operations["exceptions_api_v1_supervision_exceptions_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/supervision/overview": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get: operations["overview_api_v1_supervision_overview_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/supervision/tasks": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get: operations["leased_tasks_api_v1_supervision_tasks_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/supervision/tasks/{task_id}/release": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    post: operations["release_api_v1_supervision_tasks__task_id__release_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/healthz": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     get: operations["healthz_healthz_get"];
@@ -744,8 +810,25 @@ export interface components {
     };
     ChangeStatus: "pending" | "approved" | "rejected" | "withdrawn" | "stale";
     Channel: "upload" | "api" | "watched_folder";
-    Decision: {
-      note: string;
+    CountOut: {
+      count: number;
+      oldest: string | null;
+      queue: string;
+      state: string | null;
+    };
+    DecisionIn: {
+      decision: components["schemas"]["ocricr__review__supervision__Decision"];
+      reason?: components["schemas"]["RejectReason"] | null;
+    };
+    DecisionOut: {
+      status: string;
+    };
+    ExceptionOut: {
+      id: string;
+      queue: "review" | "documents" | "classification" | "uploads";
+      reason: string | null;
+      since: string;
+      state: string | null;
     };
     FieldError: {
       loc: (string | number)[];
@@ -785,6 +868,15 @@ export interface components {
       mark: components["schemas"]["Mark"] | null;
       value: string | boolean | null;
     };
+    LeaseOut: {
+      document_id: string;
+      field_name: string;
+      holder: string;
+      id: string;
+      kind: string;
+      lease_expires_at: string;
+      leased_at: string;
+    };
     Mapping: {
       group: string;
       role: components["schemas"]["Role"];
@@ -799,11 +891,32 @@ export interface components {
       field_state: string;
       warnings: string[];
     };
+    OverviewOut: {
+      classification: components["schemas"]["CountOut"];
+      documents: components["schemas"]["StateCountOut"][];
+      refused_uploads: components["schemas"]["CountOut"];
+      review_exceptions: components["schemas"]["CountOut"][];
+      tasks: components["schemas"]["CountOut"][];
+    };
     Page_ChangeRequestOut_: {
       items: components["schemas"]["ChangeRequestOut"][];
       next_cursor: string | null;
     };
+    Page_ExceptionOut_: {
+      items: components["schemas"]["ExceptionOut"][];
+      next_cursor: string | null;
+    };
+    Page_LeaseOut_: {
+      items: components["schemas"]["LeaseOut"][];
+      next_cursor: string | null;
+    };
     Permission: "batch.upload" | "task.work" | "task.adjudicate" | "queue.manage" | "exception.handle" | "document.view" | "export.request" | "config.read" | "config.propose" | "config.approve" | "system.admin" | "audit.read";
+    PriorityIn: {
+      priority: number;
+    };
+    PriorityOut: {
+      tasks: number;
+    };
     Problem: {
       code: string;
       errors?: components["schemas"]["FieldError"][] | null;
@@ -812,6 +925,8 @@ export interface components {
       title: string;
       type: string;
     };
+    /** Why a supervisor rejected a document (constant codes, shown translated). */
+    RejectReason: "unreadable" | "incomplete" | "wrong_form" | "duplicate" | "other";
     /** Phase 1 roles (plan §5.11; ADR 0027). Users get roles from their IdP groups. */
     Role: "operator" | "senior_verifier" | "supervisor" | "config_admin" | "system_admin" | "auditor";
     RoleMappingOut: {
@@ -876,6 +991,12 @@ export interface components {
       reason: string;
       source_id: string;
     };
+    StateCountOut: {
+      count: number;
+      oldest: string;
+      reason: string | null;
+      state: string;
+    };
     SubmitIn: {
       confirmed_warnings?: string[];
       duration_ms?: number | null;
@@ -911,6 +1032,10 @@ export interface components {
       status: components["schemas"]["UploadStatus"];
     };
     UploadStatus: "received" | "accepted" | "decoded" | "rejected" | "failed";
+    ocricr__api__change_routes__Decision: {
+      note: string;
+    };
+    ocricr__review__supervision__Decision: "rekey" | "accept" | "reject";
   };
   responses: never;
   parameters: never;
@@ -1597,6 +1722,134 @@ export interface operations {
       };
     };
   };
+  decide_api_v1_supervision_documents__document_id__decision_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DecisionIn"];
+      };
+    };
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["DecisionOut"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  exceptions_api_v1_supervision_exceptions_get: {
+    parameters: {
+      query?: {
+        cursor?: string | null;
+        limit?: number | null;
+        queue?: "review" | "documents" | "classification" | "uploads";
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Page_ExceptionOut_"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
   get_batch_api_v1_batches__batch_id__get: {
     parameters: {
       query?: never;
@@ -1916,6 +2169,68 @@ export interface operations {
         headers: { [name: string]: unknown };
         content: {
           "application/json": components["schemas"]["Health"];
+        };
+      };
+    };
+  };
+  leased_tasks_api_v1_supervision_tasks_get: {
+    parameters: {
+      query?: {
+        cursor?: string | null;
+        limit?: number | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Page_LeaseOut_"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
         };
       };
     };
@@ -2455,6 +2770,65 @@ export interface operations {
       };
     };
   };
+  overview_api_v1_supervision_overview_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["OverviewOut"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
   pick_up_api_client_token_api_v1_api_clients__client_id__token_post: {
     parameters: {
       query?: never;
@@ -2470,6 +2844,71 @@ export interface operations {
         headers: { [name: string]: unknown };
         content: {
           "application/json": components["schemas"]["ApiClientToken"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  prioritize_api_v1_supervision_documents__document_id__priority_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PriorityIn"];
+      };
+    };
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["PriorityOut"];
         };
       };
       401: {
@@ -3055,7 +3494,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["Decision"];
+        "application/json": components["schemas"]["ocricr__api__change_routes__Decision"];
       };
     };
     responses: {
@@ -3120,7 +3559,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["Decision"];
+        "application/json": components["schemas"]["ocricr__api__change_routes__Decision"];
       };
     };
     responses: {
@@ -3185,7 +3624,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["Decision"];
+        "application/json": components["schemas"]["ocricr__api__change_routes__Decision"];
       };
     };
     responses: {
@@ -3250,7 +3689,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["Decision"];
+        "application/json": components["schemas"]["ocricr__api__change_routes__Decision"];
       };
     };
     responses: {
@@ -3315,7 +3754,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["Decision"];
+        "application/json": components["schemas"]["ocricr__api__change_routes__Decision"];
       };
     };
     responses: {
@@ -3380,7 +3819,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["Decision"];
+        "application/json": components["schemas"]["ocricr__api__change_routes__Decision"];
       };
     };
     responses: {
@@ -3445,7 +3884,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["Decision"];
+        "application/json": components["schemas"]["ocricr__api__change_routes__Decision"];
       };
     };
     responses: {
@@ -3510,7 +3949,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["Decision"];
+        "application/json": components["schemas"]["ocricr__api__change_routes__Decision"];
       };
     };
     responses: {
@@ -3575,7 +4014,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["Decision"];
+        "application/json": components["schemas"]["ocricr__api__change_routes__Decision"];
       };
     };
     responses: {
@@ -3584,6 +4023,65 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["ChangeRequestOut"];
         };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  release_api_v1_supervision_tasks__task_id__release_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        task_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: { [name: string]: unknown };
+        content?: never;
       };
       401: {
         headers: { [name: string]: unknown };

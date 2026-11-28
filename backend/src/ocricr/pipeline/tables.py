@@ -113,7 +113,7 @@ pipeline_pages = Table(
     Column("dpi_y", Float),
     Column("document_id", TypedId(DocumentId)),
     Column("created_at", DateTime(timezone=True), nullable=False),
-    Column("status", String(16), nullable=False, server_default="decoded"),
+    Column("status", String(32), nullable=False, server_default="decoded"),
     Column("reason", String(128)),
     Column("qa_warnings", ARRAY(String(32))),
     Column("skew_degrees", Float),

@@ -71,6 +71,10 @@ class AuditType(StrEnum):
     FIELD_ADJUDICATED = "review.field_adjudicated"
     DOCUMENT_FLAGGED = "review.document_flagged"
     """Sent to the supervisor exception queue (wrong crop, required field marked)."""
+    EXCEPTION_DECIDED = "supervision.exception_decided"
+    """A supervisor re-keyed, accepted or rejected a document in an exception queue."""
+    TASK_RELEASED = "supervision.task_released"
+    PRIORITY_CHANGED = "supervision.priority_changed"
 
 
 class ActorKind(StrEnum):

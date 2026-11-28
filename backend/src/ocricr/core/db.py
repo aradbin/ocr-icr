@@ -25,7 +25,18 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Final
 
-from sqlalchemy import URL, Connection, Dialect, Engine, MetaData, Uuid, text
+from sqlalchemy import (
+    URL,
+    ColumnElement,
+    Connection,
+    Dialect,
+    Engine,
+    MetaData,
+    Uuid,
+    and_,
+    or_,
+    text,
+)
 from sqlalchemy import create_engine as _sa_create_engine
 from sqlalchemy.types import TypeDecorator
 
@@ -255,3 +266,21 @@ def include_name(name: str | None, type_: str, parent_names: object) -> bool:
     """Alembic filter: monthly partitions (``<table>_yYYYYmMM``) are made by migrations and
     maintenance commands, not declared in the metadata."""
     return not (type_ == "table" and name is not None and _PARTITION_NAME.fullmatch(name))
+
+
+def keyset_after(
+    first: ColumnElement[Any],
+    second: ColumnElement[Any],
+    after: tuple[Any, Any],
+    *,
+    descending: bool = False,
+) -> ColumnElement[bool]:
+    """Rows after ``after`` in ``(first, second)`` order, for keyset pagination.
+
+    Spelled out column by column, not as a row comparison, so each value is bound with its
+    column's type (typed IDs, for one).
+    """
+    a, b = after
+    if descending:
+        return or_(first < a, and_(first == a, second < b))
+    return or_(first > a, and_(first == a, second > b))

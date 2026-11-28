@@ -27,7 +27,7 @@ from sqlalchemy import Connection, Engine, func, insert, select, update
 
 from ocricr.core.clock import Clock
 from ocricr.core.crypto import ValueCipher
-from ocricr.core.db import tenant_transaction
+from ocricr.core.db import keyset_after, tenant_transaction
 from ocricr.core.ids import BatchId, EntityId, PageId, SourceId, TenantId, UploadId
 from ocricr.core.jobs import JobContext, PermanentJobError, RetryableJobError
 from ocricr.core.log import get_logger
@@ -90,6 +90,15 @@ class BatchView:
     form_hint: str | None
     created_at: datetime
     submitted_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class RefusedUpload:
+    upload_id: UploadId
+    batch_id: BatchId
+    status: UploadStatus
+    reason: SafeStr
+    since: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -331,6 +340,38 @@ class Intake:
         if row is None:
             raise UploadNotFoundError("upload not found")
         return _upload_view(row)
+
+    @staticmethod
+    def refused(
+        conn: Connection, since: datetime, after: tuple[datetime, UploadId] | None, limit: int
+    ) -> list[RefusedUpload]:
+        """Uploads refused (or failed) since ``since``, newest first, for supervisors. In a tenant
+        transaction."""
+        u = ingestion_uploads
+        query = select(u.c.id, u.c.batch_id, u.c.status, u.c.reason, u.c.updated_at).where(
+            u.c.status.in_([UploadStatus.REJECTED.value, UploadStatus.FAILED.value]),
+            u.c.updated_at >= since,
+        )
+        if after is not None:
+            query = query.where(keyset_after(u.c.updated_at, u.c.id, after, descending=True))
+        rows = conn.execute(query.order_by(u.c.updated_at.desc(), u.c.id.desc()).limit(limit))
+        return [
+            RefusedUpload(r.id, r.batch_id, UploadStatus(r.status), SafeStr(r.reason), r.updated_at)
+            for r in rows
+        ]
+
+    @staticmethod
+    def refused_count(conn: Connection, since: datetime) -> int:
+        u = ingestion_uploads
+        count: int = conn.execute(
+            select(func.count())
+            .select_from(u)
+            .where(
+                u.c.status.in_([UploadStatus.REJECTED.value, UploadStatus.FAILED.value]),
+                u.c.updated_at >= since,
+            )
+        ).scalar_one()
+        return count
 
     def by_source_ref(self, tenant: TenantId, source_ref: str) -> UploadView | None:
         """The upload a watched-folder file became, if it was received (ADR 0039)."""

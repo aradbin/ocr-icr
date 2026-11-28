@@ -30,6 +30,15 @@ from ocricr.pipeline.pages import (
 )
 from ocricr.pipeline.preview import render_preview
 from ocricr.pipeline.quality import QaThresholds
+from ocricr.pipeline.queues import (
+    StateCount,
+    StoppedDocument,
+    WaitingPage,
+    document_counts,
+    stopped_documents,
+    waiting_page_count,
+    waiting_pages,
+)
 from ocricr.pipeline.routing import DocumentFailureRouting
 from ocricr.pipeline.stages import (
     REVIEW_JOB,
@@ -68,10 +77,17 @@ __all__ = [
     "QaThresholds",
     "RegisterHandler",
     "RegistryFormCatalog",
+    "StateCount",
+    "StoppedDocument",
     "TransactionalQueue",
+    "WaitingPage",
     "catalog_form",
     "crop_key",
+    "document_counts",
     "load_catalog_form",
     "render_preview",
     "review_job",
+    "stopped_documents",
+    "waiting_page_count",
+    "waiting_pages",
 ]
