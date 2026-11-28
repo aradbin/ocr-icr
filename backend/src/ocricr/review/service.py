@@ -183,6 +183,7 @@ class ReviewService:
                     other.c.document_id == t.c.document_id,
                     other.c.field_name == t.c.field_name,
                     other.c.kind == "key",
+                    other.c.round == t.c.round,
                     other.c.id != t.c.id,
                 )
                 if kind == "key":
@@ -264,7 +265,7 @@ class ReviewService:
             definition = self._definition(tenant, conn, row.document_id)
             keyed: tuple[Keyed, ...] = ()
             if row.kind == "adjudicate":
-                keyed = tuple(self._keys(conn, tenant, row.document_id, row.field_name))
+                keyed = tuple(self._keys(conn, tenant, row.document_id, row.field_name, row.round))
                 self.audit.append(
                     conn,
                     AuditEvent(
@@ -310,7 +311,12 @@ class ReviewService:
         return self.store.get(tenant, crop.crop_key)
 
     def _keys(
-        self, conn: Connection, tenant: TenantId, document_id: DocumentId, field_name: str
+        self,
+        conn: Connection,
+        tenant: TenantId,
+        document_id: DocumentId,
+        field_name: str,
+        round_: int,
     ) -> list[Keyed]:
         rows = conn.execute(
             select(review_actions.c.task_id, review_actions.c.written, review_actions.c.mark)
@@ -320,6 +326,7 @@ class ReviewService:
                 review_actions.c.field_name == field_name,
                 review_actions.c.action.in_(["key", "mark"]),
                 review_tasks.c.kind == "key",
+                review_tasks.c.round == round_,
             )
             .order_by(review_tasks.c.slot)
         ).all()
@@ -441,10 +448,15 @@ class ReviewService:
     # ---------------------------------------------------------------- resolving
 
     def _actions(
-        self, conn: Connection, tenant: TenantId, document_id: DocumentId, field_name: str
+        self,
+        conn: Connection,
+        tenant: TenantId,
+        document_id: DocumentId,
+        field_name: str,
+        round_: int,
     ) -> list[tuple[TaskId, str, Any, Any, str | None, UserId]]:
-        """Submitted key and adjudication actions of a field: (task, kind, written, normalized,
-        mark, actor), key slots first."""
+        """Submitted key and adjudication actions of a field in its current round: (task, kind,
+        written, normalized, mark, actor), key slots first."""
         rows = conn.execute(
             select(
                 review_actions.c.task_id,
@@ -459,6 +471,7 @@ class ReviewService:
                 review_actions.c.document_id == document_id,
                 review_actions.c.field_name == field_name,
                 review_actions.c.action.in_(["key", "mark", "adjudicate"]),
+                review_tasks.c.round == round_,
             )
             .order_by(review_tasks.c.kind.desc(), review_tasks.c.slot)
         ).all()
@@ -491,7 +504,7 @@ class ReviewService:
             .with_for_update()
         ).one()
         state = FieldState(row.state)
-        actions = self._actions(conn, tenant, task.document_id, task.field_name)
+        actions = self._actions(conn, tenant, task.document_id, task.field_name, row.round)
         field = definition.field(task.field_name)
         today = now.date() + timedelta(days=1)
 
@@ -510,32 +523,45 @@ class ReviewService:
                 .values(state=state.value, updated_at=now)
             )
 
+        def settle(written: Any, normalized: Any, mark: str | None, producer: str) -> None:
+            """Final, unless a required field ended with a mark: then it waits in ``reviewed``
+            for a supervisor, with the agreed mark (ADR 0040)."""
+            if mark is not None and field.required:
+                if state is not FieldState.REVIEWED:
+                    move(FieldState.REVIEWED)
+                conn.execute(
+                    update(f)
+                    .where(f.c.document_id == task.document_id, f.c.field_name == task.field_name)
+                    .values(final_mark=mark, updated_at=now)
+                )
+                return
+            if state is FieldState.REVIEWED:
+                move(FieldState.DOUBLE_REVIEWED, FieldState.FINAL)
+            else:
+                move(FieldState.REVIEWED, FieldState.FINAL)
+            self._finalize(
+                conn, tenant, task, field, written, normalized, mark, producer, today, now
+            )
+
+        settled = True
         if task.kind == "adjudicate":
             _, _, written, normalized, mark, _ = actions[-1]
-            move(FieldState.REVIEWED, FieldState.FINAL)
-            self._finalize(
-                conn, tenant, task, field, written, normalized, mark, str(user), today, now
-            )
+            settle(written, normalized, mark, str(user))
         else:
             keys = [a for a in actions if a[1] == "key"]
             if row.keys_needed == 1:
                 _, _, written, normalized, mark, _ = keys[0]
-                move(FieldState.REVIEWED, FieldState.FINAL)
-                self._finalize(
-                    conn, tenant, task, field, written, normalized, mark, str(user), today, now
-                )
+                settle(written, normalized, mark, str(user))
             elif len(keys) == 1:
                 move(FieldState.REVIEWED)
+                settled = False
             else:
                 first, second = keys[0], keys[1]
                 if (first[3], first[4]) == (second[3], second[4]):
-                    move(FieldState.DOUBLE_REVIEWED, FieldState.FINAL)
-                    self._finalize(
-                        conn, tenant, task, field, second[2], second[3], second[4], AGREEMENT,
-                        today, now,
-                    )  # fmt: skip
+                    settle(second[2], second[3], second[4], AGREEMENT)
                 else:
                     move(FieldState.NEEDS_REVIEW)
+                    settled = False
                     conn.execute(
                         insert(review_tasks).values(
                             id=TaskId.new(self.clock),
@@ -545,12 +571,13 @@ class ReviewService:
                             field_type=task.field_type,
                             kind="adjudicate",
                             slot=0,
+                            round=row.round,
                             state="open",
                             priority=1,
                             created_at=now,
                         )
                     )
-        if state is FieldState.FINAL:
+        if settled:
             self._complete_if_done(conn, tenant, task.document_id, definition, now)
         return state
 
@@ -623,12 +650,15 @@ class ReviewService:
         definition: FormDefinition,
         now: Any,
     ) -> None:
-        pending = conn.execute(
-            select(func.count())
-            .select_from(review_fields)
-            .where(review_fields.c.document_id == document_id, review_fields.c.state != "final")
-        ).scalar_one()
-        if pending:
+        rows = conn.execute(
+            select(
+                review_fields.c.field_name, review_fields.c.state, review_fields.c.final_mark
+            ).where(review_fields.c.document_id == document_id)
+        ).all()
+        awaiting = {
+            r.field_name: r.final_mark for r in rows if r.state == "reviewed" and r.final_mark
+        }
+        if any(r.state != "final" and r.field_name not in awaiting for r in rows):
             return
         doc = conn.execute(
             select(review_documents.c.status)
@@ -637,12 +667,23 @@ class ReviewService:
         ).one()
         if doc.status != "in_review":
             return
+        if awaiting:
+            first = next(f.name for f in definition.fields if f.name in awaiting)
+            reason = f"required_field_{awaiting[first]}"
+            self._flag(conn, document_id, reason, ActorKind.SYSTEM, None, now)
+            return
+        self.verify(conn, tenant, document_id, definition, now)
+
+    def verify(
+        self,
+        conn: Connection,
+        tenant: TenantId,
+        document_id: DocumentId,
+        definition: FormDefinition,
+        now: Any,
+    ) -> None:
+        """Every field is final: record failed cross-field rules and move to ``verified``."""
         finals = self.final_values(conn, tenant, document_id)
-        for field in definition.fields:
-            mark = finals[field.name][2]
-            if field.required and mark is not None:
-                self._flag(conn, document_id, f"required_field_{mark}", ActorKind.SYSTEM, None, now)
-                return
         failed = cross_field_warnings(
             definition,
             {name: value[1] for name, value in finals.items()},

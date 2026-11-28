@@ -272,8 +272,10 @@ def test_marks_agree_like_values(env: Env) -> None:
 
     env.key_all(env.alice, illegible)
     env.key_all(env.bob, illegible)
-    assert env.finals(document_id)["nominee_relationship"] == (None, None, "illegible")
-    # a required field ended illegible: supervisor exception, not verified
+    # a required field ended illegible: it waits for a supervisor, not final (ADR 0040)
+    relationship = env.fields(document_id)["nominee_relationship"]
+    assert (relationship.state, relationship.final_mark) == ("reviewed", "illegible")
+    assert "nominee_relationship" not in env.finals(document_id)
     assert env.state(document_id) == ("in_review", "exception", "required_field_illegible")
 
 

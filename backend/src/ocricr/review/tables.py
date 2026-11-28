@@ -43,8 +43,8 @@ review_documents = Table(
     Column("warnings", ARRAY(String(64)), nullable=False, server_default="{}"),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
-    CheckConstraint("status IN ('in_review', 'exception', 'done')", name="status"),
-    CheckConstraint("(status = 'exception') = (reason IS NOT NULL)", name="reason"),
+    CheckConstraint("status IN ('in_review', 'exception', 'done', 'rejected')", name="status"),
+    CheckConstraint("(status IN ('exception', 'rejected')) = (reason IS NOT NULL)", name="reason"),
     Index("ix_review_documents_status", "tenant_id", "status", "updated_at"),
     comment=(
         "A document under review: in_review, done, or in the supervisor exception queue with a "
@@ -61,6 +61,7 @@ review_fields = Table(
     Column("state", String(16), nullable=False),
     Column("keys_needed", SmallInteger, nullable=False),
     Column("qa_sample", Boolean, nullable=False),
+    Column("round", SmallInteger, nullable=False, server_default="1"),  # re-keyed: 2, 3, ...
     Column("final_written", LargeBinary),
     Column("final_normalized", LargeBinary),
     Column("final_mark", String(16)),
@@ -89,6 +90,7 @@ review_tasks = Table(
     Column("field_type", String(16), nullable=False),
     Column("kind", String(16), nullable=False),
     Column("slot", SmallInteger, nullable=False),
+    Column("round", SmallInteger, nullable=False, server_default="1"),
     Column("state", String(16), nullable=False),
     Column("priority", SmallInteger, nullable=False, server_default="0"),
     Column("holder", TypedId(UserId)),
@@ -99,7 +101,7 @@ review_tasks = Table(
     Column("done_by", TypedId(UserId)),
     Column("done_at", DateTime(timezone=True)),
     Column("created_at", DateTime(timezone=True), nullable=False),
-    UniqueConstraint("document_id", "field_name", "kind", "slot"),
+    UniqueConstraint("document_id", "field_name", "round", "kind", "slot"),
     CheckConstraint("kind IN ('key', 'adjudicate')", name="kind"),
     CheckConstraint("(kind = 'key') = (slot IN (1, 2))", name="slot"),
     CheckConstraint("state IN ('open', 'leased', 'done', 'cancelled')", name="state"),

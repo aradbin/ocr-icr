@@ -36,7 +36,7 @@ from ocricr.core.pgqueue import PostgresJobQueue
 from ocricr.core.storage import ObjectStore
 from ocricr.ingestion.api import Intake
 from ocricr.pipeline.api import DocumentLifecycle
-from ocricr.review.api import Definitions, ReviewService
+from ocricr.review.api import Definitions, ReviewService, Supervision
 
 API_PREFIX: Final = "/api/v1"
 API_VERSION: Final = "0.1.0"
@@ -127,19 +127,23 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
         else None
     )
     app.state.sources = SourceRegistry(engine) if engine is not None else None
-    app.state.review = (
-        ReviewService(
+    app.state.review = app.state.supervision = None
+    if engine is not None and config.store is not None and config.cipher is not None:
+        definitions = config.definitions or RegistryDefinitions(engine, FormRegistry(config.store))
+        lifecycle = DocumentLifecycle(PostgresJobQueue(engine, config.clock), config.clock)
+        review = ReviewService(
             engine,
             config.store,
             config.cipher,
             config.clock,
-            config.definitions or RegistryDefinitions(engine, FormRegistry(config.store)),
+            definitions,
             config.audit,
-            DocumentLifecycle(PostgresJobQueue(engine, config.clock), config.clock),
+            lifecycle,
         )
-        if engine is not None and config.store is not None and config.cipher is not None
-        else None
-    )
+        app.state.review = review
+        app.state.supervision = Supervision(
+            engine, config.clock, config.audit, lifecycle, review, definitions
+        )
     app.state.upload_limiter = config.upload_limiter or config.rate_limiter
     app.state.max_pending_pages = config.max_pending_pages
     problems.install(app)
@@ -160,7 +164,14 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
 
 def routers() -> Sequence[APIRouter]:
     """The feature routers of this release."""
-    from ocricr.api import audit_routes, auth, batch_routes, change_routes, review_routes
+    from ocricr.api import (
+        audit_routes,
+        auth,
+        batch_routes,
+        change_routes,
+        review_routes,
+        supervision_routes,
+    )
 
     return (
         auth.router,
@@ -168,4 +179,5 @@ def routers() -> Sequence[APIRouter]:
         change_routes.router,
         batch_routes.router,
         review_routes.router,
+        supervision_routes.router,
     )

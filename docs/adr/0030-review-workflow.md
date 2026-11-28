@@ -32,7 +32,8 @@ adjudicate. These are business rules (CLAUDE.md), so the human decided them.
 1. **Illegible and empty are marks.** In double keying they are compared like values.
    - An agreed mark becomes the field's final value (no text, with the mark).
    - If the field is `required`, the document goes to the supervisor exception queue
-     (`required_field_illegible` or `required_field_empty`) instead of becoming `verified`.
+     (`required_field_illegible` or `required_field_empty`) instead of becoming `verified`. Such a
+     field waits in `reviewed` until the supervisor decides (ADR 0040).
 2. **Named validators warn.**
    - They run while keying. A failure shows a warning, and the operator confirms the value as
      written on the form (the paper itself may be wrong).
