@@ -293,9 +293,69 @@ bidirectional overrides are refused.
     submitted with `Enter`.
   - The crop image loaded from its `blob:` URL, and there were **zero CSP violations**.
 
+## Addendum (step 16c): document mode, masking and reveal, undo
+
+### Document mode (`review.DocumentViews`)
+
+- **Contents:** one document's fields in Form Definition order, each with:
+  - its page and region (mm, to highlight it on the page image);
+  - type, required flag, PII class and state;
+  - its **final value as written**, masked for `government_id`, `financial` and `contact`
+    (plan §5.11: the last three characters, e.g. `••••••••••789`);
+  - its mark, producer, warnings and round;
+  - and the document's form pages.
+- **Fields that aren't final show no value:** keys stay blind until they agree or are decided.
+- **Who:**
+  - supervisors (`GET /supervision/documents/{id}`, `document.view`);
+  - the senior verifier **holding an adjudication task** of the document (`GET
+    /review/tasks/{id}/document` and `/page`, `task.adjudicate`). These are the "assigned
+    documents" of plan §5.11; anyone else gets 409 `task_not_held`.
+  - Operators never get it; they see crops only.
+- **Audit:** every document view (`review.document_viewed`) and page image
+  (`supervision.page_viewed`) is an audited content view.
+
+### Reveal
+
+- `POST /supervision/documents/{id}/reveal {field}` (`document.view`) shows one final value in
+  full.
+- It is audited as `review.value_revealed`, with the **field's name** as reason: a Form Definition
+  identifier, never a value.
+- A field that isn't final gets 409 `not_final`; an unknown one gets 404.
+
+### Undo within 30 seconds (plan §5.11)
+
+- `POST /review/tasks/{id}/correct` (`task.work`) replaces **your own** key **within 30 s**, while
+  nothing depends on it yet:
+  - the document is still `in_review`;
+  - the field is in the same round;
+  - no other key of it has been submitted.
+- **Single-key fields** are corrected in place: same producer, still final. "Final" isn't reopened
+  (BUILD_PLAN §2.5); the 30-second window is part of producing it.
+- **Blind keys** can be corrected until the other key arrives; the correction is what gets
+  compared.
+- **Refused:**
+  - a correction to a mark on a single-key **required** field (409: that's a supervisor matter);
+  - someone else's key (409 `correction_not_allowed`);
+  - after the window (409 `undo_window_passed`);
+  - after comparison (409 `too_late`).
+- **History is never rewritten:** a correction is a new `correct` action (migration 0021), audited
+  as `review.field_corrected`. Resolution and the adjudicator's view take each task's latest action.
+
+### Evidence (16c)
+
+`backend/tests/db/test_document_mode.py` (8 tests on PostgreSQL):
+
+- masked document view in form order: NID and mobile masked, names and ticks plain, the raw NID
+  nowhere in the response, audited, 403 for operators;
+- reveal with its field-name audit; unknown and not-final fields;
+- no values before fields are final;
+- an adjudicator's document mode and page image, refused to others and to operators;
+- a single key corrected within the window (history keeps both actions), then refused after it;
+- only your own key, never a required mark, still constrained;
+- a blind key corrected before the second key arrives and then compared, refused after;
+- another tenant gets 404 on all five routes.
+
 ### Still to come
 
-- **Step 16:**
-  - the 30-second undo window (plan §5.11);
-  - document mode;
-  - supervisor queues for the exceptions above, and reassignment.
+- **Step 16d:** the screens for document mode, the undo, supervision and upload. Supervisor
+  queues and reassignment are in ADR 0040.

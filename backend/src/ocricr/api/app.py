@@ -35,8 +35,8 @@ from ocricr.core.crypto import ValueCipher
 from ocricr.core.pgqueue import PostgresJobQueue
 from ocricr.core.storage import ObjectStore
 from ocricr.ingestion.api import Intake
-from ocricr.pipeline.api import DocumentLifecycle
-from ocricr.review.api import Definitions, ReviewService, Supervision
+from ocricr.pipeline.api import DocumentLifecycle, PageRegistry
+from ocricr.review.api import Definitions, DocumentViews, ReviewService, Supervision
 
 API_PREFIX: Final = "/api/v1"
 API_VERSION: Final = "0.1.0"
@@ -127,7 +127,7 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
         else None
     )
     app.state.sources = SourceRegistry(engine) if engine is not None else None
-    app.state.review = app.state.supervision = None
+    app.state.review = app.state.supervision = app.state.documents = None
     if engine is not None and config.store is not None and config.cipher is not None:
         definitions = config.definitions or RegistryDefinitions(engine, FormRegistry(config.store))
         lifecycle = DocumentLifecycle(PostgresJobQueue(engine, config.clock), config.clock)
@@ -141,6 +141,15 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
             lifecycle,
         )
         app.state.review = review
+        app.state.documents = DocumentViews(
+            engine,
+            config.store,
+            review,
+            definitions,
+            config.audit,
+            lifecycle,
+            PageRegistry(config.clock),
+        )
         app.state.supervision = Supervision(
             engine,
             config.clock,

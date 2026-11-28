@@ -26,7 +26,15 @@ from ocricr.api.security import Principal, requires
 from ocricr.core.ids import TaskId, UserId
 from ocricr.core.permissions import Permission
 from ocricr.core.schemas.formdef import RadioGroupSpec
-from ocricr.review.api import ReviewError, ReviewService, Submission, TaskDetail, TaskView
+from ocricr.review.api import (
+    DocumentDetail,
+    DocumentViews,
+    ReviewError,
+    ReviewService,
+    Submission,
+    TaskDetail,
+    TaskView,
+)
 from ocricr.validation.api import InputKind, Mark
 
 router = APIRouter(prefix="/review", tags=["review"])
@@ -264,3 +272,149 @@ def wrong_crop(
     except ReviewError as exc:
         raise _raise(exc) from None
     return Response(status_code=204)
+
+
+# ---------------------------------------------------------------- document mode, undo (16c)
+
+
+class DocumentFieldOut(BaseModel):
+    name: str
+    label: str
+    page: int
+    region: list[float]
+    """x, y, width, height in mm on the template page."""
+    type: str
+    required: bool
+    pii: str
+    state: str
+    value: str | bool | None
+    """Final value as written; masked for masked classes (``masked``); null until final."""
+    masked: bool
+    mark: str | None
+    produced_by: str | None
+    warnings: list[str]
+    round: int
+
+
+class DocumentPageOut(BaseModel):
+    id: str
+    form_page: int | None
+    width_px: int
+    height_px: int
+
+
+class DocumentOut(BaseModel):
+    id: str
+    form_id: str
+    form_version: str
+    state: str
+    review_status: str | None
+    reason: str | None
+    warnings: list[str]
+    fields: list[DocumentFieldOut]
+    pages: list[DocumentPageOut]
+
+
+def document_out(detail: DocumentDetail) -> DocumentOut:
+    return DocumentOut(
+        id=str(detail.document_id),
+        form_id=detail.form_id,
+        form_version=detail.form_version,
+        state=detail.state,
+        review_status=detail.review_status,
+        reason=detail.reason,
+        warnings=list(detail.warnings),
+        fields=[
+            DocumentFieldOut(
+                name=f.name,
+                label=f.label,
+                page=f.page,
+                region=list(f.region),
+                type=f.type,
+                required=f.required,
+                pii=f.pii,
+                state=f.state,
+                value=f.value,
+                masked=f.masked,
+                mark=f.mark,
+                produced_by=f.produced_by,
+                warnings=list(f.warnings),
+                round=f.round,
+            )
+            for f in detail.fields
+        ],
+        pages=[
+            DocumentPageOut(
+                id=str(p.page_id), form_page=p.form_page, width_px=p.width_px, height_px=p.height_px
+            )
+            for p in detail.pages
+        ],
+    )
+
+
+def _documents(request: Request) -> DocumentViews:
+    views: DocumentViews | None = request.app.state.documents
+    if views is None:
+        raise ApiError(503, "not_ready")
+    return views
+
+
+@router.get("/tasks/{task_id}/document")
+def task_document(
+    request: Request,
+    task_id: str,
+    principal: Annotated[Principal, requires(Permission.TASK_ADJUDICATE)],
+) -> DocumentOut:
+    """Document mode for the holder of an adjudication task (values masked by class)."""
+    try:
+        detail = _documents(request).for_task(principal.tenant, _user(principal), _task_id(task_id))
+    except ReviewError as exc:
+        raise _raise(exc) from None
+    return document_out(detail)
+
+
+@router.get(
+    "/tasks/{task_id}/page",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}, "description": "The field's page"}},
+)
+def task_page(
+    request: Request,
+    task_id: str,
+    principal: Annotated[Principal, requires(Permission.TASK_ADJUDICATE)],
+) -> Response:
+    """The page of the field being adjudicated, to see it in context (audited)."""
+    try:
+        image = _documents(request).page_for_task(
+            principal.tenant, _user(principal), _task_id(task_id)
+        )
+    except ReviewError as exc:
+        raise _raise(exc) from None
+    return Response(image, media_type="image/png")
+
+
+@router.post("/tasks/{task_id}/correct")
+def correct(
+    request: Request,
+    task_id: str,
+    body: SubmitIn,
+    principal: Annotated[Principal, requires(Permission.TASK_WORK)],
+) -> OutcomeOut:
+    """Correct your own submitted key within 30 seconds, while nothing depends on it yet."""
+    submission = Submission(
+        value=body.value,
+        mark=body.mark,
+        confirmed_warnings=tuple(body.confirmed_warnings),
+        duration_ms=body.duration_ms,
+    )
+    try:
+        outcome = _service(request).correct(
+            principal.tenant, _user(principal), _task_id(task_id), submission
+        )
+    except ReviewError as exc:
+        raise _raise(exc) from None
+    return OutcomeOut(
+        field_state=outcome.field_state.value,
+        document_status=outcome.document_status,
+        warnings=list(outcome.warnings),
+    )
