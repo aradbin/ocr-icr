@@ -319,6 +319,9 @@ class DocumentPageOut(BaseModel):
     width_mm: float | None
     height_mm: float | None
     alignment_method: str | None
+    homography: list[float] | None
+    """Template millimetres to page pixels (the page image), row-major 3x3; to draw field
+    regions on the page. Null until the page is aligned."""
 
 
 class AlignmentIn(BaseModel):
@@ -425,6 +428,7 @@ def document_pages(
             width_mm=p.width_mm,
             height_mm=p.height_mm,
             alignment_method=p.alignment_method,
+            homography=None if p.homography is None else list(p.homography),
         )
         for p in pages
     ]

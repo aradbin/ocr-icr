@@ -207,3 +207,61 @@ Supervisors need to see these queues with counts and ages, decide, and move work
   - tenants.
 - **Pipeline:** the end-to-end tests (`test_page_stages.py`) still pass with the crop and job
   keys.
+
+## Addendum (2026-11-28): the supervision screens (step 16d-2)
+
+### What a supervisor sees
+
+- **`/supervision`**, each part shown only with its permission (the server checks regardless):
+  - **What is waiting** (`queue.manage`): the overview counts, refreshed every 30 seconds;
+  - **Exceptions** (`exception.handle`): the four queues as tabs, oldest first, "Show more" with
+    the cursor; review and stopped documents link to document mode;
+  - **Fields being worked on** (`queue.manage`): live leases with "Take back".
+- **`/supervision/documents/{id}`** (document mode, ADR 0030):
+  - fields in form order with their state and warnings, values masked by class, marks shown as
+    marks;
+  - **Show** reveals one masked value (audited); **Hide** forgets it. Revealed values live only
+    in the component's state;
+  - **Show on the page** draws the field's region on the page image;
+  - **Decision:** re-key and accept only for required-field marks, reject with a reason after a
+    second click, retry for failed documents. A document whose fields can't be shown (form
+    unknown) still offers its decisions;
+  - **Priority** 0–9 (9 first) for open work.
+- Server codes (states, reasons, errors) are shown translated. A code without a message is shown
+  as itself: codes are constants, never values.
+
+### Content views are read once
+
+The document and each page image are audited per request. Their queries never refetch on focus or
+remount, and a page image leaves memory with the page (`gcTime: 0`, object URL revoked).
+
+### Drawing a field on its page
+
+- The page image is the normalized scan, not warped to the template. Field regions are in template
+  millimetres, so `GET /documents/{id}/pages` now returns each page's **homography** (template mm →
+  page px, row-major 3×3; null until aligned). It is geometry, not content.
+- The page is an SVG with the image and the region as a polygon (`viewBox` in page pixels,
+  `vector-effect: non-scaling-stroke`): no inline styles under the CSP.
+
+### Evidence (16d-2)
+
+- `backend/tests/db/test_manual_work.py`: no homography before manual alignment; the stored one
+  after.
+- `frontend/src/supervision/homography.test.ts`: projection, the projective divide, wrong sizes.
+- `frontend/src/supervision/Supervision.test.tsx` (10 tests):
+  - overview rows translated;
+  - queues: tabs, cursor paging, links;
+  - taking back a lease;
+  - parts hidden without their permission, with no request made;
+  - masking, reveal and hide, the document read once;
+  - the region polygon through the homography;
+  - re-key, accept and a two-step reject with its reason;
+  - reject only for other exceptions, with the refusal shown;
+  - retry and priority;
+  - a document with an unknown form keeps its decisions.
+- Chromium against the production build under the CSP: overview, queues, leases, document mode,
+  a reveal, and the outline on the right box of a synthetic page. No violations.
+
+### Still to come
+
+- **Step 16d-3:** classifying pages by hand and four-corner alignment on screen.
