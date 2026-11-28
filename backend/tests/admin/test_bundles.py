@@ -120,3 +120,12 @@ def test_the_cli_previews_with_a_sample_scan_decoded_in_the_sandbox(
         == 1
     )
     assert "scan refused: scan_type_unsupported" in capsys.readouterr().err
+
+
+def test_unknown_plugins_are_refused_with_details() -> None:
+    bundle = demo()
+    text = bundle.definition_yaml.replace("{name: bd_mobile_format}", "{name: luhn}")
+    with pytest.raises(BundleError) as caught:
+        check_bundle(bundle.model_copy(update={"definition_yaml": text}))
+    assert caught.value.code == "plugins_invalid"
+    assert caught.value.details == ("mobile_number.validators: unknown plugin 'luhn'",)

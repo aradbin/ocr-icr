@@ -34,6 +34,7 @@ from ocricr.core.permissions import Permission
 from ocricr.core.schemas.formdef import FormDefinition, parse_form_definition
 from ocricr.core.storage import ObjectExistsError, ObjectKey, ObjectStore
 from ocricr.core.tenancy import require_tenant, tenant_scope
+from ocricr.validation.api import check_plugins
 
 MAX_TEMPLATE_BYTES: Final = 15 * 1024 * 1024
 MAX_BUNDLE_BYTES: Final = 60 * 1024 * 1024
@@ -42,11 +43,13 @@ PNG_SIGNATURE: Final = b"\x89PNG\r\n\x1a\n"
 
 
 class BundleError(ValueError):
-    """A bundle refused; ``code`` is a constant, safe to return and log."""
+    """A bundle refused; ``code`` is a constant, safe to return and log. ``details`` name what
+    is wrong, for the engineer's command line only (never returned by the API)."""
 
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, details: tuple[str, ...] = ()) -> None:
         super().__init__(code)
         self.code = code
+        self.details = details
 
 
 class FormBundle(BaseModel):
@@ -70,6 +73,9 @@ def check_bundle(bundle: FormBundle) -> CheckedBundle:
         definition = parse_form_definition(bundle.definition_yaml)
     except (ValueError, ValidationError, yaml.YAMLError):
         raise BundleError("definition_invalid") from None
+    problems = check_plugins(definition)
+    if problems:
+        raise BundleError("plugins_invalid", tuple(problems))
     pages: dict[int, tuple[str, str, bytes]] = {}
     expected = {p.template.path: p for p in definition.pages if p.template is not None}
     if set(bundle.templates) != set(expected):

@@ -192,6 +192,8 @@ def _formdef(args: argparse.Namespace) -> int:
         load_catalog_form(args.directory / "form.yaml")
     except BundleError as exc:
         sys.stderr.write(f"invalid: {exc.code}\n")
+        for detail in exc.details:
+            sys.stderr.write(f"  {detail}\n")
         return 1
     except (ValueError, OSError, CatalogError, yaml.YAMLError) as exc:
         sys.stderr.write(f"invalid: {type(exc).__name__}\n")
