@@ -3,7 +3,7 @@
 Other feature modules may import from this file only (ADR 0002).
 """
 
-from ocricr.review.definitions import Definitions
+from ocricr.review.definitions import CatalogDefinitions, Definitions
 from ocricr.review.routing import RouteHandler, keys_needed
 from ocricr.review.service import (
     AGREEMENT,
@@ -22,6 +22,7 @@ __all__ = [
     "AGREEMENT",
     "LEASE",
     "PREFETCH",
+    "CatalogDefinitions",
     "Definitions",
     "Keyed",
     "Outcome",

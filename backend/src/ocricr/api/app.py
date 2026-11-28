@@ -20,6 +20,7 @@ from ocricr.admin.api import (
     ApiClients,
     ChangeRequests,
     FormRegistry,
+    RegistryDefinitions,
     SourceRegistry,
     change_kinds,
 )
@@ -34,6 +35,8 @@ from ocricr.core.crypto import ValueCipher
 from ocricr.core.pgqueue import PostgresJobQueue
 from ocricr.core.storage import ObjectStore
 from ocricr.ingestion.api import Intake
+from ocricr.pipeline.api import DocumentLifecycle
+from ocricr.review.api import Definitions, ReviewService
 
 API_PREFIX: Final = "/api/v1"
 API_VERSION: Final = "0.1.0"
@@ -66,6 +69,8 @@ class ApiConfig:
     upload_limiter: RateLimiter | None = None
     """Uploads per user or API client per minute; the general limiter if None."""
     max_pending_pages: int = 20_000
+    definitions: Definitions | None = None
+    """Form Definitions for review; the registry if None (``pipeline.forms_source``)."""
     readiness: Mapping[str, Any] = field(default_factory=dict)
     statement_timeout_ms: int = 5_000
     max_page_size: int = 100
@@ -122,6 +127,19 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
         else None
     )
     app.state.sources = SourceRegistry(engine) if engine is not None else None
+    app.state.review = (
+        ReviewService(
+            engine,
+            config.store,
+            config.cipher,
+            config.clock,
+            config.definitions or RegistryDefinitions(engine, FormRegistry(config.store)),
+            config.audit,
+            DocumentLifecycle(PostgresJobQueue(engine, config.clock), config.clock),
+        )
+        if engine is not None and config.store is not None and config.cipher is not None
+        else None
+    )
     app.state.upload_limiter = config.upload_limiter or config.rate_limiter
     app.state.max_pending_pages = config.max_pending_pages
     problems.install(app)
@@ -142,6 +160,12 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
 
 def routers() -> Sequence[APIRouter]:
     """The feature routers of this release."""
-    from ocricr.api import audit_routes, auth, batch_routes, change_routes
+    from ocricr.api import audit_routes, auth, batch_routes, change_routes, review_routes
 
-    return (auth.router, audit_routes.router, change_routes.router, batch_routes.router)
+    return (
+        auth.router,
+        audit_routes.router,
+        change_routes.router,
+        batch_routes.router,
+        review_routes.router,
+    )

@@ -337,11 +337,19 @@ class ReviewService:
     # ---------------------------------------------------------------- acting
 
     def submit(
-        self, tenant: TenantId, user: UserId, task_id: TaskId, submission: Submission
+        self,
+        tenant: TenantId,
+        user: UserId,
+        task_id: TaskId,
+        submission: Submission,
+        kind: str = "key",
     ) -> Outcome:
+        """Submit a ``kind`` task (``key`` or ``adjudicate``); another kind is not found."""
         now = self.clock.now()
         with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
             task = self._held(conn, task_id, user, lock=True)
+            if task.kind != kind:
+                raise ReviewError(404, "not_found")
             definition = self._definition(tenant, conn, task.document_id)
             field = definition.field(task.field_name)
             written, normalized, failed = self._check(field, submission, now.date())

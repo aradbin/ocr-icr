@@ -35,6 +35,8 @@ from ocricr.core.log import configure_logging, get_logger
 from ocricr.core.secrets import read_secret
 from ocricr.core.services import build_keys, build_store
 from ocricr.core.tables import core_tenants
+from ocricr.pipeline.api import DirectoryFormCatalog
+from ocricr.review.api import CatalogDefinitions
 
 log = get_logger(__name__)
 
@@ -130,6 +132,11 @@ def build_app(settings: Settings, registry: CollectorRegistry) -> tuple[FastAPI,
         cipher=ValueCipher(keys),
         upload_limiter=TokenBucketLimiter(settings.api.uploads_per_minute, 10),
         max_pending_pages=settings.api.max_pending_pages,
+        definitions=(
+            CatalogDefinitions(DirectoryFormCatalog(settings.pipeline.forms_dir))
+            if settings.pipeline.forms_source == "directory"
+            else None  # the registry
+        ),
         auth=auth,
         engine=engine,
         store=store,

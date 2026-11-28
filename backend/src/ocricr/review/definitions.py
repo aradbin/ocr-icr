@@ -10,9 +10,21 @@ from typing import Protocol
 
 from ocricr.core.ids import TenantId
 from ocricr.core.schemas.formdef import FormDefinition
+from ocricr.pipeline.api import FormCatalog
 
 
 class Definitions(Protocol):
     def definition(self, tenant: TenantId, form_id: str, version: str) -> FormDefinition | None:
         """The published or retired version a document is pinned to, or None."""
         ...
+
+
+class CatalogDefinitions:
+    """``Definitions`` from a pipeline catalog (the worker's, or a directory in development)."""
+
+    def __init__(self, catalog: FormCatalog) -> None:
+        self.catalog = catalog
+
+    def definition(self, tenant: TenantId, form_id: str, version: str) -> FormDefinition | None:
+        form = self.catalog.form(tenant, form_id, version)
+        return None if form is None else form.definition

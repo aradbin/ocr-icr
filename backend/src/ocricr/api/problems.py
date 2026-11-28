@@ -74,11 +74,21 @@ class Problem(BaseModel):
 class ApiError(Exception):
     """Raise from routes and dependencies; ``code`` is a constant, never built from input."""
 
-    def __init__(self, status: int, code: str, *, headers: dict[str, str] | None = None) -> None:
+    def __init__(
+        self,
+        status: int,
+        code: str,
+        *,
+        headers: dict[str, str] | None = None,
+        errors: Sequence[FieldError] | None = None,
+    ) -> None:
         if not _CODE_RE.fullmatch(code):
             raise ValueError("problem codes are snake_case constants")
+        if errors and not all(_CODE_RE.fullmatch(e.type) for e in errors):
+            raise ValueError("error types are snake_case constants")
         super().__init__(code)
         self.status, self.code, self.headers = status, code, headers or {}
+        self.errors = errors
 
 
 def problem_response(
@@ -130,7 +140,7 @@ def field_errors(exc: RequestValidationError) -> list[FieldError]:
 
 async def _api_error(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, ApiError)  # noqa: S101 - registered for ApiError only
-    return problem_response(exc.status, exc.code, headers=exc.headers)
+    return problem_response(exc.status, exc.code, errors=exc.errors, headers=exc.headers)
 
 
 async def _validation_error(request: Request, exc: Exception) -> JSONResponse:

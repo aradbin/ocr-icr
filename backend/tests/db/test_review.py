@@ -144,7 +144,7 @@ class Env:
             for task in tasks:
                 field = FORM.field(task.field_name)
                 submission = values(field) if values else Submission(value=good(field))
-                self.review.submit(self.tenant, user, task.task_id, submission)
+                self.review.submit(self.tenant, user, task.task_id, submission, kind)
                 done += 1
         return done
 
@@ -248,7 +248,12 @@ def test_a_mismatch_is_adjudicated_by_someone_who_keyed_neither(
     (task,) = env.review.next_tasks(env.tenant, env.carol, "adjudicate")
     detail = env.review.task(env.tenant, env.carol, task.task_id)
     assert sorted(k.written for k in detail.keyed) == ["1990123456780", "1990123456789"]  # type: ignore[type-var]
-    env.review.submit(env.tenant, env.carol, task.task_id, Submission(value="1990123456789"))
+    with pytest.raises(ReviewError) as wrong:  # not through the key route
+        env.review.submit(env.tenant, env.carol, task.task_id, Submission(value="1990123456789"))
+    assert wrong.value.status == 404
+    env.review.submit(
+        env.tenant, env.carol, task.task_id, Submission(value="1990123456789"), "adjudicate"
+    )
     assert env.state(document_id) == ("verified", "done", None)
     nid = env.fields(document_id)["nid_number"]
     assert (nid.state, nid.produced_by) == ("final", str(env.carol))
