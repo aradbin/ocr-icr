@@ -132,6 +132,13 @@ def app() -> tuple[FastAPI, RoleAuthenticator]:
 ROUTES = route_requirements(app()[0])
 
 
+@pytest.fixture(scope="module")
+def shared() -> tuple[FastAPI, RoleAuthenticator]:
+    """One app for the generated cases: building it costs about half a second, times every
+    route and role. Each case sets the role it needs; the app keeps no state between calls."""
+    return app()
+
+
 def _path(route: RouteRequirement) -> str:
     return _PARAM.sub("x", route.path)
 
@@ -153,9 +160,9 @@ def test_the_generated_list_covers_the_app() -> None:
 @pytest.mark.parametrize("route", ROUTES, ids=_id)
 @pytest.mark.parametrize("role", list(Role))
 def test_each_role_gets_exactly_what_its_permissions_allow(
-    route: RouteRequirement, role: Role
+    route: RouteRequirement, role: Role, shared: tuple[FastAPI, RoleAuthenticator]
 ) -> None:
-    application, authenticator = app()
+    application, authenticator = shared
     authenticator.role = role
     status = _call(TestClient(application, raise_server_exceptions=False), route)
     allowed = route.permission is None or route.permission in permissions_for(frozenset({role}))
@@ -168,8 +175,11 @@ def test_each_role_gets_exactly_what_its_permissions_allow(
 @pytest.mark.parametrize(
     "route", [r for r in ROUTES if r.access in (Access.AUTHENTICATED, Access.PERMISSION)], ids=_id
 )
-def test_without_a_principal_every_protected_route_is_401(route: RouteRequirement) -> None:
-    application, _ = app()
+def test_without_a_principal_every_protected_route_is_401(
+    route: RouteRequirement, shared: tuple[FastAPI, RoleAuthenticator]
+) -> None:
+    application, authenticator = shared
+    authenticator.role = None
     assert _call(TestClient(application, raise_server_exceptions=False), route) == 401
 
 
