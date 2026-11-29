@@ -331,7 +331,10 @@ def _rate_by(outcomes: list[ops.PageOutcome], key: str) -> dict[str, Rate]:
 
 
 def _alignment(evaluation: Evaluation) -> AlignmentReport | None:
-    outcomes, unidentified = ops.page_outcomes(evaluation.pairs)
+    outcomes, unidentified = (
+        evaluation.operations.outcomes,
+        evaluation.operations.unidentified_pages,
+    )
     if not outcomes:
         return None
     n = len(outcomes)
@@ -364,12 +367,12 @@ def _seconds(values: list[float]) -> SecondsSummary:
 
 
 def _handling(evaluation: Evaluation) -> HandlingReport | None:
-    found = ops.durations(evaluation.pairs)
+    found = evaluation.operations
     if not found.per_document:
         return None
     return HandlingReport(
         per_document=_seconds(found.per_document),
-        per_field_by_type={k: _seconds(v) for k, v in found.by_field_type.items() if v},
+        per_field_by_type={k: _seconds(v) for k, v in sorted(found.by_field_type.items()) if v},
         actions=dict(sorted(found.actions.items())),
         untimed_actions=found.untimed_actions,
     )

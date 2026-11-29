@@ -20,7 +20,7 @@ and is not counted here.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -80,92 +80,88 @@ def _truth_page(truth: DocumentResult, number: int) -> PageResult | None:
     return next((p for p in truth.pages if p.form_page == number), None)
 
 
-def page_outcomes(pairs: list[Pair]) -> tuple[list[PageOutcome], int]:
-    """Every identified form page of every prediction, and how many truth form pages were not
-    identified at all (missing predictions included)."""
+def _page_outcomes(pair: Pair) -> tuple[list[PageOutcome], int]:
+    """The identified form pages of one prediction, and how many truth form pages it did not
+    identify at all (all of them for a missing prediction)."""
+    truth_pages = [p for p in pair.truth.pages if p.role == "form_page"]
+    predicted = [p for p in (pair.prediction.pages if pair.prediction else ()) if p.form_page]
+    unidentified = max(0, len(truth_pages) - len(predicted))
+    if pair.prediction is None:
+        return [], unidentified
+    channel = pair.prediction.provenance.channel if pair.prediction.provenance else "unknown"
+    form_key = f"{pair.form.form_id}@{pair.form.version}"
     outcomes: list[PageOutcome] = []
-    unidentified = 0
-    for pair in pairs:
-        truth_pages = [p for p in pair.truth.pages if p.role == "form_page"]
-        predicted = [p for p in (pair.prediction.pages if pair.prediction else ()) if p.form_page]
-        unidentified += max(0, len(truth_pages) - len(predicted))
-        if pair.prediction is None:
+    for page in predicted:
+        if page.form_page is None:  # filtered above; keeps the type checker informed
             continue
-        channel = pair.prediction.provenance.channel if pair.prediction.provenance else "unknown"
-        for page in predicted:
-            if page.form_page is None:  # filtered above; keeps the type checker informed
-                continue
-            alignment = page.alignment
-            if alignment is None:
-                outcome = "not_aligned"
-            elif alignment.method == "manual":
-                outcome = "manual"
-            else:
-                outcome = "automatic"
-            error = None
-            true_page = _truth_page(pair.truth, page.form_page)
-            page_def = next((d for d in pair.form.pages if d.number == page.form_page), None)
-            if (
-                outcome == "automatic"
-                and alignment is not None
-                and true_page is not None
-                and true_page.alignment is not None
-                and page_def is not None
-            ):
-                dpi = float(
-                    (true_page.quality.dpi_x if true_page.quality else None)
-                    or (page.quality.dpi_x if page.quality else None)
-                    or 300
-                )
-                error = corner_error_mm(
-                    alignment.homography,
-                    true_page.alignment.homography,
-                    page_def.size_mm.width,
-                    page_def.size_mm.height,
-                    dpi,
-                )
-            outcomes.append(
-                PageOutcome(f"{pair.form.form_id}@{pair.form.version}", channel, outcome, error)
+        alignment = page.alignment
+        if alignment is None:
+            outcome = "not_aligned"
+        elif alignment.method == "manual":
+            outcome = "manual"
+        else:
+            outcome = "automatic"
+        error = None
+        true_page = _truth_page(pair.truth, page.form_page)
+        page_def = next((d for d in pair.form.pages if d.number == page.form_page), None)
+        if (
+            outcome == "automatic"
+            and alignment is not None
+            and true_page is not None
+            and true_page.alignment is not None
+            and page_def is not None
+        ):
+            dpi = float(
+                (true_page.quality.dpi_x if true_page.quality else None)
+                or (page.quality.dpi_x if page.quality else None)
+                or 300
             )
+            error = corner_error_mm(
+                alignment.homography,
+                true_page.alignment.homography,
+                page_def.size_mm.width,
+                page_def.size_mm.height,
+                dpi,
+            )
+        outcomes.append(PageOutcome(form_key, channel, outcome, error))
     return outcomes, unidentified
 
 
-@dataclass(frozen=True, slots=True)
-class Durations:
-    """Active seconds per field, grouped by field type, and per document."""
+@dataclass(slots=True)
+class Operations:
+    """What the two reports need, gathered item by item while the evaluation loads, so the
+    documents themselves are not kept (they are large; keeping them all slowed loading)."""
 
-    by_field_type: dict[str, list[float]]
-    per_document: list[float]
-    actions: Counter[str]
-    untimed_actions: int
+    outcomes: list[PageOutcome] = field(default_factory=list)
+    unidentified_pages: int = 0
+    by_field_type: dict[str, list[float]] = field(default_factory=lambda: defaultdict(list))
+    """Active seconds per field, by field type."""
+    per_document: list[float] = field(default_factory=list)
+    actions: Counter[str] = field(default_factory=Counter)
+    untimed_actions: int = 0
 
-
-def durations(pairs: list[Pair]) -> Durations:
-    by_type: dict[str, list[float]] = defaultdict(list)
-    per_document: list[float] = []
-    actions: Counter[str] = Counter()
-    untimed = 0
-    for pair in pairs:
+    def add(self, pair: Pair) -> None:
+        outcomes, unidentified = _page_outcomes(pair)
+        self.outcomes.extend(outcomes)
+        self.unidentified_pages += unidentified
         if pair.prediction is None:
-            continue
-        document = 0.0
-        timed = False
+            return
+        document, timed = 0.0, False
         for result in pair.prediction.fields:
             if not result.reviews:
                 continue
             seconds = 0.0
             for action in result.reviews:
-                actions[action.action] += 1
+                self.actions[action.action] += 1
                 if action.duration_ms is None:
-                    untimed += 1
+                    self.untimed_actions += 1
                     continue
                 seconds += action.duration_ms / 1000
                 timed = True
-            by_type[pair.form.field(result.name).type.value].append(seconds)
+            self.by_field_type[pair.form.field(result.name).type.value].append(seconds)
             document += seconds
         if timed:
-            per_document.append(document)
-    return Durations(dict(sorted(by_type.items())), per_document, actions, untimed)
+            self.per_document.append(document)
 
 
 def median_p90(values: list[float]) -> tuple[float, float]:
