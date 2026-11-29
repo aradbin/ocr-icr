@@ -50,6 +50,9 @@ class AuditType(StrEnum):
     LOGOUT = "auth.logout"
     REAUTHENTICATED = "auth.reauthenticated"
     SESSION_EXPIRED = "auth.session_expired"
+    SESSIONS_REVOKED = "auth.sessions_revoked"
+    """Sessions ended by their user (the others), by a supervisor or system admin, or by
+    ``ocricr-admin`` (ASVS V7.4, internal review finding 3)."""
     ROLES_BOOTSTRAPPED = "admin.roles_bootstrapped"
     TENANT_CREATED = "admin.tenant_created"
     """The first event of a tenant's chain (``ocricr-admin tenants create``)."""

@@ -17,7 +17,7 @@ from httpx2 import Response
 from prometheus_client import CollectorRegistry
 from sqlalchemy import Engine, insert, text
 
-from ocricr.admin.api import RoleMappings, SessionPolicy, SessionStore
+from ocricr.admin.api import RoleMappings, SessionPolicy, SessionStore, bootstrap
 from ocricr.api.app import ApiConfig, create_app, routers
 from ocricr.api.auth import (
     CSRF_HEADER,
@@ -37,11 +37,13 @@ from ocricr.core.audit import AuditLog
 from ocricr.core.clock import FakeClock
 from ocricr.core.config import Environment, KeySettings, OidcSettings, Settings
 from ocricr.core.crypto import AesKek, DataKeyRing, KekRing, ValueCipher
-from ocricr.core.ids import TenantId
+from ocricr.core.ids import TenantId, UserId
+from ocricr.core.permissions import Role
 from ocricr.core.tables import core_tenants
 from ocricr.core.tenancy import tenant_scope
 
 from ..api.oidc_provider import CLIENT_ID, CLIENT_SECRET, ISSUER, REDIRECT, FakeProvider
+from ..api.test_authorization import CROSS_TENANT_CASES
 from ..conftest import PgDatabase
 
 START = datetime(2026, 11, 26, 9, 0, tzinfo=UTC)
@@ -410,3 +412,152 @@ def test_build_auth_refuses_an_unknown_or_suspended_tenant(
             build_auth(settings(), engine)
     finally:
         engine.dispose()
+
+
+# ------------------------------------------------------------------ ending sessions early
+# ASVS V7.4, V7.5.2 (internal review, finding 3): parallel sessions are allowed; each person
+# lists and ends their own; supervisors and system admins end a person's at once.
+
+MODULE = "db/test_auth_flow.py"
+
+
+def as_group(env: Env, group: str) -> None:
+    def groups(header: dict[str, object], claims: dict[str, object]) -> None:
+        claims["groups"] = [group]
+
+    env.idp.tweak = groups
+
+
+def with_roles(env: Env, owner: Engine) -> None:
+    bootstrap(
+        owner,
+        env.clock,
+        env.tenant,
+        [("ocr-admins", Role.SYSTEM_ADMIN), ("ocr-supervisors", Role.SUPERVISOR),
+         ("ocr-operators", Role.OPERATOR)],
+    )  # fmt: skip
+
+
+def test_people_list_and_end_their_own_sessions(env: Env) -> None:
+    laptop, phone = env.browser(), env.browser()
+    env.sign_in(laptop)
+    env.sign_in(phone)
+    sessions = laptop.get("/api/v1/auth/sessions").json()
+    assert len(sessions) == 2
+    assert [s["current"] for s in sessions].count(True) == 1
+    other = next(s for s in sessions if not s["current"])
+    ended = laptop.post(f"/api/v1/auth/sessions/{other['id']}/revoke", headers=env.csrf(laptop))
+    assert ended.json() == {"revoked": 1}
+    assert phone.get("/api/v1/auth/session").status_code == 401
+    assert len(laptop.get("/api/v1/auth/sessions").json()) == 1
+    again = laptop.post(f"/api/v1/auth/sessions/{other['id']}/revoke", headers=env.csrf(laptop))
+    assert again.status_code == 404  # already ended
+
+
+def test_nobody_ends_another_persons_session_as_their_own(env: Env) -> None:
+    mine, theirs = env.browser(), env.browser()
+    env.sign_in(mine, subject="user-1")
+    env.sign_in(theirs, subject="user-2")
+    (their_session,) = theirs.get("/api/v1/auth/sessions").json()
+    url = f"/api/v1/auth/sessions/{their_session['id']}/revoke"
+    assert mine.post(url, headers=env.csrf(mine)).status_code == 404
+    assert theirs.get("/api/v1/auth/session").status_code == 200
+
+
+def test_signing_out_everywhere_else_needs_a_recent_sign_in(env: Env) -> None:
+    here, *elsewhere = [env.browser() for _ in range(3)]
+    for browser in (*elsewhere, here):
+        env.sign_in(browser)
+    env.clock.advance(timedelta(minutes=10))
+    for browser in (here, *elsewhere):
+        browser.get("/api/v1/auth/session")  # all still active
+    url = "/api/v1/auth/sessions/revoke-others"
+    assert here.post(url, headers=env.csrf(here)).json()["code"] == "reauthentication_required"
+    env.sign_in(here, reauth=True)
+    assert here.post(url, headers=env.csrf(here)).json() == {"revoked": 2}
+    assert [b.get("/api/v1/auth/session").status_code for b in elsewhere] == [401, 401]
+    assert here.get("/api/v1/auth/session").status_code == 200
+
+
+def test_a_supervisor_ends_a_persons_sessions_at_once(
+    env: Env, owner_engine: Engine, migrated: PgDatabase
+) -> None:
+    with_roles(env, owner_engine)
+    as_group(env, "ocr-operators")
+    first, second = env.browser(), env.browser()
+    env.sign_in(first, subject="operator-1")
+    env.sign_in(second, subject="operator-1")
+    person = first.get("/api/v1/auth/session").json()["user_id"]
+    url = f"/api/v1/auth/users/{person}/sessions/revoke"
+    assert first.post(url, headers=env.csrf(first)).status_code == 403  # an operator may not
+    as_group(env, "ocr-supervisors")
+    supervisor = env.browser()
+    env.sign_in(supervisor, subject="supervisor-1")
+    env.clock.advance(timedelta(minutes=10))
+    for browser in (first, second, supervisor):
+        browser.get("/api/v1/auth/session")  # all still active
+    stale = supervisor.post(url, headers=env.csrf(supervisor))
+    assert stale.json()["code"] == "reauthentication_required"
+    env.sign_in(supervisor, subject="supervisor-1", reauth=True)
+    assert supervisor.post(url, headers=env.csrf(supervisor)).json() == {"revoked": 2}
+    assert [b.get("/api/v1/auth/session").status_code for b in (first, second)] == [401, 401]
+    unknown = f"/api/v1/auth/users/{UserId.new()}/sessions/revoke"
+    assert supervisor.post(unknown, headers=env.csrf(supervisor)).status_code == 404
+    with migrated.admin.begin() as conn:
+        events = conn.execute(
+            text(
+                "SELECT event_type, reason FROM core_audit_events WHERE tenant_id = :t "
+                "AND event_type = 'auth.sessions_revoked'"
+            ),
+            {"t": env.tenant.uuid},
+        ).all()
+    assert [tuple(e) for e in events] == [("auth.sessions_revoked", "ended_by_admin")]
+
+
+def test_another_tenant_ends_no_session(app_engine: Engine, owner_engine: Engine) -> None:
+    home, other = Env(app_engine), Env(app_engine)
+    with_roles(home, owner_engine)
+    with_roles(other, owner_engine)
+    as_group(home, "ocr-operators")
+    victim = home.browser()
+    home.sign_in(victim, subject="operator-1")
+    (session,) = victim.get("/api/v1/auth/sessions").json()
+    person = victim.get("/api/v1/auth/session").json()["user_id"]
+    as_group(other, "ocr-supervisors")
+    outsider = other.browser()
+    other.sign_in(outsider, subject="supervisor-1")
+    covered = {k for k, v in CROSS_TENANT_CASES.items() if v == MODULE}
+    assert covered
+    for method, path in sorted(covered):
+        url = path.replace("{session_id}", session["id"]).replace("{user_id}", person)
+        refused = outsider.request(method, url, headers=other.csrf(outsider))
+        assert (refused.status_code, refused.json()["code"]) == (404, "not_found"), path
+    assert victim.get("/api/v1/auth/session").status_code == 200
+
+
+def test_the_cli_ends_a_persons_or_a_tenants_sessions(
+    env: Env,
+    migrated: PgDatabase,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from ocricr.admin import cli
+
+    first, second, colleague = env.browser(), env.browser(), env.browser()
+    env.sign_in(first, subject="user-1")
+    env.sign_in(second, subject="user-1")
+    env.sign_in(colleague, subject="user-2")
+    person = first.get("/api/v1/auth/session").json()["user_id"]
+    settings = Settings(environment=Environment.TEST, database=migrated.settings)
+    monkeypatch.setattr(cli, "load_settings", lambda: settings)
+    monkeypatch.setattr(cli, "configure_logging", lambda **_: None)
+    tenant = str(env.tenant)
+    assert cli.main(["sessions", "revoke", "--tenant", tenant, "--user", person]) == 0
+    assert capsys.readouterr().out == "ended 2 session(s)\n"
+    assert [b.get("/api/v1/auth/session").status_code for b in (first, second)] == [401, 401]
+    assert colleague.get("/api/v1/auth/session").status_code == 200
+    assert cli.main(["sessions", "revoke", "--tenant", tenant, "--all"]) == 0
+    assert capsys.readouterr().out == "ended 1 session(s)\n"
+    assert colleague.get("/api/v1/auth/session").status_code == 401
+    with pytest.raises(SystemExit):  # one or the other, not neither
+        cli.main(["sessions", "revoke", "--tenant", tenant])

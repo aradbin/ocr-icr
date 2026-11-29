@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final
 
-from sqlalchemy import Engine, delete, select, update
+from sqlalchemy import ColumnElement, Engine, delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from ocricr.admin.tables import admin_login_requests, admin_sessions, admin_users
@@ -31,7 +31,7 @@ from ocricr.core.audit import ActorKind, AuditEvent, AuditLog, AuditType, Outcom
 from ocricr.core.clock import Clock
 from ocricr.core.crypto import ValueCipher
 from ocricr.core.db import tenant_transaction
-from ocricr.core.ids import SessionId, TenantId, UserId
+from ocricr.core.ids import EntityId, SessionId, TenantId, UserId
 from ocricr.core.log import get_logger
 from ocricr.core.safe import SafeStr
 from ocricr.core.tenancy import tenant_scope
@@ -73,6 +73,16 @@ class PendingSignIn:
     code_verifier: str
     created_at: datetime
     reauth_session: SessionId | None
+
+
+@dataclass(frozen=True, slots=True)
+class ActiveSession:
+    """One of a person's live sessions, as they or an administrator see it (no secrets)."""
+
+    session_id: SessionId
+    created_at: datetime
+    last_seen_at: datetime
+    expires_at: datetime
 
 
 class SessionStore:
@@ -339,3 +349,106 @@ class SessionStore:
                     ),
                 )
         log.info("auth.session_revoked", session_id=session_id, reason=reason)
+
+    # ---------------------------------------------------------------- ending sessions early
+
+    def active(self, tenant: TenantId, user_id: UserId) -> list[ActiveSession]:
+        """The person's live sessions, newest first (ASVS V7.5.2)."""
+        now = self.clock.now()
+        s = admin_sessions
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            rows = conn.execute(
+                select(s.c.id, s.c.created_at, s.c.last_seen_at, s.c.expires_at)
+                .where(
+                    s.c.user_id == user_id,
+                    s.c.revoked_at.is_(None),
+                    s.c.expires_at > now,
+                    s.c.last_seen_at > now - self.policy.idle,
+                )
+                .order_by(s.c.created_at.desc())
+            ).all()
+        return [ActiveSession(r.id, r.created_at, r.last_seen_at, r.expires_at) for r in rows]
+
+    def knows(self, tenant: TenantId, user_id: UserId) -> bool:
+        """Whether the person has ever signed in to this tenant."""
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            found = conn.execute(
+                select(admin_users.c.id).where(admin_users.c.id == user_id)
+            ).one_or_none()
+        return found is not None
+
+    def revoke_sessions(
+        self,
+        tenant: TenantId,
+        reason: SafeStr,
+        *,
+        actor_kind: ActorKind,
+        actor: EntityId | str,
+        user_id: UserId | None = None,
+        session_id: SessionId | None = None,
+        keep: SessionId | None = None,
+    ) -> int:
+        """End live sessions at once; see ``end_sessions``."""
+        return end_sessions(
+            self.engine,
+            self.clock,
+            self.audit,
+            tenant,
+            reason,
+            actor_kind=actor_kind,
+            actor=actor,
+            user_id=user_id,
+            session_id=session_id,
+            keep=keep,
+        )
+
+
+def end_sessions(
+    engine: Engine,
+    clock: Clock,
+    audit: AuditLog,
+    tenant: TenantId,
+    reason: SafeStr,
+    *,
+    actor_kind: ActorKind,
+    actor: EntityId | str,
+    user_id: UserId | None = None,
+    session_id: SessionId | None = None,
+    keep: SessionId | None = None,
+) -> int:
+    """End live sessions at once: one session, all of a person's (but ``keep``), or, with
+    neither ``user_id`` nor ``session_id``, every session of the tenant. Audited as one
+    ``auth.sessions_revoked`` event in the same transaction; returns how many ended."""
+    s = admin_sessions
+    conditions: list[ColumnElement[bool]] = [s.c.revoked_at.is_(None)]
+    if user_id is not None:
+        conditions.append(s.c.user_id == user_id)
+    if session_id is not None:
+        conditions.append(s.c.id == session_id)
+    if keep is not None:
+        conditions.append(s.c.id != keep)
+    targets: dict[str, SessionId | UserId] = {}
+    if user_id is not None:
+        targets["user"] = user_id
+    if session_id is not None:
+        targets["session"] = session_id
+    with tenant_scope(tenant), tenant_transaction(engine) as conn:
+        ended = conn.execute(
+            update(s)
+            .where(*conditions)
+            .values(revoked_at=clock.now(), revoke_reason=reason)
+            .returning(s.c.id)
+        ).all()
+        if ended:
+            audit.append(
+                conn,
+                AuditEvent(
+                    AuditType.SESSIONS_REVOKED,
+                    actor_kind,
+                    actor=actor,
+                    targets=targets,
+                    reason=str(reason),
+                ),
+            )
+    log.info("auth.sessions_revoked", count=len(ended), reason=reason)
+    return len(ended)

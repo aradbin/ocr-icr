@@ -33,6 +33,8 @@ class Permission(StrEnum):
     """Propose Form Definitions, sources, destinations and review policy."""
     CONFIG_APPROVE = "config.approve"
     """Approve someone else's proposal (maker-checker)."""
+    SESSION_REVOKE = "session.revoke"
+    """End another person's sessions at once (a person who left, or lost a device; ADR 0027)."""
     SYSTEM_ADMIN = "system.admin"
     """Role mappings, API clients, system settings. No document content."""
     AUDIT_READ = "audit.read"
@@ -56,10 +58,16 @@ ROLE_PERMISSIONS: Final[Mapping[Role, frozenset[Permission]]] = {
     Role.OPERATOR: frozenset({_P.BATCH_UPLOAD, _P.TASK_WORK}),
     Role.SENIOR_VERIFIER: frozenset({_P.BATCH_UPLOAD, _P.TASK_WORK, _P.TASK_ADJUDICATE}),
     Role.SUPERVISOR: frozenset(
-        {_P.QUEUE_MANAGE, _P.EXCEPTION_HANDLE, _P.DOCUMENT_VIEW, _P.EXPORT_REQUEST}
+        {
+            _P.QUEUE_MANAGE,
+            _P.EXCEPTION_HANDLE,
+            _P.DOCUMENT_VIEW,
+            _P.EXPORT_REQUEST,
+            _P.SESSION_REVOKE,
+        }
     ),
     Role.CONFIG_ADMIN: frozenset({_P.CONFIG_READ, _P.CONFIG_PROPOSE, _P.CONFIG_APPROVE}),
-    Role.SYSTEM_ADMIN: frozenset({_P.SYSTEM_ADMIN, _P.CONFIG_READ}),
+    Role.SYSTEM_ADMIN: frozenset({_P.SYSTEM_ADMIN, _P.CONFIG_READ, _P.SESSION_REVOKE}),
     Role.AUDITOR: frozenset({_P.AUDIT_READ, _P.CONFIG_READ}),
 }
 """Code, not configuration: what a role may do is part of the release and reviewed with it.

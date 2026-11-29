@@ -24,9 +24,9 @@ route can't slip through.
   |---|---|
   | operator | `batch.upload`, `task.work` |
   | senior_verifier | operator's, plus `task.adjudicate` |
-  | supervisor | `queue.manage`, `exception.handle`, `document.view`, `export.request` |
+  | supervisor | `queue.manage`, `exception.handle`, `document.view`, `export.request`, `session.revoke` |
   | config_admin | `config.read`, `config.propose`, `config.approve` |
-  | system_admin | `system.admin`, `config.read` |
+  | system_admin | `system.admin`, `config.read`, `session.revoke` |
   | auditor | `audit.read`, `config.read` |
 
 - **No document content for system admins and auditors** (plan §5.11) is an invariant:
@@ -86,8 +86,9 @@ route can't slip through.
 - One small query per request for roles. It is indexed by the primary key, and it could be cached
   per session for a short time if the request benchmarks ask for it.
 - Removing a mapping cuts access at once. Removing a person from a group at the IdP takes effect
-  at their next sign-in, at most 10 hours later. Banks that need it faster revoke the person's
-  sessions (a supervisor action, step 16).
+  at their next sign-in, at most 10 hours later. Banks that need it faster end the person's
+  sessions: a supervisor or system admin action (`session.revoke`), built in step 20c (ADR 0026
+  addendum).
 - Roles are not configurable per bank. A bank needing a different split asks for a code change,
   which is reviewed like any other. This is deliberate: a role table editable at runtime would be
   another privilege-escalation path (T23).

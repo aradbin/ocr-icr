@@ -4,6 +4,7 @@
     ocricr-admin tenants list
     ocricr-admin roles bootstrap --tenant ten_... --map ocr-admins=system_admin [--map ...]
     ocricr-admin roles list --tenant ten_...
+    ocricr-admin sessions revoke --tenant ten_... (--user usr_... | --all)
     ocricr-admin audit verify --tenant ten_... [--anchors anchors.jsonl]
     ocricr-admin partitions [--months 12]
     ocricr-admin formdef validate FORM_DIR
@@ -12,6 +13,9 @@
 
 Settings come from the ``OCRICR_*`` environment as for the services. ``tenants create`` and
 ``roles bootstrap`` connect as the migration role: they write what the application may only read.
+``sessions revoke`` ends a person's sessions, or every session of a tenant, at once (a person
+who left, a lost device, an incident); it is audited as ``auth.sessions_revoked`` by
+``ocricr-admin``.
 ``roles bootstrap`` works only on a tenant without mappings. Output never contains personal data.
 """
 
@@ -31,6 +35,7 @@ from PIL import Image
 
 from ocricr.admin.forms import BundleError, bundle_from_directory, check_bundle
 from ocricr.admin.roles import BootstrapRefusedError, RoleMappings, bootstrap
+from ocricr.admin.sessions import end_sessions
 from ocricr.admin.tenants import TenantRefusedError, create_tenant, list_tenants
 from ocricr.core import partitions
 from ocricr.core.audit import (
@@ -44,9 +49,10 @@ from ocricr.core.audit import (
 from ocricr.core.clock import SystemClock
 from ocricr.core.config import Settings, load_settings
 from ocricr.core.db import make_engine
-from ocricr.core.ids import TenantId
+from ocricr.core.ids import TenantId, UserId
 from ocricr.core.log import configure_logging
 from ocricr.core.permissions import Role
+from ocricr.core.safe import SafeStr
 from ocricr.ingestion.api import (
     DEFAULT_LIMITS,
     SNIFF_BYTES,
@@ -94,6 +100,33 @@ def _tenant(text: str) -> TenantId:
         raise argparse.ArgumentTypeError("expected a tenant ID (ten_...)") from None
 
 
+def _user(text: str) -> UserId:
+    try:
+        return UserId.parse(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected a user ID (usr_...)") from None
+
+
+def _sessions(args: argparse.Namespace, settings: Settings) -> int:
+    engine = make_engine(settings.database, settings.environment, migration=True)
+    clock = SystemClock()
+    try:
+        ended = end_sessions(
+            engine,
+            clock,
+            AuditLog(clock),
+            args.tenant,
+            SafeStr("ended_by_operator"),
+            actor_kind=ActorKind.SYSTEM,
+            actor="ocricr-admin",
+            user_id=None if args.all else args.user,
+        )
+    finally:
+        engine.dispose()
+    sys.stdout.write(f"ended {ended} session(s)\n")
+    return 0
+
+
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="ocricr-admin", description=__doc__.split("\n")[0])
     commands = root.add_subparsers(dest="area", required=True)
@@ -112,6 +145,14 @@ def parser() -> argparse.ArgumentParser:
     boot.add_argument("--map", type=_mapping, action="append", required=True, dest="mappings")
     listing = roles.add_parser("list", help="show a tenant's mappings")
     listing.add_argument("--tenant", type=_tenant, required=True)
+    sessions = commands.add_parser("sessions", help="sign-in sessions").add_subparsers(
+        dest="command", required=True
+    )
+    end = sessions.add_parser("revoke", help="end live sessions at once")
+    end.add_argument("--tenant", type=_tenant, required=True)
+    who = end.add_mutually_exclusive_group(required=True)
+    who.add_argument("--user", type=_user, help="one person's sessions (usr_...)")
+    who.add_argument("--all", action="store_true", help="every session of the tenant")
     audit = commands.add_parser("audit", help="the audit log").add_subparsers(
         dest="command", required=True
     )
@@ -259,6 +300,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _audit(args, settings)
     if args.area == "tenants":
         return _tenants(args, settings)
+    if args.area == "sessions":
+        return _sessions(args, settings)
     if args.area == "partitions":
         engine = make_engine(settings.database, settings.environment, migration=True)
         try:
