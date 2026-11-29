@@ -185,6 +185,11 @@ class ApiSettings(BaseModel):
     rate_limit_per_minute: int = Field(default=600, ge=1)
     """Sustained requests per user or API client (T29)."""
     rate_limit_burst: int = Field(default=60, ge=1)
+    tls_cert_file: Path | None = None
+    """Internal TLS (ADR 0033): the API's certificate (PEM, chain included), for nginx or any
+    proxy in front of it to verify. Plain HTTP if unset (development, or a proxy on the host)."""
+    tls_key_file: Path | None = None
+    """Its private key (PEM), read from a file like every secret."""
     """Requests allowed at once before the sustained rate applies."""
     session_idle_minutes: int = Field(default=15, ge=1, le=120)
     """Approved default (plan §2 item 4): a session ends after 15 minutes without requests."""
@@ -195,6 +200,12 @@ class ApiSettings(BaseModel):
     """Files one user or API client may upload per minute (plan §5.4)."""
     max_pending_pages: int = Field(default=20_000, ge=1)
     """Pages of a tenant still being processed before new uploads are refused (plan §5.4)."""
+
+    @model_validator(mode="after")
+    def _api_tls(self) -> Self:
+        if (self.tls_cert_file is None) != (self.tls_key_file is None):
+            raise ValueError("set both api.tls_cert_file and api.tls_key_file")
+        return self
 
 
 class OidcSettings(BaseModel):

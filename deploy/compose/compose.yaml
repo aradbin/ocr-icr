@@ -1,0 +1,188 @@
+# Single-server (Tier S) stack (Phase 1 plan §5.17; ADR 0033 addendum, step 18c).
+#
+#   deploy/compose/stack.sh up      # secrets, then the stack (see stack.sh)
+#
+# Every hop is TLS: browsers -> web (nginx) -> api, and api/worker -> PostgreSQL, all verified
+# against the internal CA (or the bank's). Services run as UID 65532 on read-only roots with all
+# capabilities dropped; the decoder has no network at all (ADR 0022). The images are the signed
+# release images; OCRICR_IMAGE_TAG picks the version.
+
+name: ocricr
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+  restart: unless-stopped
+
+x-settings: &settings
+  OCRICR_ENVIRONMENT: ${OCRICR_ENVIRONMENT:-prod}
+  OCRICR_DATABASE__HOST: postgres
+  OCRICR_DATABASE__NAME: ocricr
+  OCRICR_DATABASE__USER: ocricr_service
+  OCRICR_DATABASE__PASSWORD_FILE: /run/secrets/db_app_password
+  OCRICR_DATABASE__MIGRATION_USER: ocricr_migrator
+  OCRICR_DATABASE__MIGRATION_PASSWORD_FILE: /run/secrets/db_migrator_password
+  OCRICR_DATABASE__TLS: require
+  OCRICR_DATABASE__CA_FILE: /run/secrets/ca.crt
+  OCRICR_KEYS__KEK_FILE: /run/secrets/kek
+  OCRICR_STORAGE__BACKEND: filesystem
+  OCRICR_STORAGE__FILESYSTEM_ROOT: /var/lib/ocricr/objects
+  OCRICR_INGESTION__DECODER: service
+  OCRICR_INGESTION__DECODER_SOCKET: /run/ocricr/decoder/decoder.sock
+
+x-app-secrets: &app-secrets
+  - db_app_password
+  - db_migrator_password
+  - kek
+  - ca.crt
+
+services:
+  postgres:
+    # The official image, approved 2026-11-29 as the one image with a shell (ADR 0033 addendum).
+    image: ${OCRICR_POSTGRES_IMAGE:-mirror.gcr.io/library/postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328}
+    entrypoint: ["/etc/ocricr/entrypoint.sh"]
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_superuser_password
+      POSTGRES_INITDB_ARGS: "--auth-local=peer --auth-host=scram-sha-256 --data-checksums"
+    secrets: [db_superuser_password, db_migrator_password, db_app_password, postgres.crt, postgres.key]
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./postgres/entrypoint.sh:/etc/ocricr/entrypoint.sh:ro
+      - ./postgres/pg_hba.conf:/etc/ocricr/pg_hba.conf:ro
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    networks: [data]
+    # As the postgres user from the start: no root, no capabilities, so the image's gosu never runs.
+    user: "999:999"
+    read_only: true
+    tmpfs: [/tmp, /var/run/postgresql]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ocricr_migrator -d ocricr"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+    restart: unless-stopped
+
+  migrate:
+    <<: *hardened
+    image: ocricr-app:${OCRICR_IMAGE_TAG:-dev}
+    command: ["alembic", "-c", "/opt/ocricr/alembic.ini", "upgrade", "head"]
+    environment: *settings
+    secrets: *app-secrets
+    networks: [data]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+
+  partitions:
+    <<: *hardened
+    image: ocricr-app:${OCRICR_IMAGE_TAG:-dev}
+    command: ["ocricr.admin.cli", "partitions", "--months", "12"]
+    environment: *settings
+    secrets: *app-secrets
+    networks: [data]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    restart: "no"
+
+  decoder:
+    <<: *hardened
+    image: ocricr-decoder:${OCRICR_IMAGE_TAG:-dev}
+    network_mode: none
+    pids_limit: 128
+    mem_limit: 2g
+    volumes:
+      - decoder-socket:/run/ocricr/decoder
+
+  worker:
+    <<: *hardened
+    image: ocricr-app:${OCRICR_IMAGE_TAG:-dev}
+    command: ["ocricr.worker"]
+    environment:
+      <<: *settings
+      OCRICR_EXPORT__DROP_ROOT: /var/lib/ocricr/drop
+    secrets: *app-secrets
+    volumes:
+      - objects:/var/lib/ocricr/objects
+      - decoder-socket:/run/ocricr/decoder
+      - drop:/var/lib/ocricr/drop
+    networks: [data]
+    depends_on:
+      partitions: {condition: service_completed_successfully}
+      decoder: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "/opt/venv/bin/python", "-m", "ocricr.core.probe", "http://127.0.0.1:9464/metrics"]
+      <<: &probe-timing {interval: 5s, timeout: 5s, retries: 3, start_period: 60s, start_interval: 1s}
+
+  api:
+    <<: *hardened
+    image: ocricr-app:${OCRICR_IMAGE_TAG:-dev}
+    command: ["ocricr.api"]
+    environment:
+      <<: *settings
+      OCRICR_API__ADDRESS: 0.0.0.0
+      OCRICR_API__TLS_CERT_FILE: /run/secrets/api.crt
+      OCRICR_API__TLS_KEY_FILE: /run/secrets/api.key
+      OCRICR_API__TRUSTED_PROXIES: '["172.30.1.10"]'
+    secrets: [db_app_password, db_migrator_password, kek, ca.crt, api.crt, api.key]
+    volumes:
+      - objects:/var/lib/ocricr/objects
+    networks:
+      data: {}
+      front: {ipv4_address: 172.30.1.20}
+    depends_on:
+      partitions: {condition: service_completed_successfully}
+    healthcheck:
+      # Ready: the database answers. The probe trusts only the API's own certificate.
+      test: ["CMD", "/opt/venv/bin/python", "-m", "ocricr.core.probe", "https://127.0.0.1:8000/readyz",
+             "--pin", "/run/secrets/api.crt"]
+      <<: *probe-timing
+
+  web:
+    <<: *hardened
+    image: ocricr-web:${OCRICR_IMAGE_TAG:-dev}
+    ports:
+      - "${OCRICR_HTTPS_PORT:-8443}:8443"
+    secrets:
+      - source: web.crt
+        target: tls.crt
+      - source: web.key
+        target: tls.key
+      - ca.crt
+    networks:
+      front: {ipv4_address: 172.30.1.10}
+    depends_on:
+      api: {condition: service_healthy}
+
+networks:
+  # The database and the services that use it; no published ports.
+  data:
+    internal: true
+  # nginx and the API. Fixed addresses: the API believes X-Forwarded-For only from nginx.
+  front:
+    ipam:
+      config:
+        - subnet: 172.30.1.0/24
+
+volumes:
+  pgdata:
+  objects:
+  decoder-socket:
+  drop:
+
+secrets:
+  db_superuser_password: {file: ./secrets/db_superuser_password}
+  db_migrator_password: {file: ./secrets/db_migrator_password}
+  db_app_password: {file: ./secrets/db_app_password}
+  kek: {file: ./secrets/kek}
+  ca.crt: {file: ./secrets/ca.crt}
+  postgres.crt: {file: ./secrets/postgres.crt}
+  postgres.key: {file: ./secrets/postgres.key}
+  api.crt: {file: ./secrets/api.crt}
+  api.key: {file: ./secrets/api.key}
+  web.crt: {file: ./secrets/web.crt}
+  web.key: {file: ./secrets/web.key}

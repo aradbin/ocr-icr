@@ -157,7 +157,8 @@ def main() -> None:
     start_http_server(
         settings.api.metrics_port, addr=settings.api.metrics_address, registry=registry
     )
-    log.info("api.started", port=settings.api.port)
+    tls_cert, tls_key = settings.api.tls_cert_file, settings.api.tls_key_file
+    log.info("api.started", port=settings.api.port, tls=tls_cert is not None)
     try:
         uvicorn.run(
             app,
@@ -169,6 +170,8 @@ def main() -> None:
             date_header=False,
             log_config=None,  # our JSON logging; uvicorn's records are reduced like any library's
             access_log=False,  # RequestContext writes one safe line per request
+            ssl_certfile=None if tls_cert is None else str(tls_cert),
+            ssl_keyfile=None if tls_key is None else str(tls_key),
         )
     finally:
         engine.dispose()

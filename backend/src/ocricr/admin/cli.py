@@ -1,5 +1,7 @@
 """``ocricr-admin``: administration commands for operators of an installation.
 
+    ocricr-admin tenants create --code motijheel-bank --name "Motijheel Bank"
+    ocricr-admin tenants list
     ocricr-admin roles bootstrap --tenant ten_... --map ocr-admins=system_admin [--map ...]
     ocricr-admin roles list --tenant ten_...
     ocricr-admin audit verify --tenant ten_... [--anchors anchors.jsonl]
@@ -8,9 +10,9 @@
     ocricr-admin formdef bundle FORM_DIR --out bundle.json   # upload with POST /api/v1/forms
     ocricr-admin formdef preview FORM_DIR --out preview.html [--scan PAGE=FILE ...]
 
-Settings come from the ``OCRICR_*`` environment as for the services. ``roles bootstrap`` connects
-as the migration role (it writes what the application may only read) and works only on a tenant
-without mappings. Output never contains personal data.
+Settings come from the ``OCRICR_*`` environment as for the services. ``tenants create`` and
+``roles bootstrap`` connect as the migration role: they write what the application may only read.
+``roles bootstrap`` works only on a tenant without mappings. Output never contains personal data.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ from PIL import Image
 
 from ocricr.admin.forms import BundleError, bundle_from_directory, check_bundle
 from ocricr.admin.roles import BootstrapRefusedError, RoleMappings, bootstrap
+from ocricr.admin.tenants import TenantRefusedError, create_tenant, list_tenants
 from ocricr.core import partitions
 from ocricr.core.audit import (
     ActorKind,
@@ -94,6 +97,13 @@ def _tenant(text: str) -> TenantId:
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="ocricr-admin", description=__doc__.split("\n")[0])
     commands = root.add_subparsers(dest="area", required=True)
+    tenants = commands.add_parser("tenants", help="tenants of the installation").add_subparsers(
+        dest="command", required=True
+    )
+    new = tenants.add_parser("create", help="a new tenant; prints its ID")
+    new.add_argument("--code", required=True, help="2-63 lower-case letters, digits, hyphens")
+    new.add_argument("--name", required=True, help="display name")
+    tenants.add_parser("list", help="every tenant: ID, code, status")
     roles = commands.add_parser("roles", help="IdP group to role mappings").add_subparsers(
         dest="command", required=True
     )
@@ -221,6 +231,24 @@ def _formdef(args: argparse.Namespace) -> int:
     return 0
 
 
+def _tenants(args: argparse.Namespace, settings: Settings) -> int:
+    engine = make_engine(settings.database, settings.environment, migration=True)
+    try:
+        if args.command == "create":
+            try:
+                tenant = create_tenant(engine, SystemClock(), args.code, args.name)
+            except TenantRefusedError as exc:
+                sys.stderr.write(f"refused: {exc}\n")
+                return 2
+            sys.stdout.write(f"{tenant}\n")
+            return 0
+        for view in list_tenants(engine):
+            sys.stdout.write(f"{view.tenant_id}\t{view.code}\t{view.status}\n")
+    finally:
+        engine.dispose()
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parser().parse_args(argv)
     if args.area == "formdef":
@@ -229,6 +257,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_logging(level=settings.logging.level, strict=settings.log_strict)
     if args.area == "audit":
         return _audit(args, settings)
+    if args.area == "tenants":
+        return _tenants(args, settings)
     if args.area == "partitions":
         engine = make_engine(settings.database, settings.environment, migration=True)
         try:

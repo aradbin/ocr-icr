@@ -250,6 +250,10 @@ jobs:
         run: |
           deploy/images/smoke.sh ocricr-app:ci ocricr-decoder:ci
           uv run --frozen python deploy/images/smoke_web.py ocricr-web:ci
+      - name: Tier S stack test (Compose, TLS on every hop, hardening, tenant bootstrap)
+        env:
+          OCRICR_IMAGE_TAG: ci
+        run: deploy/compose/stack-test.sh
       - name: Vulnerabilities (Trivy; fixable CRITICAL fails the build)
         run: |
           mkdir -p image-reports
@@ -271,6 +275,15 @@ jobs:
               -q -o syft-json > "image-reports/$name.syft.json"
           done
           uv run --frozen python tools/ci/check_image_licenses.py image-reports/*.syft.json
+      - name: PostgreSQL image (report only; the approved exception, ADR 0033 addendum)
+        run: |
+          image="$(grep -oE 'mirror\.gcr\.io/library/postgres:18@sha256:[0-9a-f]{64}' deploy/compose/compose.yaml)"
+          docker pull -q "$image"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD/image-reports:/out" "$TRIVY" image --quiet --format table \
+            --output /out/postgres.trivy.txt "$image"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$SYFT" "$image" \
+            -q -o cyclonedx-json > image-reports/postgres.cdx.json
       - name: Signing and offline verification test (throwaway key, ADR 0010)
         run: deploy/images/sign-test.sh ocricr-app:ci ocricr-decoder:ci ocricr-web:ci
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
