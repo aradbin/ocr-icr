@@ -302,3 +302,45 @@ document, never an image, so it doesn't add an audited view.
 - Chromium against the production build under the CSP: a corner dragged by mouse lands exactly
   where it was dropped (in page pixels); classification sends the chosen form page. No
   violations.
+
+## Addendum: refused pages get a queue (step 19d-1, 2026-11-29)
+
+### Context
+
+The step 19 no-silent-failures test (`backend/tests/db/test_no_silent_failures.py`) sends a batch
+with every `synthgen` edge case through the worker's real handlers, together with a corrupt file,
+a bitonal scan and an unidentifiable page. It then checks that every file, page and document ends
+somewhere a person can see it, with a reason.
+
+It found one gap. A page that QA refused (`bitonal_scan`, `resolution_too_low`), or that failed,
+before it joined a document had its reason only in the database:
+
+- its file was decoded, so it was not a refused upload;
+- it had no document, so it was in no document queue;
+- the batch view showed the file as decoded.
+
+The plan's rule is that every page leaves the pipeline as a result or as a routed exception with
+a reason (CLAUDE.md), so this page left silently.
+
+### Decision
+
+- **A fifth exception queue, `pages`:** pages rejected or failed outside any document in the
+  last 30 days, newest first, with their status and reason. It sits beside refused uploads and
+  uses the same window.
+  - Pages of a document still show with their document.
+  - `pipeline.api.refused_pages` and `refused_page_count` read the queue; `Supervision` exposes it.
+- **The overview** counts refused pages (`refused_pages`).
+- **The supervision screen** has the tab and the overview row. `bitonal_scan` and
+  `resolution_too_low` have their own text; for example, a bitonal page shows "Scanned in black
+  and white only (scan in greyscale)".
+
+### Evidence
+
+- **The no-silent-failures test passes.** It shows the four outcomes in their queues:
+  - `page_missing` and `form_unknown` under documents;
+  - `decode_failed` under uploads;
+  - `bitonal_scan` under pages.
+
+  No page is left half-way unless its document is listed, and no job is dead.
+- **Frontend:** a new test covers the tab, the reason text and the overview row; 64 tests pass.
+- **The OpenAPI document and the generated types** are refreshed.

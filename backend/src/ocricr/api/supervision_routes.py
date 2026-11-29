@@ -36,7 +36,7 @@ from ocricr.review.api import (
 
 router = APIRouter(prefix="/supervision", tags=["supervision"])
 
-Queue = Literal["review", "documents", "classification", "uploads"]
+Queue = Literal["review", "documents", "classification", "uploads", "pages"]
 
 
 class CountOut(BaseModel):
@@ -59,12 +59,14 @@ class OverviewOut(BaseModel):
     documents: list[StateCountOut]
     classification: CountOut
     refused_uploads: CountOut
+    refused_pages: CountOut
 
 
 class ExceptionOut(BaseModel):
     queue: Queue
     id: str
-    """A document ID (review, documents), a page ID (classification) or an upload ID (uploads)."""
+    """A document ID (review, documents), a page ID (classification, pages) or an upload ID
+    (uploads)."""
     state: str | None
     reason: str | None
     since: datetime
@@ -153,6 +155,7 @@ def overview(
         ],
         classification=count(view.classification),
         refused_uploads=count(view.refused_uploads),
+        refused_pages=count(view.refused_pages),
     )
 
 
@@ -190,6 +193,14 @@ def exceptions(
         items = [
             ExceptionOut(queue=queue, id=str(p.page_id), state=None, reason=p.reason, since=p.since)
             for p in pages
+        ]
+    elif queue == "pages":
+        refused = service.refused_pages(tenant, _after(params, PageId), limit)
+        items = [
+            ExceptionOut(
+                queue=queue, id=str(p.page_id), state=p.status.value, reason=p.reason, since=p.since
+            )
+            for p in refused
         ]
     else:
         uploads = service.refused_uploads(tenant, _after(params, UploadId), limit)
