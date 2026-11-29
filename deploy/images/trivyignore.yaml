@@ -1,0 +1,4 @@
+# Trivy exceptions for our images (ocricr-app, ocricr-decoder, ocricr-web). Rules:
+# docs/security/vulnerability-policy.md §4 (reason, scope, expiry at most 93 days away), checked by
+# tools/ci/check_vuln_exceptions.py. None today.
+vulnerabilities: []

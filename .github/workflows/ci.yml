@@ -274,17 +274,10 @@ jobs:
           name: e2e-results
           path: frontend/test-results/
           retention-days: 14
-      - name: Vulnerabilities (Trivy; fixable CRITICAL fails the build)
+      - name: Vulnerabilities (Trivy; fixable CRITICAL or HIGH fails, vulnerability policy)
         run: |
-          mkdir -p image-reports
-          for image in ocricr-app:ci ocricr-decoder:ci ocricr-web:ci; do
-            name="${image%%:*}"
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-              -v "$PWD/image-reports:/out" "$TRIVY" image --quiet --format table \
-              --output "/out/$name.trivy.txt" "$image"
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY" image --quiet \
-              --exit-code 1 --severity CRITICAL --ignore-unfixed "$image"
-          done
+          scripts/trivy-gate.sh image-reports deploy/images/trivyignore.yaml \
+            ocricr-app:ci ocricr-decoder:ci ocricr-web:ci
       - name: SBOMs (Syft, CycloneDX) and image licence check
         run: |
           for image in ocricr-app:ci ocricr-decoder:ci ocricr-web:ci; do
@@ -299,13 +292,7 @@ jobs:
         run: |
           image="$(grep -oE 'mirror\.gcr\.io/library/postgres:18@sha256:[0-9a-f]{64}' deploy/compose/compose.yaml)"
           docker pull -q "$image"
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "$PWD/image-reports:/out" "$TRIVY" image --quiet --format table \
-            --output /out/postgres.trivy.txt "$image"
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "$PWD/deploy/compose/postgres/trivyignore.yaml:/trivyignore.yaml:ro" "$TRIVY" image \
-            --quiet --exit-code 1 --severity CRITICAL --ignore-unfixed \
-            --ignorefile /trivyignore.yaml "$image"
+          scripts/trivy-gate.sh image-reports deploy/compose/postgres/trivyignore.yaml "$image"
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$SYFT" "$image" \
             -q -o cyclonedx-json > image-reports/postgres.cdx.json
       - name: Signing and offline verification test (throwaway key, ADR 0010)

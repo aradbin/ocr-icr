@@ -4,6 +4,7 @@
 |---|---|
 | [Threat model (STRIDE)](threat-model.md) | Approved v1.1 (2026-11-29; v1.0 2026-11-24) |
 | [Internal security review: OWASP ASVS 5.0.0 Level 2](asvs-l2.md) | Reviewed and accepted (2026-11-29); six findings being fixed before Phase 1b |
+| [Vulnerability policy](vulnerability-policy.md) | Decided 2026-11-29: CRITICAL in 7 days, HIGH in 30, CI gates fixable HIGH |
 | [Data-handling procedure for real forms](data-handling.md) | Approved v1.0 (2026-11-24); **[TO FILL]** items need the pilot bank |
 | [ADR 0009: secrets management](../adr/0009-secrets-management.md) | Accepted (2026-11-24) |
 | [ADR 0010: artifact signing](../adr/0010-artifact-signing.md) | Accepted (2026-11-24) |

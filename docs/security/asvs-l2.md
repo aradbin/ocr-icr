@@ -34,10 +34,10 @@
 | V12 Secure Communication | 5 | 2 | 0 | 1 | 1 | 9 |
 | V13 Configuration | 10 | 3 | 0 | 0 | 0 | 13 |
 | V14 Data Protection | 5 | 4 | 0 | 0 | 0 | 9 |
-| V15 Secure Coding and Architecture | 10 | 2 | 1 | 0 | 0 | 13 |
+| V15 Secure Coding and Architecture | 12 | 1 | 0 | 0 | 0 | 13 |
 | V16 Security Logging and Error Handling | 7 | 7 | 0 | 0 | 2 | 16 |
 | V17 WebRTC | 0 | 0 | 0 | 7 | 0 | 7 |
-| **All** | **133** | **35** | **3** | **38** | **44** | **253** |
+| **All** | **135** | **34** | **2** | **38** | **44** | **253** |
 
 ## Findings to act on, by priority
 
@@ -103,7 +103,7 @@ HIGH; blocking cross-field rules still open; concurrent sessions decided later t
     - Our mitigation is that originals are never served back, only re-encoded PNGs.
     - Options: the bank's own antivirus over ICAP before decoding, or ClamAV, which is GPL and so
       needs approval.
-12. **Vulnerability remediation time frames** (V15.1.1, Not met; V15.2.1).
+12. **Vulnerability remediation time frames** (V15.1.1, Not met; V15.2.1). **Decided and done in step 20c:** `docs/security/vulnerability-policy.md`.
     - A policy per severity, and whether HIGH image findings should fail CI (today only fixable
       CRITICAL does).
 13. **Concurrent sessions** (V7.1.2): decided 2026-11-29: unlimited, each listed and revocable (ADR 0026 addendum).
@@ -414,10 +414,10 @@ The only self-contained tokens the app accepts are OIDC ID tokens. Sessions and 
 
 | ID | Requirement (short) | Status | Evidence / gap |
 |---|---|---|---|
-| V15.1.1 | Documented risk-based remediation time frames for components | Not met | No document defines time frames for fixing vulnerable components or updating libraries. Only a per-exception expiry exists (deploy/compose/postgres/trivyignore.yaml). |
+| V15.1.1 | Documented risk-based remediation time frames for components | Met | docs/security/vulnerability-policy.md (decided 2026-11-29): CRITICAL within 7 days, HIGH within 30, MEDIUM and LOW at the monthly update; unfixed findings assessed for reachability; reasoned exceptions expiring within 93 days, checked by tools/ci/check_vuln_exceptions.py (ADR 0011 addendum, step 20c). |
 | V15.1.2 | SBOM maintained; components from trusted repositories | Met | CycloneDX SBOM of the Python lock and Syft SBOMs of all images in CI (.github/workflows/ci.yml); locked hashes (uv.lock, pnpm lockfile); digest-pinned images; docs/licenses.md register (ADR 0011, 0031, 0033). |
 | V15.1.3 | Resource-demanding functionality and defenses documented | Met | ADR 0022 (file limits, decoder isolation), ADR 0037 (rate limits, 5 s query timeout, page cap), ADR 0038 (upload rate, pending-pages quota); pipeline runs async on the job queue (ADR 0034); threat model T01, T05, T29. |
-| V15.2.1 | Components within documented update time frames | Partial | CI fails on known vulnerabilities in locks (OSV-Scanner) and fixable CRITICAL image CVEs (Trivy); Dependabot weekly. Without documented time frames (V15.1.1) compliance cannot be judged; HIGH image findings are not gated. |
+| V15.2.1 | Components within documented update time frames | Met | CI fails on fixable CRITICAL and HIGH in every image (scripts/trivy-gate.sh, including postgres:18) and on any known vulnerability in the lockfiles (OSV-Scanner); a daily watch scans master (.github/workflows/vulnerability-watch.yml); exceptions expire (ADR 0011 addendum, step 20c). |
 | V15.2.2 | Defenses against resource exhaustion implemented | Met | Token-bucket limits (test_rate_limit_per_principal_with_retry_after, test_sign_in_routes_are_rate_limited_per_address); page size cap (test_page_size_is_capped); statement timeout (test_statement_timeout_applied); ingestion/limits.py; decoder memory and PID limits (compose.yaml). |
 | V15.2.3 | Production excludes test, sample and dev functionality | Partial | Images built with --no-dev from backend/src only; dev stack separate (dev.yaml); worker refuses dev-only settings in prod. Gap: the API process accepts pipeline.forms_source directory in prod (api/main.py). |
 | V15.3.1 | Only required subset of fields returned | Met | Explicit Pydantic response models per route (e.g. review_routes.py DocumentFieldOut, change_routes.py ApiClientOut); masked values by class (core/masking.py); secret hashes never returned (test_the_database_holds_no_usable_secret). |
@@ -493,8 +493,6 @@ The only self-contained tokens the app accepts are OIDC ID tokens. Sessions and 
 | V14.1.2 | Partial | Encryption (ADR 0021), masking by class (ADR 0027, core/masking.py), logging (ADR 0012) documented. Retention per class not defined (T53 planned), nor access controls for logs. |
 | V14.2.4 | Partial | Envelope encryption (ADR 0021, test_crypto.py), masking and audited reveal (test_document_mode.py), safe logging (test_pii_canary.py). Retention and verifiable purge are not implemented (Phase 3). |
 | V14.3.1 | Partial | No browser storage used. Sign-out removes only the session query from the TanStack cache (frontend/src/auth/session.ts); no Clear-Site-Data header; cached data not cleared on idle expiry. |
-| V15.1.1 | Not met | No document defines time frames for fixing vulnerable components or updating libraries. Only a per-exception expiry exists (deploy/compose/postgres/trivyignore.yaml). |
-| V15.2.1 | Partial | CI fails on known vulnerabilities in locks (OSV-Scanner) and fixable CRITICAL image CVEs (Trivy); Dependabot weekly. Without documented time frames (V15.1.1) compliance cannot be judged; HIGH image findings are not gated. |
 | V15.2.3 | Partial | Images built with --no-dev from backend/src only; dev stack separate (dev.yaml); worker refuses dev-only settings in prod. Gap: the API process accepts pipeline.forms_source directory in prod (api/main.py). |
 | V16.1.1 | Partial | Formats and content documented in ADR 0012, 0028, 0034 and nginx.conf comments. No inventory stating where each log is stored, who may read it, and how long it is kept. |
 | V16.2.1 | Partial | Audit events hold actor, targets, outcome, request ID, client address, time (ADR 0028, test_events_carry_request_and_client_but_no_values). App log lines carry UTC time, logger and request ID, but the access line has no actor or tenant. |

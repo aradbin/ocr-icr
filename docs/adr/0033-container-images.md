@@ -92,8 +92,9 @@ The human chose **A** on 2026-11-29.
   - the app's entry points import and its CLI runs on a read-only root;
   - the decoder decodes a synthetic page, refuses a corrupt file and stays healthy, with no
     network, a read-only root, no capabilities and a PID limit.
-- **Trivy:** a full report per image (artifact). A **fixable CRITICAL fails the build**;
-  unfixable findings are reported, not blocking.
+- **Trivy:** a full report per image (artifact). A **fixable CRITICAL fails the build**
+  (since step 20c, fixable HIGH too: `scripts/trivy-gate.sh`, ADR 0011 addendum); unfixable
+  findings are reported, not blocking.
 - **Syft:** a CycloneDX SBOM per image (artifact), and `check_image_licenses.py` fails on:
   - any Debian package outside the reviewed base set;
   - any Python package not in `uv.lock` at its locked version;
@@ -272,8 +273,9 @@ traffic between containers crosses a bridge network, and other containers there 
   - the image licence gate does not apply to it, because its Debian userland is the approved
     exception;
   - CI writes its Trivy report and CycloneDX SBOM next to ours, and fails on a fixable CRITICAL
-    as for our images, apart from the recorded exceptions in
-    `deploy/compose/postgres/trivyignore.yaml`. Each is scoped to one file and expires (below).
+    (since step 20c, or HIGH) as for our images, apart from the recorded exceptions in
+    `deploy/compose/postgres/trivyignore.yaml`. Each is scoped and expires (below; the step 20c
+    exceptions are listed in `docs/security/vulnerability-policy.md` §6).
   - Banks that run their own PostgreSQL 18 set `OCRICR_POSTGRES_IMAGE` or point the settings at
     their server.
 

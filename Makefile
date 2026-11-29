@@ -26,6 +26,7 @@ test:
 gates:
 	uv run --frozen python tools/ci/check_licenses.py
 	uv run --frozen python tools/ci/check_media_provenance.py
+	uv run --frozen python tools/ci/check_vuln_exceptions.py
 	uv run --frozen python tools/ci/export_schemas.py --check
 	uv run --frozen python tools/ci/export_openapi.py --check
 	uv run --frozen python tools/ci/export_api_types.py --check
