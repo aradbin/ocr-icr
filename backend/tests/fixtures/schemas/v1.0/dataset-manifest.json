@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0.0",
+  "dataset_id": "example_synthetic",
+  "version": "1.0.0",
+  "provenance": "synthetic",
+  "description": "Tiny synthetic example",
+  "created_at": "2026-01-05T00:00:00Z",
+  "generator": "synthgen --form forms/example --n 3 --seed 1",
+  "items": [
+    {"item_id": "s000001", "split": "train", "group_key": "writer-a", "form_id": "example_bank.mini_aof", "form_version": "1.0.0",
+     "pages": [{"path": "items/s000001/page-1.png", "sha256": "4444444444444444444444444444444444444444444444444444444444444444"}],
+     "ground_truth": {"path": "items/s000001/truth.json", "sha256": "5555555555555555555555555555555555555555555555555555555555555555"}},
+    {"item_id": "s000002", "split": "train", "group_key": "writer-a", "form_id": "example_bank.mini_aof", "form_version": "1.0.0",
+     "pages": [{"path": "items/s000002/page-1.png", "sha256": "6666666666666666666666666666666666666666666666666666666666666666"}],
+     "ground_truth": {"path": "items/s000002/truth.json", "sha256": "7777777777777777777777777777777777777777777777777777777777777777"}},
+    {"item_id": "s000003", "split": "test", "group_key": "writer-b", "form_id": "example_bank.mini_aof", "form_version": "1.0.0",
+     "pages": [{"path": "items/s000003/page-1.png", "sha256": "8888888888888888888888888888888888888888888888888888888888888888"}],
+     "ground_truth": {"path": "items/s000003/truth.json", "sha256": "9999999999999999999999999999999999999999999999999999999999999999"}}
+  ]
+}

@@ -14,7 +14,7 @@ import re
 from typing import Any, Final, Literal, cast
 
 from ocricr.core.ids import TenantId, UserId
-from ocricr.core.schemas.common import SCHEMA_MAJOR_MINOR
+from ocricr.core.schemas.common import SCHEMA_VERSION
 from ocricr.core.schemas.formdef import FormDefinition
 from ocricr.core.schemas.lifecycle import FieldState
 from ocricr.core.schemas.result import (
@@ -23,6 +23,7 @@ from ocricr.core.schemas.result import (
     Classification,
     ComponentRef,
     DocumentResult,
+    ExportRef,
     FieldLocation,
     FieldResult,
     FinalValue,
@@ -30,19 +31,21 @@ from ocricr.core.schemas.result import (
     ImageQuality,
     PageResult,
     Point,
+    Provenance,
     Quad,
     ReviewAction,
     RuleActor,
     StageRun,
     StateChange,
+    ValidationOutcome,
 )
 from ocricr.pipeline.api import CropLocation, DocumentRecord, PageView
 from ocricr.review.api import ActionRecord, FinalField, ReviewRecord
 
-SCHEMA_VERSION: Final = f"{SCHEMA_MAJOR_MINOR}.0"
 _SLUG: Final = re.compile(r"^[a-z][a-z0-9_]*(?:[.\-][a-z0-9_]+)*$")
 _VERSION: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+\-]{0,63}$")
 _MAX_PX: Final = 100_000.0
+_ALIGN_METHODS: Final = frozenset({"corner_marks", "direct", "manual"})
 
 _ACTIONS: Final[dict[tuple[str, str | None], str]] = {
     ("key", None): "key",
@@ -117,9 +120,11 @@ def _page(page: PageView) -> PageResult:
         manual = page.alignment_method == "manual"
         agreement = page.alignment_agreement
         if manual or agreement is not None:
+            method = str(page.alignment_method) if page.alignment_method else None
             alignment = Alignment(
                 quality=1.0 if manual or agreement is None else min(max(agreement, 0.0), 1.0),
                 homography=cast(Any, tuple(float(v) for v in page.homography)),
+                method=cast(Any, method if method in _ALIGN_METHODS else None),
             )
     return PageResult(
         page_id=page.page_id,
@@ -132,6 +137,7 @@ def _page(page: PageView) -> PageResult:
         height_px=r.height,
         quality=quality,
         alignment=alignment,
+        upload_id=r.upload_id,
     )
 
 
@@ -176,6 +182,10 @@ def _field(
         name=name,
         state=FieldState.FINAL,
         location=_location(crop, pages),
+        validations=tuple(
+            ValidationOutcome(validator=slug(w), passed=False, code="confirmed")
+            for w in final.warnings
+        ),
         reviews=tuple(reviews),
         final=FinalValue(
             value=None if final.mark is not None else final.written,
@@ -192,6 +202,8 @@ def build_result(
     record: DocumentRecord,
     review: ReviewRecord | None,
     definition: FormDefinition | None,
+    provenance: Provenance | None = None,
+    exports: tuple[ExportRef, ...] = (),
 ) -> DocumentResult:
     """The document as it is now. Raises ``pydantic.ValidationError`` if the tables disagree
     with the schema (a bug, never input: the caller reports a constant reason)."""
@@ -243,4 +255,6 @@ def build_result(
         fields=tuple(fields),
         stages=stages,
         warnings=tuple(slug(w) for w in review.warnings) if review is not None else (),
+        provenance=provenance,
+        exports=exports,
     )

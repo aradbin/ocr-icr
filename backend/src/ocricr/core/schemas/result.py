@@ -1,4 +1,4 @@
-"""Canonical document result v0.1 (BUILD_PLAN §4.2 item 5).
+"""Canonical document result 1.0 (BUILD_PLAN §4.2 item 5; ADR 0006, frozen at 1.0.0 in Phase 1).
 
 document → pages → fields → values, with confidence at every level, provenance (which component and
 which Form Definition produced what), review history and lifecycle state. Every value is traceable
@@ -14,7 +14,17 @@ from typing import Annotated, Literal, Self
 
 from pydantic import AwareDatetime, Field, model_validator
 
-from ocricr.core.ids import BatchId, DocumentId, PageId, TenantId, UserId
+from ocricr.core.ids import (
+    BatchId,
+    DeliveryId,
+    DestinationId,
+    DocumentId,
+    PageId,
+    SourceId,
+    TenantId,
+    UploadId,
+    UserId,
+)
 from ocricr.core.schemas.common import (
     FieldName,
     NfcText,
@@ -174,8 +184,11 @@ class Classification(StrictModel):
 
 class Alignment(StrictModel):
     quality: Probability
+    """Agreement of the registration; 1.0 for a person's four-corner alignment."""
     homography: tuple[float, float, float, float, float, float, float, float, float]
     """Row-major 3x3 matrix mapping template millimetres to page-image pixels."""
+    method: Literal["corner_marks", "direct", "manual"] | None = None
+    """How the page was aligned (ADR 0024, 0040)."""
 
 
 class ImageQuality(StrictModel):
@@ -200,6 +213,8 @@ class PageResult(StrictModel):
     height_px: Annotated[int, Field(ge=1, le=100_000)]
     quality: ImageQuality | None = None
     alignment: Alignment | None = None
+    upload_id: UploadId | None = None
+    """The file the page came from."""
 
     @model_validator(mode="after")
     def _form_page_iff_role(self) -> Self:
@@ -229,6 +244,24 @@ class StageRun(StrictModel):
         return self
 
 
+class Provenance(StrictModel):
+    """How the document's files arrived (ADR 0038, 0039)."""
+
+    channel: Literal["upload", "api", "watched_folder"]
+    source_id: SourceId | None = None
+    """The watched-folder source, for channel ``watched_folder``."""
+
+
+class ExportRef(StrictModel):
+    """A delivery of this document made before this result was built (ADR 0032)."""
+
+    delivery_id: DeliveryId
+    destination_id: DestinationId
+    delivered_at: AwareDatetime
+    payload_sha256: Sha256Hex
+    """SHA-256 of the bytes delivered: the receipt."""
+
+
 class DocumentResult(StrictModel):
     schema_version: SchemaVersion
     document_id: DocumentId
@@ -244,6 +277,9 @@ class DocumentResult(StrictModel):
     stages: tuple[StageRun, ...] = ()
     warnings: tuple[Slug, ...] = ()
     """Cross-field rules that failed at verification (warnings, not errors; ADR 0030)."""
+    provenance: Provenance | None = None
+    exports: tuple[ExportRef, ...] = ()
+    """Deliveries already made, oldest first. A delivery's own payload never lists itself."""
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

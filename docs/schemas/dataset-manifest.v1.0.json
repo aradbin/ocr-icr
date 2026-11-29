@@ -91,7 +91,7 @@
       "type": "string"
     }
   },
-  "$id": "urn:ocricr:schema:dataset-manifest:0.1",
+  "$id": "urn:ocricr:schema:dataset-manifest:1.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {

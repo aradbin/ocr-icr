@@ -8,8 +8,14 @@ from typing import Annotated, Final
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
-SCHEMA_MAJOR_MINOR: Final = "0.1"
-"""Draft schema line implemented by this code. Documents must declare ``0.1.<patch>``."""
+SCHEMA_MAJOR_MINOR: Final = "1.0"
+"""Schema line implemented by this code (frozen at 1.0.0 in Phase 1, ADR 0006 addendum)."""
+SCHEMA_VERSION: Final = f"{SCHEMA_MAJOR_MINOR}.0"
+"""What this build writes."""
+READABLE_LINES: Final = ("0.1", SCHEMA_MAJOR_MINOR)
+"""What this build reads: 1.0.x, and the 0.1.x draft it froze (1.0 only added to it, so a
+0.1 document is a valid 1.0 document). Published Form Definitions are immutable, so 0.1 stays
+readable for good."""
 
 Slug = Annotated[
     str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*(?:[.\-][a-z0-9_]+)*$", max_length=64)
@@ -50,8 +56,9 @@ NfcText = Annotated[str, AfterValidator(nfc)]
 
 
 def check_schema_version(value: str) -> str:
-    if not re.fullmatch(rf"{re.escape(SCHEMA_MAJOR_MINOR)}\.(0|[1-9]\d*)", value):
-        raise ValueError(f"unsupported schema_version; this build reads {SCHEMA_MAJOR_MINOR}.x")
+    lines = "|".join(re.escape(line) for line in READABLE_LINES)
+    if not re.fullmatch(rf"(?:{lines})\.(0|[1-9]\d*)", value):
+        raise ValueError("unsupported schema_version; this build reads 1.0.x and 0.1.x")
     return value
 
 

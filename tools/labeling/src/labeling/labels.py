@@ -16,6 +16,7 @@ from evalharness.stats import clopper_pearson
 from evalharness.textmetrics import char_errors
 from labeling.models import Bundle, LabelEvent, Marker, Task
 from ocricr.core.ids import DocumentId, PageId, TenantId
+from ocricr.core.schemas.common import SCHEMA_VERSION
 from ocricr.core.schemas.dataset import (
     DatasetItem,
     DatasetManifest,
@@ -228,7 +229,7 @@ def build_dataset(
             DocumentState.VERIFIED,
         ]
         truth = DocumentResult(
-            schema_version="0.1.0",
+            schema_version=SCHEMA_VERSION,
             document_id=DocumentId.new(),
             tenant_id=LABELS_TENANT,
             state=DocumentState.VERIFIED,
@@ -269,7 +270,7 @@ def build_dataset(
         )
     provenance = DatasetProvenance(bundle.provenance)
     manifest = DatasetManifest(
-        schema_version="0.1.0",
+        schema_version=SCHEMA_VERSION,
         dataset_id=dataset_id,
         version=version,
         provenance=provenance,

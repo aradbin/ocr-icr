@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -108,11 +109,19 @@ def test_exported_documents_are_re_sent_only_when_asked(b: Bulk) -> None:
     assert b.env.doc_state(document_id)[0] == "exported"
     nothing = b.propose(destination_id)
     assert (nothing.status_code, nothing.json()["code"]) == (422, "nothing_to_export")
+    b.env.clock.advance(timedelta(minutes=5))
     change = b.propose(destination_id, include_exported=True).json()
     b.approve(change["id"])
     b.env.export(document_id, bulk=ChangeRequestId.parse(change["id"]))
-    assert [d.status for d in b.env.deliveries(document_id)] == ["delivered", "delivered"]
+    first, again = sorted(b.env.deliveries(document_id), key=lambda d: d.created_at)
+    assert (first.status, again.status) == ("delivered", "delivered")
     assert len(files(b.env.folder())) == 2  # a second file: its own delivery ID
+    # The re-sent result references the earlier delivery (schema 1.0 ``exports``).
+    resent = json.loads((b.env.folder() / again.target).read_bytes())
+    assert [e["delivery_id"] for e in resent["exports"]] == [str(first.id)]
+    assert resent["exports"][0]["payload_sha256"] == first.payload_sha256
+    original = json.loads((b.env.folder() / first.target).read_bytes())
+    assert original["exports"] == []
     assert b.env.doc_state(document_id)[0] == "exported"
 
 

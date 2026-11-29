@@ -118,6 +118,16 @@ class _TooLarge(Exception):  # noqa: N818 - internal signal
     pass
 
 
+def batch_provenance(conn: Connection, batch_id: BatchId) -> tuple[Channel, SourceId | None] | None:
+    """(channel, watched-folder source) of a batch, for results (ADR 0006 1.0)."""
+    row = conn.execute(
+        select(ingestion_batches.c.channel, ingestion_batches.c.source_id).where(
+            ingestion_batches.c.id == batch_id
+        )
+    ).one_or_none()
+    return None if row is None else (Channel(row.channel), row.source_id)
+
+
 def _name_context(upload_id: UploadId) -> str:
     return f"ingestion_uploads:{upload_id}:original_name"
 

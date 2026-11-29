@@ -23,6 +23,7 @@ from anonymize.replace import default_config, replace_document
 from evalharness.data import load_form_dirs
 from labeling.export import scan_items
 from ocricr.core.ids import DocumentId, PageId, TenantId
+from ocricr.core.schemas.common import SCHEMA_VERSION
 from ocricr.core.schemas.dataset import DatasetItem, DatasetManifest, DatasetProvenance, FileRef
 from ocricr.core.schemas.lifecycle import DocumentState, FieldState
 from ocricr.core.schemas.result import (
@@ -84,7 +85,7 @@ def _replace(args: argparse.Namespace) -> int:
             DocumentState.VERIFIED,
         ]
         truth = DocumentResult(
-            schema_version="0.1.0",
+            schema_version=SCHEMA_VERSION,
             document_id=DocumentId.new(),
             tenant_id=TENANT,
             state=DocumentState.VERIFIED,
@@ -138,7 +139,7 @@ def _replace(args: argparse.Namespace) -> int:
             "flagged_fields": {str(r.form_page): r.flagged for r in result.reports if r.flagged},
         }
     manifest = DatasetManifest(
-        schema_version="0.1.0",
+        schema_version=SCHEMA_VERSION,
         dataset_id=args.dataset_id,
         version="0.1.0",
         provenance=DatasetProvenance.SYNTHETIC,
