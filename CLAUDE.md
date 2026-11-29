@@ -86,6 +86,7 @@ make images-sign-test          # sign with a throwaway key and verify offline (A
 deploy/compose/stack.sh up     # Tier S stack, TLS on every hop; then `stack.sh tenant CODE NAME`
 deploy/compose/stack-test.sh   # start, check and remove the stack (images tagged :dev)
 make dev-up                    # dev stack: Keycloak (synthetic users), seeded via the API; OCRICR_DEV_S3=1 for SeaweedFS
+deploy/compose/e2e-test.sh     # Playwright end to end on the dev stack (OCRICR_E2E_CHROMIUM=<binary> if preinstalled)
 OCRICR_TEST_PG=postgresql+pg8000://<superuser>@localhost/postgres uv run pytest backend/tests/db
 eval "$(scripts/start-test-s3.sh)"   # local SeaweedFS for the S3 storage tests (ADR 0004)
 scripts/fuzz-decoder.sh [sessions] [runs]   # atheris fuzzing of the intake decoder (ADR 0022)

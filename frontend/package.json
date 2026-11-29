@@ -12,11 +12,12 @@
     "dev": "vite",
     "build": "tsc -p . && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -p .",
+    "typecheck": "tsc -p . && tsc -p tsconfig.e2e.json",
     "lint": "biome check .",
     "fmt": "biome check --write .",
     "test": "vitest run",
-    "check": "biome check . && tsc -p . && vitest run && vite build && node scripts/check-dist.mjs"
+    "check": "biome check . && tsc -p . && tsc -p tsconfig.e2e.json && vitest run && vite build && node scripts/check-dist.mjs",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@tanstack/react-query": "5.107.1",
@@ -28,9 +29,11 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",
+    "@playwright/test": "1.65.1",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.10",
+    "@types/node": "26.6.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",

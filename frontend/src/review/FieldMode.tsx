@@ -239,6 +239,7 @@ function Field({ item, queue, mode = "submit", onUndo, onDone }: FieldProps) {
       ref={surface}
       tabIndex={-1}
       className="field-mode"
+      data-field={detail.field_name /* form metadata, never a value: for end-to-end tests */}
       onKeyDown={onKeyDown}
       onPointerDown={() => timer.current.touch()}
     >

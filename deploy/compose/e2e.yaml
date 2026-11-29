@@ -1,0 +1,57 @@
+# End-to-end test stack (step 19d-2): the development stack plus an observer that receives the
+# webhook and shows the file drops (dev/e2e_observer.py). Used by deploy/compose/e2e-test.sh:
+#
+#   deploy/compose/stack.sh dev-up --e2e   # dev.yaml + e2e.yaml, seeded with the form only
+#
+# Webhooks may reach only webhook-receiver:8446 (export.webhook_allowed_hosts), over TLS verified
+# against the internal CA, exactly as a bank's receiver would be configured.
+
+x-webhooks: &webhooks
+  OCRICR_EXPORT__WEBHOOK_ALLOWED_HOSTS: '["webhook-receiver:8446"]'
+  OCRICR_EXPORT__WEBHOOK_CA_FILE: /run/secrets/ca.crt
+
+services:
+  e2e-observer:
+    image: ocricr-app:${OCRICR_IMAGE_TAG:-dev}
+    entrypoint: ["/opt/venv/bin/python", "/etc/ocricr/e2e_observer.py"]
+    command: []
+    environment:
+      OCRICR_DEV_TENANT: ${OCRICR_DEV_TENANT:?run deploy/compose/stack.sh dev-up --e2e}
+      OCRICR_EXPORT__DROP_ROOT: /var/lib/ocricr/drop
+    secrets: [webhook.crt, webhook.key]
+    volumes:
+      - ./dev/e2e_observer.py:/etc/ocricr/e2e_observer.py:ro
+      - drop:/var/lib/ocricr/drop
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:${OCRICR_E2E_OBSERVER_PORT:-8446}:8446"
+    networks:
+      data:
+        aliases: [webhook-receiver]
+      front: {}
+    healthcheck:
+      test: ["CMD", "/opt/venv/bin/python", "-m", "ocricr.core.probe", "https://127.0.0.1:8446/deliveries",
+             "--pin", "/run/secrets/webhook.crt"]
+      interval: 3s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    restart: unless-stopped
+
+  worker:
+    environment:
+      <<: *webhooks
+    depends_on:
+      e2e-observer: {condition: service_healthy}
+
+  api:
+    environment:
+      <<: *webhooks
+
+secrets:
+  webhook.crt: {file: ./secrets/webhook.crt}
+  webhook.key: {file: ./secrets/webhook.key}

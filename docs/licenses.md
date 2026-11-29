@@ -210,6 +210,10 @@ Testing Library). lightningcss (MPL-2.0) is Vite's CSS minifier, a build tool us
 | @testing-library/dom | MIT | dev | direct | allowed |
 | @testing-library/react | MIT | dev | direct | allowed |
 | @testing-library/user-event | MIT | dev | direct | allowed |
+| @playwright/test | Apache-2.0 | dev | direct (end-to-end test against the development stack, step 19d) | allowed |
+| playwright | Apache-2.0 | dev | @playwright/test | allowed |
+| playwright-core | Apache-2.0 | dev | playwright | allowed |
+| Chromium for Playwright (downloaded in CI by `playwright install chromium`; the session's preinstalled build locally) | BSD-3-Clause and the licences of its bundled components | dev (end-to-end test browser; never shipped) | allowed (dev only) |
 | tinybench | MIT | dev | vitest | allowed |
 | tinyexec | MIT | dev | vitest | allowed |
 | tinyglobby | MIT | build | vite, vitest | allowed |
