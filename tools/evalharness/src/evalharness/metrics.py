@@ -11,12 +11,13 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from evalharness import calibration as cal
+from evalharness import operations as ops
 from evalharness.data import Evaluation, FieldRecord
 from evalharness.stats import clopper_pearson, percentile
 from evalharness.textmetrics import char_errors, word_errors
 from ocricr.core.schemas.formdef import FieldType
 
-REPORT_VERSION = "0.1"
+REPORT_VERSION = "0.2"
 CONFIDENCE = 0.95
 _TEXT_TYPES = {FieldType.CHAR_BOXES, FieldType.TEXT_LINE, FieldType.DATE}
 
@@ -115,6 +116,50 @@ class Timings(Model):
     stages: dict[str, StageTiming]
 
 
+class CornerError(Model):
+    """Worst corner per automatically aligned page against the true homography, in mm."""
+
+    pages: int
+    mean_mm: float
+    p95_mm: float
+    max_mm: float
+    accepted_above_check: int
+    """Accepted pages whose worst corner is off by more than ``check_mm``: possible gate escapes."""
+    check_mm: float = ops.GATE_CHECK_MM
+
+
+class AlignmentReport(Model):
+    """Plan §12.1: identified form pages and how they were aligned."""
+
+    identified_pages: int
+    unidentified_pages: int
+    """Form pages of the truth that no prediction identified (missing predictions included)."""
+    automatic: Rate
+    """Share of identified pages whose automatic alignment passed the quality gate."""
+    manual: Rate
+    not_aligned: Rate
+    automatic_by_form: dict[str, Rate]
+    automatic_by_channel: dict[str, Rate]
+    corner_error: CornerError | None
+    """Only where the truth carries the true homography (synthetic data)."""
+
+
+class SecondsSummary(Model):
+    count: int
+    median_s: float
+    p90_s: float
+
+
+class HandlingReport(Model):
+    """Plan §12.2: active handling time from the review actions."""
+
+    per_document: SecondsSummary
+    per_field_by_type: dict[str, SecondsSummary]
+    actions: dict[str, int]
+    untimed_actions: int
+    """Review actions without a duration (not counted in the times)."""
+
+
 class DatasetInfo(Model):
     dataset_id: str
     version: str
@@ -143,6 +188,8 @@ class Report(Model):
     calibration: dict[str, Calibration]
     """'all' and per criticality level."""
     timings: Timings | None
+    alignment: AlignmentReport | None = None
+    handling: HandlingReport | None = None
     warnings: list[str]
 
 
@@ -273,6 +320,61 @@ def _timings(evaluation: Evaluation) -> Timings | None:
     )
 
 
+def _rate_by(outcomes: list[ops.PageOutcome], key: str) -> dict[str, Rate]:
+    groups: dict[str, list[ops.PageOutcome]] = defaultdict(list)
+    for outcome in outcomes:
+        groups[getattr(outcome, key)].append(outcome)
+    return {
+        k: Rate.of(sum(o.outcome == "automatic" for o in v), len(v))
+        for k, v in sorted(groups.items())
+    }
+
+
+def _alignment(evaluation: Evaluation) -> AlignmentReport | None:
+    outcomes, unidentified = ops.page_outcomes(evaluation.pairs)
+    if not outcomes:
+        return None
+    n = len(outcomes)
+    counts = {kind: sum(o.outcome == kind for o in outcomes) for kind in ("automatic", "manual")}
+    errors = [o.corner_error_mm for o in outcomes if o.corner_error_mm is not None]
+    corner = None
+    if errors:
+        corner = CornerError(
+            pages=len(errors),
+            mean_mm=sum(errors) / len(errors),
+            p95_mm=percentile(errors, 95),
+            max_mm=max(errors),
+            accepted_above_check=sum(e > ops.GATE_CHECK_MM for e in errors),
+        )
+    return AlignmentReport(
+        identified_pages=n,
+        unidentified_pages=unidentified,
+        automatic=Rate.of(counts["automatic"], n),
+        manual=Rate.of(counts["manual"], n),
+        not_aligned=Rate.of(n - counts["automatic"] - counts["manual"], n),
+        automatic_by_form=_rate_by(outcomes, "form_key"),
+        automatic_by_channel=_rate_by(outcomes, "channel"),
+        corner_error=corner,
+    )
+
+
+def _seconds(values: list[float]) -> SecondsSummary:
+    median, p90 = ops.median_p90(values)
+    return SecondsSummary(count=len(values), median_s=median, p90_s=p90)
+
+
+def _handling(evaluation: Evaluation) -> HandlingReport | None:
+    found = ops.durations(evaluation.pairs)
+    if not found.per_document:
+        return None
+    return HandlingReport(
+        per_document=_seconds(found.per_document),
+        per_field_by_type={k: _seconds(v) for k, v in found.by_field_type.items() if v},
+        actions=dict(sorted(found.actions.items())),
+        untimed_actions=found.untimed_actions,
+    )
+
+
 def build_report(evaluation: Evaluation, system: str, created_at: datetime | None = None) -> Report:
     records = evaluation.records
     manifest = evaluation.manifest
@@ -316,5 +418,7 @@ def build_report(evaluation: Evaluation, system: str, created_at: datetime | Non
         targets=target_checks(records),
         calibration=_calibration(records),
         timings=_timings(evaluation),
+        alignment=_alignment(evaluation),
+        handling=_handling(evaluation),
         warnings=warnings,
     )

@@ -52,4 +52,58 @@ def render(report: Report) -> str:
     if len(report.by_edge_case) > 1:
         lines += ["", "## By edge case", "", head, rule]
         lines += [_row(k, g) for k, g in report.by_edge_case.items()]
+    lines += _alignment(report) + _handling(report)
     return "\n".join(lines) + "\n"
+
+
+def _alignment(report: Report) -> list[str]:
+    a = report.alignment
+    if a is None:
+        return []
+    lines = [
+        "",
+        "## Alignment (plan §12.1)",
+        "",
+        f"Identified form pages: {a.identified_pages} | not identified: {a.unidentified_pages}",
+        "",
+        "| Scope | Automatic alignment passed the gate |",
+        "|---|---|",
+        f"| **all pages** | {pct(a.automatic)} |",
+        *(f"| form: {k} | {pct(r)} |" for k, r in a.automatic_by_form.items()),
+        *(f"| channel: {k} | {pct(r)} |" for k, r in a.automatic_by_channel.items()),
+        "",
+        f"Manual alignment: {pct(a.manual)} | not aligned: {pct(a.not_aligned)}",
+    ]
+    c = a.corner_error
+    if c is not None:
+        lines += [
+            "",
+            f"Corner error against the true homography ({c.pages} pages): mean "
+            f"{c.mean_mm:.2f} mm, p95 {c.p95_mm:.2f} mm, max {c.max_mm:.2f} mm; "
+            f"accepted pages above {c.check_mm:.1f} mm: {c.accepted_above_check}",
+        ]
+    return lines
+
+
+def _handling(report: Report) -> list[str]:
+    h = report.handling
+    if h is None:
+        return []
+    return [
+        "",
+        "## Handling time (plan §12.2; active seconds from the review actions)",
+        "",
+        "| Scope | Count | Median (s) | p90 (s) |",
+        "|---|---|---|---|",
+        f"| **per document** | {h.per_document.count} | {h.per_document.median_s:.1f} | "
+        f"{h.per_document.p90_s:.1f} |",
+        *(
+            f"| per field: {k} | {v.count} | {v.median_s:.1f} | {v.p90_s:.1f} |"
+            for k, v in h.per_field_by_type.items()
+        ),
+        "",
+        "Review actions: "
+        + ", ".join(f"{k} {v}" for k, v in h.actions.items())
+        + f" | without a duration: {h.untimed_actions}. "
+        "Supervisors' exception handling is not part of the document result.",
+    ]
