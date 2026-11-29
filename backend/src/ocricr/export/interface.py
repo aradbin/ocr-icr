@@ -12,7 +12,7 @@ Exporters never log payloads, file names built from them, or remote error messag
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
 
 from ocricr.admin.api import DestinationView
@@ -40,6 +40,8 @@ class Delivery:
     """The idempotency key: the same delivery repeated carries the same ID."""
     document_id: DocumentId
     destination: DestinationView
+    signing_key: bytes | None = field(default=None, repr=False)
+    """The destination's webhook signing secret, out of its seal; never logged."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,11 +53,15 @@ class Receipt:
 
 
 class DeliveryError(Exception):
-    def __init__(self, reason: SafeStr, *, retryable: bool) -> None:
+    def __init__(
+        self, reason: SafeStr, *, retryable: bool, response_status: int | None = None
+    ) -> None:
         if not isinstance(reason, SafeStr):
             raise TypeError("delivery failure reasons must be SafeStr codes")
         super().__init__(str(reason))
         self.reason, self.retryable = reason, retryable
+        self.response_status = response_status
+        """The receiver's HTTP status when it answered with a refusal (kept in the receipt)."""
 
 
 @runtime_checkable

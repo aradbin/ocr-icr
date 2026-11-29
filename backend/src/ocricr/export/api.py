@@ -9,9 +9,11 @@ from ocricr.export.formats import FIXED_COLUMNS, FormatError, to_csv, to_json
 from ocricr.export.interface import Delivery, DeliveryError, Exporter, Payload, Receipt
 from ocricr.export.receipts import DeliveryView, deliveries
 from ocricr.export.results import build_result
+from ocricr.export.webhook import SIGNATURE_HEADER, WebhookExporter, sign
 
 __all__ = [
     "FIXED_COLUMNS",
+    "SIGNATURE_HEADER",
     "Delivery",
     "DeliveryError",
     "DeliveryView",
@@ -22,9 +24,11 @@ __all__ = [
     "Payload",
     "Receipt",
     "Results",
+    "WebhookExporter",
     "build_result",
     "deliveries",
     "render",
+    "sign",
     "to_csv",
     "to_json",
 ]

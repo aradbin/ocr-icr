@@ -22,6 +22,7 @@ from ocricr.admin.api import (
     FormRegistry,
     RegistryDefinitions,
     SourceRegistry,
+    WebhookSecrets,
     change_kinds,
 )
 from ocricr.api import db, health, problems
@@ -82,6 +83,8 @@ class ApiConfig:
     clock: Clock = field(default_factory=SystemClock)
     reauth_window: timedelta = timedelta(minutes=5)
     """Approving changes and other sensitive actions need a sign-in this recent (ADR 0026)."""
+    webhook_hosts: tuple[str, ...] = ()
+    """``export.webhook_allowed_hosts``: the only hosts webhook destinations may name."""
 
 
 def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
@@ -106,7 +109,9 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
     app.state.forms = FormRegistry(config.store) if config.store is not None else None
     engine = config.engine
     app.state.changes = (
-        ChangeRequests(engine, config.clock, config.audit, change_kinds(config.cipher))
+        ChangeRequests(
+            engine, config.clock, config.audit, change_kinds(config.cipher, config.webhook_hosts)
+        )
         if engine is not None
         else None
     )
@@ -127,6 +132,11 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
         else None
     )
     app.state.sources = SourceRegistry(engine) if engine is not None else None
+    app.state.webhook_secrets = (
+        WebhookSecrets(engine, config.cipher, config.clock, config.audit)
+        if engine is not None and config.cipher is not None
+        else None
+    )
     app.state.review = app.state.supervision = app.state.documents = None
     if engine is not None and config.store is not None and config.cipher is not None:
         definitions = config.definitions or RegistryDefinitions(engine, FormRegistry(config.store))

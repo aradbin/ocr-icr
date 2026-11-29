@@ -365,6 +365,50 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/change-requests/destination-rotate-secret": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    post: operations["propose_destination_rotate_secret_api_v1_change_requests_destination_rotate_secret_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/change-requests/destination-rotate-secret/{change_id}/approve": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    post: operations["approve_destination_rotate_secret_api_v1_change_requests_destination_rotate_secret__change_id__approve_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/change-requests/destination-rotate-secret/{change_id}/reject": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    post: operations["reject_destination_rotate_secret_api_v1_change_requests_destination_rotate_secret__change_id__reject_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/change-requests/destination-rotate-secret/{change_id}/withdraw": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    post: operations["withdraw_destination_rotate_secret_api_v1_change_requests_destination_rotate_secret__change_id__withdraw_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/change-requests/destination-update": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     get?: never;
@@ -678,6 +722,17 @@ export interface paths {
     get: operations["list_export_destinations_api_v1_export_destinations_get"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/export-destinations/{destination_id}/secret": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    post: operations["pick_up_webhook_secret_api_v1_export_destinations__destination_id__secret_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1147,10 +1202,12 @@ export interface components {
       folder?: string | null;
       form_id?: string | null;
       format?: "json" | "csv";
-      kind?: "file_drop";
+      kind?: "file_drop" | "webhook";
+      mutual_tls?: boolean;
       name: string;
       reason: string;
       required?: boolean;
+      url?: string | null;
     };
     DestinationDisableProposal: {
       destination_id: string;
@@ -1165,10 +1222,17 @@ export interface components {
       format: string;
       id: string;
       kind: string;
+      mutual_tls: boolean;
       name: string;
       required: boolean;
+      secret_pickup_until: string | null;
       status: string;
       updated_at: string;
+      url: string | null;
+    };
+    DestinationRotateSecretProposal: {
+      destination_id: string;
+      reason: string;
     };
     DestinationUpdateProposal: {
       csv_columns?: string[];
@@ -1177,10 +1241,12 @@ export interface components {
       folder?: string | null;
       form_id?: string | null;
       format?: "json" | "csv";
-      kind?: "file_drop";
+      kind?: "file_drop" | "webhook";
+      mutual_tls?: boolean;
       name: string;
       reason: string;
       required?: boolean;
+      url?: string | null;
     };
     DocumentFieldOut: {
       label: string;
@@ -1428,6 +1494,9 @@ export interface components {
       status: components["schemas"]["UploadStatus"];
     };
     UploadStatus: "received" | "accepted" | "decoded" | "rejected" | "failed";
+    WebhookSecretOut: {
+      secret: string;
+    };
     ocricr__api__change_routes__Decision: {
       note: string;
     };
@@ -1788,6 +1857,67 @@ export interface operations {
     };
   };
   approve_destination_disable_api_v1_change_requests_destination_disable__change_id__approve_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        change_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["ChangeRequestOut"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  approve_destination_rotate_secret_api_v1_change_requests_destination_rotate_secret__change_id__approve_post: {
     parameters: {
       query?: never;
       header?: never;
@@ -4120,6 +4250,67 @@ export interface operations {
       };
     };
   };
+  pick_up_webhook_secret_api_v1_export_destinations__destination_id__secret_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        destination_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["WebhookSecretOut"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
   prioritize_api_v1_supervision_documents__document_id__priority_post: {
     parameters: {
       query?: never;
@@ -4447,6 +4638,69 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["DestinationDisableProposal"];
+      };
+    };
+    responses: {
+      201: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["ChangeRequestOut"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  propose_destination_rotate_secret_api_v1_change_requests_destination_rotate_secret_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DestinationRotateSecretProposal"];
       };
     };
     responses: {
@@ -5163,6 +5417,71 @@ export interface operations {
     };
   };
   reject_destination_disable_api_v1_change_requests_destination_disable__change_id__reject_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        change_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ocricr__api__change_routes__Decision"];
+      };
+    };
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["ChangeRequestOut"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  reject_destination_rotate_secret_api_v1_change_requests_destination_rotate_secret__change_id__reject_post: {
     parameters: {
       query?: never;
       header?: never;
@@ -6737,6 +7056,67 @@ export interface operations {
     };
   };
   withdraw_destination_disable_api_v1_change_requests_destination_disable__change_id__withdraw_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        change_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["ChangeRequestOut"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  withdraw_destination_rotate_secret_api_v1_change_requests_destination_rotate_secret__change_id__withdraw_post: {
     parameters: {
       query?: never;
       header?: never;

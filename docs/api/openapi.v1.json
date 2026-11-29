@@ -803,10 +803,18 @@
             "type": "string"
           },
           "kind": {
-            "const": "file_drop",
             "default": "file_drop",
+            "enum": [
+              "file_drop",
+              "webhook"
+            ],
             "title": "Kind",
             "type": "string"
+          },
+          "mutual_tls": {
+            "default": false,
+            "title": "Mutual Tls",
+            "type": "boolean"
           },
           "name": {
             "maxLength": 100,
@@ -825,6 +833,19 @@
             "default": true,
             "title": "Required",
             "type": "boolean"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
           }
         },
         "required": [
@@ -908,6 +929,10 @@
             "title": "Kind",
             "type": "string"
           },
+          "mutual_tls": {
+            "title": "Mutual Tls",
+            "type": "boolean"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -915,6 +940,18 @@
           "required": {
             "title": "Required",
             "type": "boolean"
+          },
+          "secret_pickup_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret Pickup Until"
           },
           "status": {
             "title": "Status",
@@ -924,6 +961,17 @@
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
           }
         },
         "required": [
@@ -936,11 +984,36 @@
           "folder",
           "csv_columns",
           "csv_dialect",
+          "url",
+          "mutual_tls",
+          "secret_pickup_until",
           "status",
           "created_at",
           "updated_at"
         ],
         "title": "DestinationOut",
+        "type": "object"
+      },
+      "DestinationRotateSecretProposal": {
+        "additionalProperties": false,
+        "properties": {
+          "destination_id": {
+            "pattern": "^dst_[0-9a-f]{32}$",
+            "title": "Destination Id",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "destination_id",
+          "reason"
+        ],
+        "title": "DestinationRotateSecretProposal",
         "type": "object"
       },
       "DestinationUpdateProposal": {
@@ -1005,10 +1078,18 @@
             "type": "string"
           },
           "kind": {
-            "const": "file_drop",
             "default": "file_drop",
+            "enum": [
+              "file_drop",
+              "webhook"
+            ],
             "title": "Kind",
             "type": "string"
+          },
+          "mutual_tls": {
+            "default": false,
+            "title": "Mutual Tls",
+            "type": "boolean"
           },
           "name": {
             "maxLength": 100,
@@ -1027,6 +1108,19 @@
             "default": true,
             "title": "Required",
             "type": "boolean"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
           }
         },
         "required": [
@@ -2592,6 +2686,19 @@
         ],
         "title": "UploadStatus",
         "type": "string"
+      },
+      "WebhookSecretOut": {
+        "properties": {
+          "secret": {
+            "title": "Secret",
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret"
+        ],
+        "title": "WebhookSecretOut",
+        "type": "object"
       },
       "ocricr__api__change_routes__Decision": {
         "additionalProperties": false,
@@ -6216,6 +6323,407 @@
         ]
       }
     },
+    "/api/v1/change-requests/destination-rotate-secret": {
+      "post": {
+        "operationId": "propose_destination_rotate_secret_api_v1_change_requests_destination_rotate_secret_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DestinationRotateSecretProposal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Missing permission"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Invalid request (field paths and error types only, never values)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Rate limited; see Retry-After"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Internal error; quote the request ID"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Query timeout or dependency unavailable"
+          }
+        },
+        "summary": "Propose Destination Rotate Secret",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/api/v1/change-requests/destination-rotate-secret/{change_id}/approve": {
+      "post": {
+        "operationId": "approve_destination_rotate_secret_api_v1_change_requests_destination_rotate_secret__change_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "title": "Change Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Missing permission"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Invalid request (field paths and error types only, never values)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Rate limited; see Retry-After"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Internal error; quote the request ID"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Query timeout or dependency unavailable"
+          }
+        },
+        "summary": "Approve Destination Rotate Secret",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/api/v1/change-requests/destination-rotate-secret/{change_id}/reject": {
+      "post": {
+        "operationId": "reject_destination_rotate_secret_api_v1_change_requests_destination_rotate_secret__change_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "title": "Change Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ocricr__api__change_routes__Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Missing permission"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Invalid request (field paths and error types only, never values)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Rate limited; see Retry-After"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Internal error; quote the request ID"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Query timeout or dependency unavailable"
+          }
+        },
+        "summary": "Reject Destination Rotate Secret",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/api/v1/change-requests/destination-rotate-secret/{change_id}/withdraw": {
+      "post": {
+        "operationId": "withdraw_destination_rotate_secret_api_v1_change_requests_destination_rotate_secret__change_id__withdraw_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "title": "Change Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Missing permission"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Invalid request (field paths and error types only, never values)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Rate limited; see Retry-After"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Internal error; quote the request ID"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Query timeout or dependency unavailable"
+          }
+        },
+        "summary": "Withdraw Destination Rotate Secret",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
     "/api/v1/change-requests/destination-update": {
       "post": {
         "operationId": "propose_destination_update_api_v1_change_requests_destination_update_post",
@@ -9111,6 +9619,105 @@
           }
         },
         "summary": "List Export Destinations",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/api/v1/export-destinations/{destination_id}/secret": {
+      "post": {
+        "description": "The signing secret of a webhook created or rotated by a change request: only for the\nmaker of that request, once, within 24 hours, after a recent sign-in.",
+        "operationId": "pick_up_webhook_secret_api_v1_export_destinations__destination_id__secret_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "destination_id",
+            "required": true,
+            "schema": {
+              "title": "Destination Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSecretOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Missing permission"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Invalid request (field paths and error types only, never values)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Rate limited; see Retry-After"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Internal error; quote the request ID"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Query timeout or dependency unavailable"
+          }
+        },
+        "summary": "Pick Up Webhook Secret",
         "tags": [
           "exports"
         ]

@@ -21,7 +21,7 @@ made are not repeated.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Final
 
 from prometheus_client import CollectorRegistry, Counter
@@ -29,7 +29,7 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from ocricr.admin.api import DestinationRegistry, DestinationView
+from ocricr.admin.api import DestinationRegistry, DestinationView, signing_key
 from ocricr.core.audit import ActorKind, AuditEvent, AuditLog, AuditType, Outcome
 from ocricr.core.clock import Clock
 from ocricr.core.crypto import ValueCipher
@@ -110,6 +110,7 @@ class _Planned:
     destination: DestinationView
     required: bool
     status: str
+    signing_key: bytes | None = field(default=None, repr=False)
 
 
 def render(
@@ -226,7 +227,12 @@ class ExportHandler(DocumentFailureRouting):
                         .values(status="cancelled", reason="destination_disabled", updated_at=now)
                     )
                 continue
-            planned.append(_Planned(r.id, destination, r.required, r.status))
+            key = None
+            if destination.kind == "webhook" and r.status in ("pending", "failed"):
+                key = signing_key(
+                    conn, self.results.cipher, require_tenant(), destination.destination_id
+                )
+            planned.append(_Planned(r.id, destination, r.required, r.status, key))
         return planned
 
     def _payload(
@@ -263,7 +269,9 @@ class ExportHandler(DocumentFailureRouting):
             exporter = self.exporters.get(destination.kind)
             if exporter is None:
                 raise DeliveryError(SafeStr("exporter_unavailable"), retryable=False)
-            delivery = Delivery(tenant, item.delivery_id, document_id, destination)
+            delivery = Delivery(
+                tenant, item.delivery_id, document_id, destination, item.signing_key
+            )
             receipt = exporter.deliver(delivery, payload)
         except DeliveryError as exc:
             self._failed(item, exc, payload)
@@ -335,6 +343,7 @@ class ExportHandler(DocumentFailureRouting):
                     format=item.destination.format,
                     payload_sha256=None if payload is None else payload.sha256,
                     payload_bytes=None if payload is None else len(payload.body),
+                    response_status=failure.response_status,
                     reason=str(failure.reason),
                     updated_at=now,
                 )

@@ -218,3 +218,130 @@ This ADR covers the parts every destination shares, and the file drop. These nee
   A bulk export (17c, maker-checker, T42) delivers them later.
 - **Volume:** each document's result is built once per job and rendered once per format. At
   pilot volumes that is cheap next to keying.
+
+## Addendum: webhooks (step 17b, 2026-11-29)
+
+### Context
+
+Plan §5.15 asks for HTTPS only, allowlisted hosts, no redirects, optional mutual TLS, an
+HMAC-SHA256 signature over the timestamp and body, an idempotency key equal to the delivery ID,
+and retries with backoff through the queue (T40, T41). Three things needed deciding:
+
+- who controls the allowlist;
+- whether to sign with a shared secret or a key pair;
+- how the receiver gets the secret.
+
+### Options
+
+1. **Allowlist:**
+   - (a) per destination, in the change request;
+   - (b) in the installation's settings.
+
+   With (a), two config admins together could send data to any host. **(b)**:
+   `export.webhook_allowed_hosts` is set by whoever installs and operates the platform, outside
+   the API. It is checked when a destination is proposed and again at every delivery, so
+   removing a host stops deliveries at once. Entries are `host` (any port) or `host:port`.
+2. **Signature:**
+   - (a) HMAC-SHA256 with a per-destination secret;
+   - (b) an asymmetric signature (Ed25519) with the installation's key.
+
+   (b) spares the receiver a secret, but needs our key's distribution and rotation, and gives
+   no extra protection while TLS already authenticates us to the receiver (and mutual TLS, both
+   ways). **(a)** is what receivers commonly support. Each destination has its own secret, so one
+   leaked secret affects one receiver.
+3. **Secret handover:**
+   - (a) the config admin types a secret into the proposal;
+   - (b) we generate it on approval, sealed, and the maker picks it up once.
+
+   (a) puts the secret in the change request's payload and in the checker's view. **(b)** works
+   like API client tokens (ADR 0038): the secret is generated on approval, sealed with
+   `ValueCipher` (kept, because every signature needs it), and shown once, within 24 hours, to
+   the maker of the approving request, after a recent sign-in.
+
+### Decision
+
+- **Destination settings:**
+  - `kind: webhook`, with an `https` URL (no credentials, no fragment, no spaces; a valid port);
+  - `mutual_tls` (default false);
+  - no folder.
+  - The kind cannot change after creation.
+  - Change type `destination_rotate_secret` issues a new secret; the old one stops at once.
+- **Pickup:** `POST /api/v1/export-destinations/{id}/secret` (`config.propose`) returns the
+  secret once, with `Cache-Control: no-store`, and appends `admin.webhook_secret_picked_up`.
+  - Anyone but the maker gets 403;
+  - a second pickup gets 410 `secret_already_picked_up`;
+  - a pickup after 24 hours gets 410 `secret_pickup_expired`;
+  - a sign-in older than 5 minutes gets 401 `reauthentication_required`.
+- **Installation settings:**
+  - `export.webhook_allowed_hosts`;
+  - `export.webhook_ca_file`: the bank's CA bundle, else the system store; never a bundled
+    list;
+  - `export.webhook_client_cert_file` and `webhook_client_key_file` for mutual TLS (both or
+    neither);
+  - `export.webhook_timeout_seconds` (default 10).
+- **The request:** `POST` of the payload (JSON or CSV) over TLS 1.2 or later, with no proxy and
+  no redirects followed.
+  - **Headers:**
+    - `Content-Type`;
+    - `Idempotency-Key` and `X-Ocricr-Delivery`: the delivery ID, the same on every repeat;
+    - `X-Ocricr-Document`;
+    - `X-Ocricr-Content-Sha256`;
+    - `X-Ocricr-Signature: t=<unix seconds>,v1=<hex>`.
+  - **Signature:** `v1` is the HMAC-SHA256, keyed with the secret's UTF-8 bytes, over
+    `"<t>.<delivery id>." + body`.
+  - **What the receiver does:**
+    - recompute `v1` and compare in constant time;
+    - refuse a `t` far from its clock (we suggest 5 minutes);
+    - treat a repeated `Idempotency-Key` as the same delivery.
+- **Outcomes:**
+  - 2xx: delivered;
+  - 408, 429, 5xx, timeouts, refused connections and TLS failures: retried;
+  - 3xx (`webhook_redirect_refused`) and other 4xx (`webhook_rejected`): refused for good;
+  - a URL whose host is no longer allowlisted: `webhook_host_not_allowed`, refused for good;
+  - `mutual_tls` without the client certificate configured: `client_certificate_unset`,
+    refused for good.
+- **What we keep:** the receiver's status is stored in the receipt, also for failures. At most
+  64 KiB of its response is read and discarded; nothing it says is stored or logged.
+- **The receipt's target** is the URL without its query.
+
+### Evidence
+
+- **`backend/tests/export/test_webhook.py`**, against a local HTTPS receiver with throwaway
+  certificates:
+  - the exporter contract (repeat harmless by idempotency key);
+  - the signature verified the way a receiver does;
+  - every header;
+  - a 307 not followed (one request);
+  - seven statuses classified;
+  - a certificate from another authority refused before any request;
+  - mutual TLS: refused without the client certificate, delivered with it, and
+    `client_certificate_unset`;
+  - the allowlist at delivery (empty, other host, other port, exact `host:port`);
+  - a timeout;
+  - a closed port;
+  - a stored `http` URL never called;
+  - seven bad URLs refused.
+- **`backend/tests/db/test_webhooks.py`**, on PostgreSQL:
+  - the secret goes once to the maker:
+    - the checker gets 403;
+    - a stale sign-in gets 401;
+    - a second pickup gets 410;
+    - the pickup is audited;
+  - expiry after 24 hours;
+  - a verified document posted, its signature verified with the picked-up secret, the receipt
+    with status 200 and the body's SHA-256, then `exported`;
+  - a 503 kept in the receipt and retried with the same idempotency key and body;
+  - rotation: the new secret signs and the old one no longer does;
+  - settings checked: `http` URL, host not allowlisted, folder on a webhook, missing URL,
+    mutual TLS on a file drop, rotation of a file drop, kind change;
+  - another tenant gets 404 on the pickup and the three decision routes.
+- **The migration** (0023) downgrades by removing webhook destinations (receipts stay).
+
+### Consequences
+
+- **Installation:** the bank's network team allowlists each receiver host in the settings, and
+  the firewall should allow only those hosts from the worker (defence in depth). The
+  installation guide (step 18) documents the receiver's checks, with a code sample.
+- **Rotation has no overlap:** the receiver must switch to the new secret when the maker hands
+  it over, and deliveries in between are refused and retried. If banks need an overlap, a
+  second, temporary signature header can be added later.

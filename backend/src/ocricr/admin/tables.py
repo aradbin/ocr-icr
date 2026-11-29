@@ -236,11 +236,21 @@ admin_export_destinations = Table(
     Column("changed_by", TypedId(ChangeRequestId), nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
-    CheckConstraint("kind IN ('file_drop')", name="kind"),
+    Column("url", String(2000)),
+    Column("mutual_tls", Boolean, nullable=False, server_default="false"),
+    Column("signing_secret", LargeBinary),
+    Column("secret_issued_by", TypedId(ChangeRequestId)),
+    Column("secret_retrievable_until", DateTime(timezone=True)),
+    CheckConstraint("kind IN ('file_drop', 'webhook')", name="kind"),
     CheckConstraint("format IN ('json', 'csv')", name="format"),
     CheckConstraint("csv_dialect IN ('plain', 'excel')", name="csv_dialect"),
     CheckConstraint("status IN ('active', 'disabled')", name="status"),
     CheckConstraint("kind <> 'file_drop' OR folder IS NOT NULL", name="folder"),
+    CheckConstraint(
+        "(kind = 'webhook') = (url IS NOT NULL)"
+        " AND (kind <> 'webhook' OR (signing_secret IS NOT NULL AND secret_issued_by IS NOT NULL))",
+        name="webhook",
+    ),
     Index(
         "ix_admin_export_destinations_active_name",
         "tenant_id",
