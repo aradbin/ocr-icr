@@ -8,5 +8,10 @@
 !backend/src/
 !backend/migrations/
 !tools/*/pyproject.toml
+!scripts/install-node.sh
+!frontend/
+frontend/node_modules
+frontend/dist
+!deploy/web/
 **/__pycache__
 **/*.pyc

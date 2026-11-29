@@ -24,6 +24,9 @@ public-domain dedication (`blessing`) and X11 (ncurses), besides licences alread
 `base-files` and `netbase` (GPL-2 data files, no programs). Berkeley DB 6 (AGPL-3.0, in `_dbm`) and
 Tcl/Tk are removed from the build before it ships. `tools/ci/check_image_licenses.py` fails on any
 image package outside this review.
+**Approved 2026-11-29 (ADR 0033 addendum):** nginx (BSD-2-Clause) with PCRE2 (BSD-3-Clause) and libcrypt
+(LGPL-2.1 system library, unmodified) in the web image; the official `postgres:18` image in the Tier S
+stack, as an exception to the no-shell rule for that one image.
 Anything else needs explicit human approval, recorded in the *Status* column with the date.
 
 **Scope values:** `runtime` (shipped in a product image or installer), `dev` (development and CI only,
@@ -237,6 +240,8 @@ Testing Library). lightningcss (MPL-2.0) is Vite's CSS minifier, a build tool us
 | CPython 3.13 | PSF-2.0 | runtime | allowed |
 | CPython 3.13.14 standalone build (`python-build-standalone` 20260718, as installed by uv 0.11.32) in the images: PSF-2.0; statically bundles OpenSSL 3.5 (Apache-2.0), libffi (MIT), libedit (BSD-3-Clause; the `readline` module), ncurses 6.5 (X11), SQLite (blessing), xz (0BSD), zlib (Zlib), bzip2 (bzip2-1.0.6), mpdecimal (BSD-2-Clause), expat (MIT), libuuid (BSD-3-Clause), HACL* (MIT OR Apache-2.0). **Removed before shipping:** `_dbm` (Berkeley DB 6.0, AGPL-3.0), `tkinter` with Tcl/Tk and libX11, pip, ensurepip | PSF-2.0 and the bundled licences listed | runtime (app and decoder images) | approved 2026-11-29 (ADR 0033) |
 | Distroless `cc-debian13` base image (gcr.io/distroless/cc-debian13:nonroot, digest-pinned): glibc (LGPL-2.1), GCC runtime (GCC exception), OpenSSL 3 (Apache-2.0), zlib, zstd (BSD), CA certificates (MPL-2.0 data), `base-files`/`netbase` (GPL-2 data), tzdata, media-types. No shell, no package manager | as listed | runtime (base of the app and decoder images) | approved 2026-11-29 (ADR 0033) |
+| nginx 1.26.3 (Debian 13 package `nginx`, `nginx-common`) with libpcre2-8 10.46 (PCRE2) and libcrypt1 4.4.38 (libxcrypt), copied onto the distroless base; no shell | BSD-2-Clause (nginx); BSD-3-Clause (PCRE2); LGPL-2.1 (libxcrypt, an unmodified, dynamically linked system library) | runtime (web image) | approved 2026-11-29 (ADR 0033 addendum) |
+| Debian 13 slim build image (`mirror.gcr.io/library/debian:trixie-slim`, digest-pinned) | Debian userland (GPL and others) | build (web image build stages only; nothing of it ships) | allowed (build only, ADR 0033) |
 | uv 0.11.32 container image (`ghcr.io/astral-sh/uv:0.11.32-trixie-slim`, Debian 13 slim) | MIT OR Apache-2.0; Debian userland (GPL) | build (image build stages only; nothing of it ships) | allowed (build only, ADR 0033) |
 | PostgreSQL 18 (target), 19 (also tested) | PostgreSQL | runtime (database server; CI service containers) | allowed |
 | SeaweedFS 4.55 (open-source edition; the separate enterprise edition is not used) | Apache-2.0 | runtime at Tier M/L where the bank has no S3 (ADR 0004); dev (CI test server) | allowed |

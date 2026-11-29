@@ -130,3 +130,85 @@ by digest, all Apache-2.0.
   re-checked against `docs/licenses.md` when the pin moves.
 - **Not covered here:** the web image (nginx with the built SPA), internal TLS and the Compose
   stack are step 18b. The installer's offline verification is Phase 3, using the flags tested here.
+
+## Addendum: the web image (step 18b, 2026-11-29)
+
+### Context
+
+The web image serves the built SPA and proxies `/api/` to the API, with TLS, the strict CSP and
+the other security headers, and upload size and timeout limits. The official nginx image ships a
+shell and GPL userland, which the base approval (§2 item 3d) excludes.
+
+### Options
+
+Weighed with the human on 2026-11-29:
+
+1. **nginx copied onto the distroless base** (chosen by the human):
+   - for: nginx is the plan's choice, and the one bank operations teams and auditors know
+     (hardening guides, CIS benchmarks);
+   - against: it needs two libraries beyond the base: PCRE2 (BSD-3-Clause) and libcrypt
+     (libxcrypt, LGPL-2.1, an unmodified system library like glibc).
+2. **Caddy** (Apache-2.0, one static Go binary on distroless static):
+   - for: memory-safe, with the simplest licence position;
+   - against: it is less familiar to bank teams, and its default automatic internet HTTPS would
+     have to be switched off, or it breaks "nothing leaves the premises".
+
+### Decision
+
+- **What ships** (`web` target):
+  - nginx 1.26.3 from Debian 13, pinned to `1.26.3-3+deb13u11`;
+  - its `mime.types`, PCRE2 and libcrypt, with their dpkg records and copyright files, so SBOMs
+    and the licence gate see them;
+  - the SPA, built in the image from the lockfile with the Node and pnpm pinned in
+    `scripts/install-node.sh`, and checked by `check-dist.mjs`.
+
+  The Debian build stage is not shipped. `tools/ci/check_image_licenses.py` now accepts exactly
+  these four packages and the nginx binary.
+- **nginx configuration** (`deploy/web/nginx.conf`):
+  - **TLS:** only on 8443, TLS 1.2 or later with forward-secret AEAD ciphers and no session
+    tickets. The certificate and key are mounted at `/run/secrets/tls.crt` and `tls.key`.
+  - **Runtime:** UID 65532 on a read-only root, with every temporary path, the PID file and the
+    caches on the `/tmp` tmpfs.
+  - **Hidden version:** the server version is not sent.
+  - **Access logs:** they carry no query strings (rule 5).
+  - **Uploads:** `client_max_body_size` is the 500 MB hard cap, the API enforcing the tenant's
+    lower limit. Bodies stream through to the API (`proxy_request_buffering off`).
+  - **`/api/`:** proxied with `X-Forwarded-For` and `X-Forwarded-Proto: https`. The API keeps
+    its own headers and nginx adds only HSTS.
+  - **SPA:** client routes fall back to `index.html` (`no-cache`); `/assets/` are cached as
+    immutable, and a missing asset is 404.
+- **Security headers** (`deploy/web/security-headers.conf`): the CSP, `nosniff`,
+  `X-Frame-Options: DENY`, `no-referrer`, the two cross-origin policies, a restrictive
+  `Permissions-Policy` and HSTS. A frontend test fails unless the CSP there equals
+  `CONTENT_SECURITY_POLICY` in `frontend/src/security/csp.ts`.
+
+### The Tier S database (for step 18c)
+
+The human chose on 2026-11-29 to **ship the official `postgres:18` image** in the single-server
+stack, as an approved exception to the no-shell rule for that one image:
+
+- PostgreSQL itself is under the PostgreSQL licence;
+- the image's Debian userland includes bash and other GPL tools.
+
+The image is pinned by digest and scanned like ours. The licence gate's reviewed set for it is
+defined with the stack in 18c. Banks that run their own PostgreSQL 18 point the stack at it
+instead.
+
+### Evidence
+
+- **`deploy/images/smoke_web.py`**, run against the built image as production runs it (read-only
+  root, tmpfs `/tmp`, all capabilities dropped, a throwaway CA and certificate) with a stub API:
+  - no shell, user `65532:65532`;
+  - TLS 1.2 or later, verified against the CA (Python 3.13's strict verification);
+  - `index.html` with the exact CSP, `nosniff`, `DENY`, `no-referrer`, HSTS and `no-cache`, and
+    no server version;
+  - a client route served `index.html`;
+  - an asset cached as immutable and carrying the CSP; a missing asset 404;
+  - `/api/v1/ping?x=1` proxied with its query and `X-Forwarded-Proto: https`, the API's
+    `no-store` kept, HSTS added and no SPA CSP;
+  - a 2 MB body streamed to the API intact.
+- **Image size:** the web image is 47 MB.
+- **Trivy:** 2 HIGH (the base's `libssl3t64`, as for the other images) and nothing HIGH in
+  nginx. nginx has one MEDIUM with no fix yet.
+- **Licence gate:** the web image's 19 packages are all reviewed. Before the approval was
+  recorded, the gate flagged exactly the four nginx packages and the binary.

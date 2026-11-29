@@ -240,18 +240,20 @@ jobs:
           enable-cache: true
       - name: Install (locked, for the host side of the smoke test)
         run: uv sync --locked --all-groups
-      - name: Build the app and decoder images (ADR 0033)
+      - name: Build the app, decoder and web images (ADR 0033)
         run: |
-          for target in app decoder; do
+          for target in app decoder web; do
             docker build -f deploy/images/Dockerfile --target "$target" \
               --build-arg REVISION="${GITHUB_SHA}" -t "ocricr-$target:ci" .
           done
       - name: Smoke test (no shell, non-root, excluded modules, hardened decoder)
-        run: deploy/images/smoke.sh ocricr-app:ci ocricr-decoder:ci
+        run: |
+          deploy/images/smoke.sh ocricr-app:ci ocricr-decoder:ci
+          uv run --frozen python deploy/images/smoke_web.py ocricr-web:ci
       - name: Vulnerabilities (Trivy; fixable CRITICAL fails the build)
         run: |
           mkdir -p image-reports
-          for image in ocricr-app:ci ocricr-decoder:ci; do
+          for image in ocricr-app:ci ocricr-decoder:ci ocricr-web:ci; do
             name="${image%%:*}"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
               -v "$PWD/image-reports:/out" "$TRIVY" image --quiet --format table \
@@ -261,7 +263,7 @@ jobs:
           done
       - name: SBOMs (Syft, CycloneDX) and image licence check
         run: |
-          for image in ocricr-app:ci ocricr-decoder:ci; do
+          for image in ocricr-app:ci ocricr-decoder:ci ocricr-web:ci; do
             name="${image%%:*}"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$SYFT" "$image" \
               -q -o cyclonedx-json > "image-reports/$name.cdx.json"
@@ -270,7 +272,7 @@ jobs:
           done
           uv run --frozen python tools/ci/check_image_licenses.py image-reports/*.syft.json
       - name: Signing and offline verification test (throwaway key, ADR 0010)
-        run: deploy/images/sign-test.sh ocricr-app:ci ocricr-decoder:ci
+        run: deploy/images/sign-test.sh ocricr-app:ci ocricr-decoder:ci ocricr-web:ci
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

@@ -27,3 +27,12 @@ test("no component uses inline styles or raw HTML (the CSP would block or allow 
     expect(text, path).not.toMatch(/dangerouslySetInnerHTML/);
   }
 });
+
+test("nginx sends exactly this policy (deploy/web/security-headers.conf, ADR 0033)", () => {
+  const conf = readFileSync(
+    join(SRC, "..", "..", "deploy", "web", "security-headers.conf"),
+    "utf8",
+  );
+  const sent = /add_header Content-Security-Policy "([^"]+)" always;/.exec(conf);
+  expect(sent?.[1]).toBe(CONTENT_SECURITY_POLICY);
+});
