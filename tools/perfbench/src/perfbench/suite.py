@@ -1,10 +1,11 @@
-"""The Phase 0 benchmark suite. Phase 1 adds one benchmark per pipeline stage here."""
+"""The benchmark suite: Phase 0's, and one benchmark per pipeline stage (``perfbench.stages``)."""
 
 from __future__ import annotations
 
 import io
 import logging
 import tempfile
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,10 @@ from ocricr.core.log import configure_logging, get_logger, is_strict, set_strict
 from ocricr.core.schemas.dataset import DatasetManifest
 from ocricr.core.schemas.formdef import load_form_definition
 from ocricr.core.schemas.result import DocumentResult
+from ocricr.ingestion.decoding import DecodedPage
+from ocricr.pipeline.catalog import CatalogForm, load_catalog_form
+from ocricr.recognition.api import default_recognizers
+from perfbench import stages
 from perfbench.core import Benchmark, Registry
 from synthgen.config import EdgeCaseRates, load_config
 from synthgen.fonts import REPO_ROOT
@@ -92,6 +97,76 @@ def _evaluation_setup() -> tuple[Path, Path, Any]:
     return path, preds, load_forms(REPO_ROOT / "forms")
 
 
+type Prepared = tuple[DecodedPage, float, stages.Page]
+
+
+@cache
+def _aof() -> tuple[bytes, CatalogForm, tuple[Prepared, ...]]:
+    """One synthetic AOF (both pages) through every stage once, untimed, so each stage benchmark
+    starts from its stage's real input."""
+    manifest = DatasetManifest.model_validate_json(_dataset().read_text("utf-8"))
+    scans = [_dataset().parent / page.path for page in manifest.items[0].pages]
+    data = stages.upload_bytes(scans)
+    form = load_catalog_form(DEMO / "form.yaml")
+    pages = []
+    for decoded in stages.decode_all(data):
+        skew, page, _ = stages.through_registration(decoded, form)
+        pages.append((decoded, skew, page))
+    return data, form, tuple(pages)
+
+
+def _first() -> Prepared:
+    """Page 1 of the AOF, the denser page, for the per-page stages."""
+    return _aof()[2][0]
+
+
+def _register(state: tuple[Prepared, CatalogForm]) -> object:
+    (_, skew, page), form = state
+    page_def = next(p for p in form.definition.pages if p.number == page.template.page)
+    return stages.register_page(page.normalized, skew, page.template, page_def)
+
+
+def _stage_benchmarks(registry: Registry) -> None:
+    recognizers = default_recognizers()
+    registry.add(Benchmark("pipeline.decode_aof", lambda: _aof()[0], stages.decode_all, repeats=5))
+    registry.add(Benchmark("pipeline.qa_page", lambda: _first()[0], stages.qa, repeats=5))
+    registry.add(
+        Benchmark(
+            "pipeline.preprocess_page",
+            lambda: _first()[2].original,
+            lambda gray: stages.preprocess(gray, stages.DPI),
+            repeats=5,
+        )
+    )
+    registry.add(
+        Benchmark(
+            "pipeline.identify_page",
+            lambda: (_first(), _aof()[1]),
+            lambda s: stages.identify_page(s[0][2].normalized, s[0][1], s[1]),
+            repeats=5,
+        )
+    )
+    registry.add(
+        Benchmark("pipeline.register_page", lambda: (_first(), _aof()[1]), _register, repeats=3)
+    )
+    registry.add(
+        Benchmark(
+            "pipeline.crop_page",
+            lambda: _first()[2],
+            lambda page: stages.crop_page(page, recognizers),
+            repeats=5,
+        )
+    )
+    registry.add(
+        Benchmark(
+            "pipeline.aof_machine_time",
+            lambda: (_aof()[0], _aof()[1]),
+            lambda s: stages.machine_time(s[0], s[1], recognizers),
+            repeats=3,
+        )
+    )
+
+
 def build() -> Registry:
     registry = Registry()
     bundle = load_bundle(DEMO)
@@ -126,4 +201,5 @@ def build() -> Registry:
             repeats=3,
         )
     )
+    _stage_benchmarks(registry)
     return registry
