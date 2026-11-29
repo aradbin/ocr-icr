@@ -292,3 +292,25 @@ def test_docs_only_when_enabled() -> None:
     assert response.status_code == 200
     assert "Content-Security-Policy" not in response.headers  # Swagger UI needs its scripts
     assert dev.get("/api/v1/openapi.json").json()["info"]["version"] == "0.1.0"
+
+
+# ------------------------------------------------------------------ request body limit
+
+
+def test_large_bodies_are_refused_before_anything_parses_them(client: TestClient) -> None:
+    """ASVS V2.4.1 (internal review, finding 4): FastAPI parses a JSON body before the route's
+    authentication runs, so the limit comes first, for declared and streamed bodies alike."""
+    from ocricr.api.middleware import BODY_LIMIT
+
+    big = b'{"x": "' + b"a" * BODY_LIMIT + b'"}'
+    assert_problem(client.post("/api/v1/echo", content=big), 413, "content_too_large")
+
+    def chunks() -> Any:
+        for _ in range(3):
+            yield b"a" * (BODY_LIMIT // 2)
+
+    assert_problem(client.post("/api/v1/echo", content=chunks()), 413, "content_too_large")
+    # below the limit, the request goes on as usual: here, to the missing authentication
+    assert_problem(client.post("/api/v1/echo", json={"x": "small"}), 401, "unauthenticated")
+    small = client.post("/api/v1/echo", json={"value": "ok"}, headers=WORK)
+    assert small.status_code != 413

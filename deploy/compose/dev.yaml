@@ -57,7 +57,7 @@ services:
   api:
     environment:
       <<: *dev-settings
-    secrets: [db_app_password, db_migrator_password, kek, ca.crt, api.crt, api.key, oidc_client_secret]
+    secrets: [db_app_password, kek, ca.crt, api.crt, api.key, oidc_client_secret]
     depends_on:
       keycloak: {condition: service_healthy}
 

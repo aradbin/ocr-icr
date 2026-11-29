@@ -10,7 +10,7 @@ throwaway TLS certificate) with a stub API on the host, and checks:
 - the SPA: index.html with the strict CSP and security headers, client routes falling back to
   index.html, hashed assets cached as immutable;
 - /api/ proxied to the API with X-Forwarded-Proto https and the API's own headers kept, and
-  HSTS added; request bodies streamed through.
+  HSTS added; uploads and form bundles streamed through, other bodies capped at 1 MB.
 """
 
 from __future__ import annotations
@@ -259,8 +259,12 @@ def run_checks(image: str, name: str, context: ssl.SSLContext) -> int:
     check(headers.get("cache-control") == "no-store", "the API's own headers are kept")
     check(headers.get("strict-transport-security") == "max-age=31536000", "HSTS on the API")
     check("content-security-policy" not in headers, "the SPA's CSP is not added to the API")
-    status, _, reply = get(context, "/api/v1/upload", "POST", b"x" * 2_000_000)
-    check(json.loads(reply)["body_bytes"] == 2_000_000, "request bodies pass through")
+    status, _, reply = get(context, "/api/v1/batches/bat_x/files", "POST", b"x" * 2_000_000)
+    check(json.loads(reply)["body_bytes"] == 2_000_000, "uploaded files stream through")
+    status, _, reply = get(context, "/api/v1/forms", "POST", b"x" * 2_000_000)
+    check(json.loads(reply)["body_bytes"] == 2_000_000, "form bundles pass through")
+    status, _, _ = get(context, "/api/v1/change-requests/x", "POST", b"x" * 2_000_000)
+    check(status == 413, f"a large body elsewhere is refused (got {status})")
     sys.stdout.write(f"{image}: TLS, headers, SPA fallback, assets and API proxy as expected\n")
     return 0
 

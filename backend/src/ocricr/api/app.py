@@ -26,7 +26,7 @@ from ocricr.admin.api import (
     change_kinds,
 )
 from ocricr.api import db, health, problems
-from ocricr.api.middleware import ApiMetrics, RequestContext
+from ocricr.api.middleware import ApiMetrics, BodyLimit, RequestContext
 from ocricr.api.problems import Problem
 from ocricr.api.ratelimit import RateLimiter
 from ocricr.api.security import Authenticator, NoAuthenticator, check_routes, route_templates
@@ -194,6 +194,7 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
         v1.include_router(router)
     app.include_router(v1)
     framework = frozenset(p for p in (app.openapi_url, app.docs_url) if p is not None)
+    app.add_middleware(BodyLimit)  # inside RequestContext: refusals carry its headers
     app.add_middleware(
         RequestContext, metrics=ApiMetrics(config.registry), framework_paths=framework
     )

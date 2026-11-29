@@ -22,8 +22,6 @@ x-settings: &settings
   OCRICR_DATABASE__NAME: ocricr
   OCRICR_DATABASE__USER: ocricr_service
   OCRICR_DATABASE__PASSWORD_FILE: /run/secrets/db_app_password
-  OCRICR_DATABASE__MIGRATION_USER: ocricr_migrator
-  OCRICR_DATABASE__MIGRATION_PASSWORD_FILE: /run/secrets/db_migrator_password
   OCRICR_DATABASE__TLS: require
   OCRICR_DATABASE__CA_FILE: /run/secrets/ca.crt
   OCRICR_KEYS__KEK_FILE: /run/secrets/kek
@@ -33,6 +31,19 @@ x-settings: &settings
   OCRICR_INGESTION__DECODER_SOCKET: /run/ocricr/decoder/decoder.sock
 
 x-app-secrets: &app-secrets
+  - db_app_password
+  - kek
+  - ca.crt
+
+# The schema owner's login: only for the one-off jobs that change the schema or create partitions
+# (and `stack.sh` admin commands, which run as `migrate`). Never in the API or worker (ASVS
+# V13.3.2, internal review finding 5).
+x-migration-settings: &migration-settings
+  <<: *settings
+  OCRICR_DATABASE__MIGRATION_USER: ocricr_migrator
+  OCRICR_DATABASE__MIGRATION_PASSWORD_FILE: /run/secrets/db_migrator_password
+
+x-migration-secrets: &migration-secrets
   - db_app_password
   - db_migrator_password
   - kek
@@ -71,8 +82,8 @@ services:
     <<: *hardened
     image: ocricr-app:${OCRICR_IMAGE_TAG:-dev}
     command: ["alembic", "-c", "/opt/ocricr/alembic.ini", "upgrade", "head"]
-    environment: *settings
-    secrets: *app-secrets
+    environment: *migration-settings
+    secrets: *migration-secrets
     networks: [data]
     depends_on:
       postgres: {condition: service_healthy}
@@ -82,8 +93,8 @@ services:
     <<: *hardened
     image: ocricr-app:${OCRICR_IMAGE_TAG:-dev}
     command: ["ocricr.admin.cli", "partitions", "--months", "12"]
-    environment: *settings
-    secrets: *app-secrets
+    environment: *migration-settings
+    secrets: *migration-secrets
     networks: [data]
     depends_on:
       migrate: {condition: service_completed_successfully}
@@ -128,7 +139,7 @@ services:
       OCRICR_API__TLS_CERT_FILE: /run/secrets/api.crt
       OCRICR_API__TLS_KEY_FILE: /run/secrets/api.key
       OCRICR_API__TRUSTED_PROXIES: '["172.30.1.10"]'
-    secrets: [db_app_password, db_migrator_password, kek, ca.crt, api.crt, api.key]
+    secrets: [db_app_password, kek, ca.crt, api.crt, api.key]
     volumes:
       - objects:/var/lib/ocricr/objects
     networks:

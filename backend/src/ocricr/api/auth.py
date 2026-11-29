@@ -240,6 +240,10 @@ def _failed(context: AuthContext, reason: str) -> ApiError:
     return ApiError(401, "login_failed")
 
 
+_UNKNOWN: Final = datetime.fromtimestamp(0, UTC)
+"""The sign-in time recorded when the IdP does not say when the user signed in."""
+
+
 @router.get("/callback", dependencies=[public(rate_limited=True)], response_class=HTMLResponse)
 def callback(
     request: Request,
@@ -266,8 +270,10 @@ def callback(
         )
     except LoginError as exc:
         raise _failed(context, exc.reason) from None
-    now = context.clock.now()
-    auth_time = datetime.fromtimestamp(claims.auth_time, UTC) if claims.auth_time else now
+    # Without auth_time the IdP may have reused a sign-in of any age (its SSO session): the
+    # session starts as if it were old, so sensitive actions ask for a fresh sign-in first, which
+    # must carry auth_time (max_age). ASVS V6.8.4, internal review finding 2.
+    auth_time = datetime.fromtimestamp(claims.auth_time, UTC) if claims.auth_time else _UNKNOWN
     response = HTMLResponse(_AFTER_LOGIN.format(target=context.after_login))
     response.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
     if pending.reauth_session is not None:
