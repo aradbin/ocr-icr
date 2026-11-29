@@ -30,7 +30,9 @@ sock="$(mktemp -d)"
 chmod 777 "$sock"
 name="ocricr-decoder-smoke-$$"
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$sock"' EXIT
-docker run -d --name "$name" --network none --read-only --tmpfs /tmp --cap-drop ALL \
-  --security-opt no-new-privileges --pids-limit 64 --memory 1g \
+# The socket is 0660: workers reach it by sharing the decoder's group (ADR 0022). Here the
+# caller's group plays the workers' part.
+docker run -d --name "$name" --user "65532:$(id -g)" --network none --read-only --tmpfs /tmp \
+  --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 1g \
   -v "$sock:/run/ocricr/decoder" "$decoder" >/dev/null
 uv run --frozen python deploy/images/smoke_decoder.py "$sock/decoder.sock"
