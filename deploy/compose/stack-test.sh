@@ -24,6 +24,10 @@ fail() {
 }
 trap cleanup EXIT
 
+# Without signatures the stack refuses to start; then the synthetic test signature (ADR 0041).
+refused="$("${here}/stack.sh" up 2>&1 || true)"
+[[ "${refused}" == *"no ClamAV signatures yet"* ]] || fail "the stack started without malware signatures"
+"${here}/stack.sh" av-signatures --test
 "${here}/stack.sh" up
 
 body="$(mktemp)"
@@ -50,19 +54,37 @@ sessions="$("${compose[@]}" exec -T -u postgres postgres psql -d ocricr -Atc \
 [[ "${sessions%%|*}" == 0 && "${sessions##*|}" -gt 0 ]] || fail "database sessions without TLS: ${sessions}"
 
 # Hardening of every container. PostgreSQL runs as its own user (999) on a read-only root too.
-for service in postgres decoder worker api web; do
+for service in postgres decoder clamav worker api web; do
   id="$("${compose[@]}" ps -q "${service}")"
   read -r ro user caps net < <(docker inspect --format \
     '{{.HostConfig.ReadonlyRootfs}} {{.Config.User}} {{json .HostConfig.CapDrop}} {{.HostConfig.NetworkMode}}' "${id}")
   [[ "${ro}" == true ]] || fail "${service}: root filesystem not read-only"
   expected=65532:65532
   if [[ "${service}" == postgres ]]; then expected=999:999; fi
+  if [[ "${service}" == clamav ]]; then expected=100:101; fi
   [[ "${user}" == "${expected}" ]] || fail "${service}: runs as ${user}"
   [[ "${caps}" == '["ALL"]' ]] || fail "${service}: capabilities ${caps}"
-  if [[ "${service}" == decoder && "${net}" != none ]]; then fail "decoder has a network"; fi
+  if [[ "${service}" == decoder || "${service}" == clamav ]] && [[ "${net}" != none ]]; then
+    fail "${service} has a network"
+  fi
   [[ "$(docker inspect --format '{{json .HostConfig.CapAdd}}' "${id}")" == null ]] \
     || fail "${service}: capabilities added"
 done
+# The worker reaches the real clamd through the socket volume: the synthetic pattern is found, a
+# clean file passes, and the API (which never scans) cannot reach the socket at all.
+scan='
+import sys
+from pathlib import Path
+from ocricr.ingestion.api import ClamdScanner
+s = ClamdScanner(Path("/run/ocricr/clamav/clamd.sock"), timeout=30)
+marker = b"OCRICR-SYNTHETIC-MALWARE-TEST"  # the synthetic test pattern (clamav/ocricr-test.ndb)
+print(s.scan([b"%PDF-1.7 clean"]).outcome, s.scan([b"x" * 1000, marker]).outcome)'
+verdicts="$("${compose[@]}" exec -T worker /opt/venv/bin/python -c "${scan}")"
+[[ "${verdicts}" == "clean found" ]] || fail "malware scanning from the worker: ${verdicts}"
+if "${compose[@]}" exec -T api /opt/venv/bin/python -c 'import os; os.stat("/run/ocricr/clamav")' 2>/dev/null; then
+  fail "the API can see the scanner socket"
+fi
+
 # The schema owner's password is only where the schema changes (ASVS V13.3.2).
 for service in api worker; do
   has="$("${compose[@]}" exec -T "${service}" /opt/venv/bin/python -c \
@@ -83,4 +105,4 @@ events="$("${compose[@]}" exec -T -u postgres postgres psql -d ocricr -Atc \
   "select string_agg(event_type, ',' order by seq) from core_audit_events")"
 [[ "${events}" == "admin.tenant_created,admin.roles_bootstrapped" ]] || fail "audit: ${events}"
 
-echo "stack test passed: TLS on every hop, hardened containers, tenant and roles bootstrapped"
+echo "stack test passed: TLS on every hop, hardened containers, malware scanning, tenant and roles bootstrapped"

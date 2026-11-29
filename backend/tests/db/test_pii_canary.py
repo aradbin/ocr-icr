@@ -17,6 +17,7 @@ checkboxes (code-defined values), and the 3-digit share percentage (too short to
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import logging
 import os
@@ -59,6 +60,7 @@ from ocricr.worker.runner import Worker, WorkerMetrics
 from ocricr.worker.wiring import build_services, handlers
 
 from ..conftest import PgDatabase
+from ..ingestion.fake_clamd import fake_clamd
 from .test_change_requests import ADMINS, People
 from .test_page_stages import FORMS, batch_file
 from .test_review import FORM
@@ -175,11 +177,14 @@ class Loop:
         kek.write_bytes(base64.b64encode(os.urandom(32)))
         self.drop = root / "drop"
         self.drop.mkdir()
+        self._stack = contextlib.ExitStack()
+        (root / "clamd").mkdir()
+        self.clamd = self._stack.enter_context(fake_clamd(root / "clamd"))
         settings = Settings(
             environment=Environment.TEST,
             keys=KeySettings(kek_file=kek),
             storage=StorageSettings(backend="filesystem", filesystem_root=root / "objects"),
-            ingestion=IngestionSettings(decoder="local"),
+            ingestion=IngestionSettings(decoder="local", clamd_socket=self.clamd.path),
             pipeline=PipelineSettings(forms_source="directory", forms_dir=FORMS),
             export=ExportSettings(drop_root=self.drop),
         )
@@ -219,6 +224,9 @@ class Loop:
             self.errors.append(response)
         return response
 
+    def close(self) -> None:
+        self._stack.close()
+
     def run_worker(self) -> None:
         while self.worker.run_once():
             pass
@@ -252,8 +260,10 @@ class Loop:
 @pytest.fixture
 def loop(
     app_engine: Engine, owner_engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> Loop:
-    return Loop(app_engine, owner_engine, tmp_path, monkeypatch)
+) -> Iterator[Loop]:
+    installation = Loop(app_engine, owner_engine, tmp_path, monkeypatch)
+    yield installation
+    installation.close()
 
 
 def leaks(haystacks: list[str]) -> list[str]:

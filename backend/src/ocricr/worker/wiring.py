@@ -25,10 +25,13 @@ from ocricr.export.api import (
     WebhookExporter,
 )
 from ocricr.ingestion.api import (
+    ClamdScanner,
     DecodeHandler,
     Decoder,
     FolderWatcher,
     Intake,
+    MalwareScanner,
+    NoScanner,
     SafetyCheckHandler,
     SandboxDecoder,
     SocketDecoder,
@@ -61,6 +64,7 @@ class Services:
     queue: PostgresJobQueue
     intake: Intake
     decoder: Decoder
+    scanner: MalwareScanner
     catalog: FormCatalog
     cipher: ValueCipher
     recognizers: Recognizers
@@ -73,6 +77,15 @@ def build_decoder(settings: Settings) -> Decoder:
             raise WiringError("ingestion.decoder 'local' is refused in production (ADR 0022)")
         return SandboxDecoder()
     return SocketDecoder(settings.ingestion.decoder_socket)
+
+
+def build_scanner(settings: Settings) -> MalwareScanner:
+    ingestion = settings.ingestion
+    if ingestion.malware_scanner == "off":
+        if settings.environment is Environment.PROD:
+            raise WiringError("ingestion.malware_scanner 'off' is refused in production (ADR 0041)")
+        return NoScanner()
+    return ClamdScanner(ingestion.clamd_socket, timeout=ingestion.clamd_timeout_seconds)
 
 
 def build_services(settings: Settings, engine: Engine, clock: Clock) -> Services:
@@ -97,6 +110,7 @@ def build_services(settings: Settings, engine: Engine, clock: Clock) -> Services
         queue,
         intake,
         build_decoder(settings),
+        build_scanner(settings),
         catalog,
         cipher,
         default_recognizers(),
@@ -129,7 +143,7 @@ def handlers(
     lifecycle = DocumentLifecycle(queue, clock)
     definitions = CatalogDefinitions(services.catalog)
     return (
-        SafetyCheckHandler(services.intake),
+        SafetyCheckHandler(services.intake, services.scanner, registry),
         DecodeHandler(services.intake, services.decoder, PageRegistry(clock)),
         QaHandler(engine, store, queue, clock),
         PreprocessHandler(engine, store, queue, clock),

@@ -103,6 +103,11 @@ class IngestionSettings(BaseModel):
     """``service``: the isolated decoder container (ADR 0022). ``local``: a sandboxed child process
     of the worker, for development and tests only; refused in production."""
     decoder_socket: Path = Path("/run/ocricr/decoder/decoder.sock")
+    malware_scanner: Literal["clamd", "off"] = "clamd"
+    """``clamd``: every upload is scanned by ClamAV in its own container before anything decodes it
+    (ADR 0041). ``off``: no scanning, for development and tests only; refused in production."""
+    clamd_socket: Path = Path("/run/ocricr/clamav/clamd.sock")
+    clamd_timeout_seconds: float = Field(default=120.0, ge=5.0, le=600.0)
     watch_root: Path | None = None
     """Watched-folder sources live in ``<watch_root>/<tenant id>/<folder>`` (ADR 0039). None: the
     worker watches no folders."""
@@ -279,6 +284,12 @@ class Settings(BaseSettings):
                 "production refuses plain HTTP on a non-loopback address: "
                 "set api.tls_cert_file and api.tls_key_file"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _production_scans_uploads(self) -> Self:
+        if self.environment is Environment.PROD and self.ingestion.malware_scanner == "off":
+            raise ValueError("ingestion.malware_scanner 'off' is refused in production (ADR 0041)")
         return self
 
     @model_validator(mode="after")

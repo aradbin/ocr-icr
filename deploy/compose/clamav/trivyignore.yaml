@@ -1,0 +1,6 @@
+# Trivy exceptions for the official ClamAV image (ADR 0041). Rules:
+# docs/security/vulnerability-policy.md §4 (reason, scope, expiry at most 93 days away), checked by
+# tools/ci/check_vuln_exceptions.py. None today. ClamAV itself is not an Alpine package in the
+# image, so Trivy cannot see its version: it is checked against ClamAV advisories at the monthly
+# update.
+vulnerabilities: []

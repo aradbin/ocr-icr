@@ -4,7 +4,8 @@
 #
 # Every hop is TLS: browsers -> web (nginx) -> api, and api/worker -> PostgreSQL, all verified
 # against the internal CA (or the bank's). Services run as UID 65532 on read-only roots with all
-# capabilities dropped; the decoder has no network at all (ADR 0022). The images are the signed
+# capabilities dropped; the decoder and the malware scanner have no network at all (ADR 0022,
+# ADR 0041). The images are the signed
 # release images; OCRICR_IMAGE_TAG picks the version.
 
 name: ocricr
@@ -29,6 +30,8 @@ x-settings: &settings
   OCRICR_STORAGE__FILESYSTEM_ROOT: /var/lib/ocricr/objects
   OCRICR_INGESTION__DECODER: service
   OCRICR_INGESTION__DECODER_SOCKET: /run/ocricr/decoder/decoder.sock
+  OCRICR_INGESTION__MALWARE_SCANNER: clamd
+  OCRICR_INGESTION__CLAMD_SOCKET: /run/ocricr/clamav/clamd.sock
 
 x-app-secrets: &app-secrets
   - db_app_password
@@ -109,10 +112,45 @@ services:
     volumes:
       - decoder-socket:/run/ocricr/decoder
 
+  # Malware scanning of uploads (ADR 0041): ClamAV, GPL-2.0, approved 2026-11-29 as a separate,
+  # unmodified program. Its own user, no network, signatures read-only from clamav-db.
+  clamav:
+    <<: *hardened
+    image: &clamav-image ${OCRICR_CLAMAV_IMAGE:-clamav/clamav:1.5.5_base@sha256:92bf5569b64d3a51cfd5f660b1556b8855e082e0c2e551d1ed7be39304f53d67}
+    entrypoint: ["clamd", "--config-file=/etc/ocricr/clamd.conf"]
+    user: "100:101"  # the image's clamav user, owner of /var/lib/clamav (the socket volume)
+    network_mode: none
+    pids_limit: 128
+    mem_limit: 3g  # the full Talos databases need about 1.5 GiB
+    volumes:
+      - ./clamav/clamd.conf:/etc/ocricr/clamd.conf:ro
+      - clamav-db:/var/lib/ocricr/clamav-db:ro
+      - clamav-socket:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdscan", "--config-file=/etc/ocricr/clamd.conf", "--ping", "1"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 180s
+      start_interval: 2s
+
+  # `stack.sh av-signatures`: copies verified signatures into clamav-db. One-off, no network.
+  clamav-import:
+    <<: *hardened
+    image: *clamav-image
+    profiles: [tools]
+    entrypoint: ["sh"]
+    user: "0:0"  # owns the files it writes (mode 0644); no capabilities
+    network_mode: none
+    volumes:
+      - clamav-db:/var/lib/ocricr/clamav-db
+    restart: "no"
+
   worker:
     <<: *hardened
     image: ocricr-app:${OCRICR_IMAGE_TAG:-dev}
     command: ["ocricr.worker"]
+    group_add: ["101"]  # clamav's group: the scanner socket is 0660
     environment:
       <<: *settings
       OCRICR_EXPORT__DROP_ROOT: /var/lib/ocricr/drop
@@ -120,11 +158,13 @@ services:
     volumes:
       - objects:/var/lib/ocricr/objects
       - decoder-socket:/run/ocricr/decoder
+      - clamav-socket:/run/ocricr/clamav
       - drop:/var/lib/ocricr/drop
     networks: [data]
     depends_on:
       partitions: {condition: service_completed_successfully}
       decoder: {condition: service_started}
+      clamav: {condition: service_healthy}  # first, so the socket volume takes its ownership
     healthcheck:
       test: ["CMD", "/opt/venv/bin/python", "-m", "ocricr.core.probe", "http://127.0.0.1:9464/metrics"]
       <<: &probe-timing {interval: 5s, timeout: 5s, retries: 3, start_period: 60s, start_interval: 1s}
@@ -183,6 +223,8 @@ volumes:
   pgdata:
   objects:
   decoder-socket:
+  clamav-db:
+  clamav-socket:
   drop:
 
 secrets:

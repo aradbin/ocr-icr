@@ -295,6 +295,13 @@ jobs:
           scripts/trivy-gate.sh image-reports deploy/compose/postgres/trivyignore.yaml "$image"
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$SYFT" "$image" \
             -q -o cyclonedx-json > image-reports/postgres.cdx.json
+      - name: ClamAV image (Trivy gate, ADR 0041)
+        run: |
+          image="$(grep -oE 'clamav/clamav:[0-9.]+_base@sha256:[0-9a-f]{64}' deploy/compose/compose.yaml)"
+          docker pull -q "$image"
+          scripts/trivy-gate.sh image-reports deploy/compose/clamav/trivyignore.yaml "$image"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$SYFT" "$image" \
+            -q -o cyclonedx-json > image-reports/clamav.cdx.json
       - name: Signing and offline verification test (throwaway key, ADR 0010)
         run: deploy/images/sign-test.sh ocricr-app:ci ocricr-decoder:ci ocricr-web:ci
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

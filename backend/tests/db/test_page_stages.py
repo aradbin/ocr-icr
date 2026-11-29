@@ -26,7 +26,14 @@ from ocricr.core.pgqueue import PostgresJobQueue
 from ocricr.core.safe import SafeStr
 from ocricr.core.storage import ObjectNotFoundError
 from ocricr.core.tenancy import tenant_scope
-from ocricr.ingestion.api import Channel, DecodeHandler, Intake, SafetyCheckHandler, SandboxDecoder
+from ocricr.ingestion.api import (
+    Channel,
+    DecodeHandler,
+    Intake,
+    NoScanner,
+    SafetyCheckHandler,
+    SandboxDecoder,
+)
 from ocricr.pipeline import registration
 from ocricr.pipeline.api import (
     AssembleHandler,
@@ -86,7 +93,7 @@ class Env:
             engine, self.store, self.queue, clock, catalog, self.cipher, default_recognizers()
         )
         self.handlers: list[JobHandler] = [
-            SafetyCheckHandler(self.intake),
+            SafetyCheckHandler(self.intake, NoScanner()),
             DecodeHandler(self.intake, SandboxDecoder(), PageRegistry(clock)),
             *self.page_stages,
             self.assemble,

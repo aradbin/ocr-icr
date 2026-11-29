@@ -17,12 +17,14 @@ are sealed with ``ValueCipher`` and never logged (threat T06).
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, Final
 
+from prometheus_client import CollectorRegistry, Gauge
 from sqlalchemy import Connection, Engine, func, insert, select, update
 
 from ocricr.core.clock import Clock
@@ -37,6 +39,7 @@ from ocricr.core.storage import ObjectExistsError, ObjectKey, ObjectStore
 from ocricr.core.tenancy import require_tenant, tenant_scope
 from ocricr.ingestion.decoding import DecodedPage, DecodeRejected
 from ocricr.ingestion.limits import DEFAULT_LIMITS, IntakeLimits
+from ocricr.ingestion.malware import MalwareScanner, ScannerUnavailable, ScanOutcome
 from ocricr.ingestion.sandbox import Decoder
 from ocricr.ingestion.sniff import SNIFF_BYTES, FileKind, detect_kind
 from ocricr.ingestion.tables import ingestion_batches, ingestion_uploads
@@ -457,12 +460,24 @@ class _UploadFailureRouting:
 
 
 class SafetyCheckHandler(_UploadFailureRouting):
-    """``intake.safety``: decide the type from content; enforce the size limit."""
+    """``intake.safety``: decide the type from content, enforce the size limit, and scan for
+    malware before anything decodes the file (ADR 0041). Never accepts a file unscanned."""
 
     kind = SAFETY_JOB
 
-    def __init__(self, intake: Intake) -> None:
+    def __init__(
+        self,
+        intake: Intake,
+        scanner: MalwareScanner,
+        registry: CollectorRegistry | None = None,
+    ) -> None:
         self.intake = intake
+        self._scanner = scanner
+        self._age = Gauge(
+            "ocricr_malware_signatures_age_seconds",
+            "Age of the malware signatures the scanner has loaded (ADR 0041)",
+            registry=registry or CollectorRegistry(),
+        )
 
     def run(self, ctx: JobContext) -> None:
         upload_id = _upload_id(ctx)
@@ -475,12 +490,13 @@ class SafetyCheckHandler(_UploadFailureRouting):
             if len(head) >= SNIFF_BYTES:
                 break
         kind = detect_kind(head[:SNIFF_BYTES])
+        reason: str | None
         if kind is None:
             reason = "file_type_unsupported"
         elif upload.size > self.intake.limits.max_file_bytes:
             reason = "file_too_large"
         else:
-            reason = None
+            reason = self._scan(ctx.tenant, upload_id, upload.object_key)
         with tenant_transaction(self.intake.engine) as conn:
             changed = conn.execute(
                 update(ingestion_uploads)
@@ -503,6 +519,26 @@ class SafetyCheckHandler(_UploadFailureRouting):
             kind=kind,
             reason=None if reason is None else SafeStr(reason),
         )
+
+    def _scan(self, tenant: TenantId, upload_id: UploadId, key: ObjectKey) -> str | None:
+        try:
+            result = self._scanner.scan(self.intake.store.get_stream(tenant, key))
+            published = self._scanner.signatures_published()
+        except ScannerUnavailable:
+            raise RetryableJobError(SafeStr("malware_scanner_unavailable")) from None
+        # No official signatures (only the test pattern, or no scanner): infinitely stale, so the
+        # installation's alert on this gauge fires.
+        age = math.inf if published is None else (self.intake.clock.now() - published)
+        self._age.set(age if isinstance(age, float) else max(0.0, age.total_seconds()))
+        if result.outcome is ScanOutcome.CLEAN:
+            return None
+        log.warning(
+            "intake.malware",
+            upload_id=upload_id,
+            outcome=result.outcome,
+            signature=result.signature,
+        )
+        return "malware_found" if result.outcome is ScanOutcome.FOUND else "malware_scan_failed"
 
 
 class DecodeHandler(_UploadFailureRouting):

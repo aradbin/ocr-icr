@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import logging
+import math
 import os
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -28,6 +29,7 @@ from ocricr.core.safe import SafeStr
 from ocricr.core.tenancy import tenant_scope
 from ocricr.ingestion.api import (
     Channel,
+    ClamdScanner,
     DecodedPage,
     DecodeHandler,
     Decoder,
@@ -35,6 +37,8 @@ from ocricr.ingestion.api import (
     FileKind,
     Intake,
     IntakeLimits,
+    MalwareScanner,
+    NoScanner,
     SafetyCheckHandler,
     SandboxDecoder,
     UploadStatus,
@@ -45,6 +49,7 @@ from ocricr.worker.runner import Worker, WorkerMetrics
 
 from ..conftest import PgDatabase
 from ..ingestion import samples
+from ..ingestion.fake_clamd import MARKER, FakeClamd, fake_clamd
 
 ACTOR = SafeStr("system:test")
 CUSTOMER_FILE_NAME = "Md Rahim Uddin NID 1990123456789.pdf"
@@ -81,10 +86,15 @@ def setup(migrated: PgDatabase, app_engine: Engine, clock: FakeClock, tmp_path: 
 
 
 def make_worker(
-    intake: Intake, queue: PostgresJobQueue, clock: FakeClock, decoder: Decoder | None = None
+    intake: Intake,
+    queue: PostgresJobQueue,
+    clock: FakeClock,
+    decoder: Decoder | None = None,
+    scanner: MalwareScanner | None = None,
+    registry: CollectorRegistry | None = None,
 ) -> Worker:
     handlers: list[JobHandler] = [
-        SafetyCheckHandler(intake),
+        SafetyCheckHandler(intake, scanner or NoScanner(), registry),
         DecodeHandler(intake, decoder or SandboxDecoder(), PageRegistry(clock)),
     ]
     return Worker(queue, handlers, clock, WorkerMetrics(CollectorRegistry()))
@@ -229,6 +239,74 @@ def test_unavailable_decoder_retries_then_marks_the_upload_failed(
     with tenant_scope(tenant):
         upload = intake.get(upload_id)
     assert (upload.status, upload.reason) == (UploadStatus.FAILED, "decoder_unavailable")
+
+
+@pytest.fixture
+def clamd(tmp_path: Path) -> Iterator[FakeClamd]:
+    with fake_clamd(tmp_path) as server:
+        yield server
+
+
+def test_every_upload_is_scanned_before_decoding_and_malware_is_refused(
+    setup: Harness, tenant: TenantId, clock: FakeClock, clamd: FakeClamd
+) -> None:
+    intake, queue = setup.intake, setup.queue
+    registry = CollectorRegistry()
+    worker = make_worker(intake, queue, clock, scanner=ClamdScanner(clamd.path), registry=registry)
+    clean = samples.pdf(pages=1)
+    good = receive(intake, tenant, clean)
+    bad = receive(intake, tenant, samples.png()[:-12] + MARKER + samples.png()[-12:])
+    assert drain(worker) == 3  # two safety checks, one decode
+    with tenant_scope(tenant):
+        assert intake.get(good).status is UploadStatus.DECODED
+        refused = intake.get(bad)
+    assert (refused.status, refused.reason) == (UploadStatus.REJECTED, "malware_found")
+    assert clean in clamd.scanned  # the whole original, decrypted, before any decode
+    age = registry.get_sample_value("ocricr_malware_signatures_age_seconds")
+    assert age is not None
+    assert age >= 0
+
+
+def test_without_official_signatures_the_scanner_reads_as_infinitely_stale(
+    setup: Harness, tenant: TenantId, clock: FakeClock, clamd: FakeClamd
+) -> None:
+    clamd.version = "ClamAV 1.5.5"  # only the synthetic test pattern is loaded
+    registry = CollectorRegistry()
+    scanner = ClamdScanner(clamd.path)
+    worker = make_worker(setup.intake, setup.queue, clock, scanner=scanner, registry=registry)
+    receive(setup.intake, tenant, samples.png())
+    drain(worker)
+    age = registry.get_sample_value("ocricr_malware_signatures_age_seconds")
+    assert age == math.inf
+
+
+def test_files_the_scanner_cannot_finish_are_refused(
+    setup: Harness, tenant: TenantId, clock: FakeClock, clamd: FakeClamd
+) -> None:
+    clamd.reply = "stream: Heuristics.Limits.Exceeded.MaxRecursion FOUND"
+    worker = make_worker(setup.intake, setup.queue, clock, scanner=ClamdScanner(clamd.path))
+    upload_id = receive(setup.intake, tenant, samples.pdf(pages=1))
+    assert drain(worker) == 1  # no decode job
+    with tenant_scope(tenant):
+        upload = setup.intake.get(upload_id)
+    assert (upload.status, upload.reason) == (UploadStatus.REJECTED, "malware_scan_failed")
+
+
+def test_an_unreachable_scanner_never_lets_a_file_through(
+    setup: Harness, tenant: TenantId, clock: FakeClock, tmp_path: Path
+) -> None:
+    intake, queue = setup.intake, setup.queue
+    scanner = ClamdScanner(tmp_path / "no-clamd.sock", timeout=1)
+    worker = make_worker(intake, queue, clock, scanner=scanner)
+    upload_id = receive(intake, tenant, samples.png())
+    for _ in range(5):  # default max_attempts
+        assert worker.run_once()
+        clock.advance(timedelta(minutes=11))
+    assert worker.route_dead_letters() == 1
+    with tenant_scope(tenant):
+        upload = intake.get(upload_id)
+    assert (upload.status, upload.reason) == (UploadStatus.FAILED, "malware_scanner_unavailable")
+    assert queue.claim(["intake.decode"], lease=timedelta(seconds=30)) is None
 
 
 def test_original_name_is_sealed_and_never_logged(
