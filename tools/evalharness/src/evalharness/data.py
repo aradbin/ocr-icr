@@ -7,6 +7,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from evalharness.operations import Operations, Pair
 from ocricr.core.schemas.dataset import DatasetItem, DatasetManifest, Split
 from ocricr.core.schemas.formdef import FieldDef, FormDefinition, load_form_definition
 from ocricr.core.schemas.result import DocumentResult, FieldResult, FieldValue
@@ -56,6 +57,8 @@ class Evaluation:
     document_seconds: list[float] = field(default_factory=list)
     """Per document with stage records: first stage start to last stage end."""
     pages: int = 0
+    operations: Operations = field(default_factory=Operations)
+    """Page outcomes and review durations, for the alignment and handling-time reports."""
 
 
 def load_forms(forms_dir: Path) -> dict[str, FormDefinition]:
@@ -122,6 +125,7 @@ def load_evaluation(
             )
         else:
             evaluation.missing_predictions.append(item.item_id)
+        evaluation.operations.add(Pair(item.item_id, truth, prediction, form))
         predicted = {f.name: f for f in prediction.fields} if prediction else {}
         if prediction and prediction.stages:
             for run in prediction.stages:
