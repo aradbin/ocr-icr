@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Final
 
 from prometheus_client import CollectorRegistry, Counter
@@ -40,12 +41,13 @@ from ocricr.core.log import get_logger
 from ocricr.core.safe import Count, SafeStr
 from ocricr.core.schemas.formdef import FormDefinition
 from ocricr.core.schemas.lifecycle import DocumentState
-from ocricr.core.schemas.result import DocumentResult
+from ocricr.core.schemas.result import DocumentResult, ExportRef, Provenance
 from ocricr.core.tenancy import require_tenant
 from ocricr.export.formats import FormatError, to_csv, to_json
 from ocricr.export.interface import Delivery, DeliveryError, Exporter, Payload, Receipt
 from ocricr.export.results import build_result
 from ocricr.export.tables import export_deliveries
+from ocricr.ingestion.api import batch_provenance
 from ocricr.pipeline.api import (
     EXPORT_JOB,
     DocumentFailureRouting,
@@ -90,10 +92,16 @@ class Results:
         self.definitions = definitions
 
     def build(
-        self, conn: Connection, tenant: TenantId, document_id: DocumentId
+        self,
+        conn: Connection,
+        tenant: TenantId,
+        document_id: DocumentId,
+        exports_before: datetime | None = None,
     ) -> tuple[DocumentResult, FormDefinition | None]:
         """Raises ``DocumentNotFoundError``, and ``ValidationError`` if the tables disagree
-        with the schema."""
+        with the schema. ``exports`` lists deliveries made before ``exports_before`` (the
+        planning time of the deliveries being made), so a retried delivery sends the same
+        bytes."""
         record = document_record(conn, self.lifecycle, self.pages, document_id)
         doc = record.document
         definition = None
@@ -102,7 +110,35 @@ class Results:
                 tenant, str(doc.form_id), str(doc.form_version)
             )
         review = review_record(conn, self.cipher, tenant, document_id)
-        return build_result(tenant, record, review, definition), definition
+        provenance = None
+        if doc.batch_id is not None:
+            found = batch_provenance(conn, doc.batch_id)
+            if found is not None:
+                channel, source = found
+                provenance = Provenance(channel=channel.value, source_id=source)
+        made = tuple(
+            ExportRef(
+                delivery_id=r.id,
+                destination_id=r.destination_id,
+                delivered_at=r.delivered_at,
+                payload_sha256=r.payload_sha256,
+            )
+            for r in conn.execute(
+                select(export_deliveries)
+                .where(
+                    export_deliveries.c.document_id == document_id,
+                    export_deliveries.c.status == "delivered",
+                    *(
+                        [export_deliveries.c.delivered_at < exports_before]
+                        if exports_before is not None
+                        else []
+                    ),
+                )
+                .order_by(export_deliveries.c.delivered_at, export_deliveries.c.id)
+            ).all()
+        )
+        result = build_result(tenant, record, review, definition, provenance, made)
+        return result, definition
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +147,7 @@ class _Planned:
     destination: DestinationView
     required: bool
     status: str
+    planned_at: datetime
     signing_key: bytes | None = field(default=None, repr=False)
 
 
@@ -165,7 +202,9 @@ class ExportHandler(DocumentFailureRouting):
             result = definition = None
             if to_send:
                 try:
-                    result, definition = self.results.build(conn, ctx.tenant, document_id)
+                    result, definition = self.results.build(
+                        conn, ctx.tenant, document_id, min(p.planned_at for p in to_send)
+                    )
                 except ValidationError:
                     log.error("export.result_invalid", document_id=document_id)
                     raise PermanentJobError(SafeStr("result_invalid")) from None
@@ -242,7 +281,7 @@ class ExportHandler(DocumentFailureRouting):
                 key = signing_key(
                     conn, self.results.cipher, require_tenant(), destination.destination_id
                 )
-            planned.append(_Planned(r.id, destination, r.required, r.status, key))
+            planned.append(_Planned(r.id, destination, r.required, r.status, r.created_at, key))
         return planned
 
     def _payload(

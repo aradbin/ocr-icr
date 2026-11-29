@@ -56,7 +56,7 @@ def _mutations() -> list[tuple[str, Any]]:
         d["colour"] = "blue"
 
     def bad_schema_version(d: dict[str, Any]) -> None:
-        d["schema_version"] = "1.0.0"
+        d["schema_version"] = "2.0.0"
 
     def duplicate_field(d: dict[str, Any]) -> None:
         d["fields"].append(copy.deepcopy(d["fields"][0]))

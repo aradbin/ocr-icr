@@ -59,6 +59,23 @@
           "title": "Homography",
           "type": "array"
         },
+        "method": {
+          "anyOf": [
+            {
+              "enum": [
+                "corner_marks",
+                "direct",
+                "manual"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Method"
+        },
         "quality": {
           "maximum": 1.0,
           "minimum": 0.0,
@@ -220,6 +237,38 @@
       ],
       "title": "DocumentState",
       "type": "string"
+    },
+    "ExportRef": {
+      "additionalProperties": false,
+      "description": "A delivery of this document made before this result was built (ADR 0032).",
+      "properties": {
+        "delivered_at": {
+          "format": "date-time",
+          "title": "Delivered At",
+          "type": "string"
+        },
+        "delivery_id": {
+          "title": "Delivery Id",
+          "type": "string"
+        },
+        "destination_id": {
+          "title": "Destination Id",
+          "type": "string"
+        },
+        "payload_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Payload Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "delivery_id",
+        "destination_id",
+        "delivered_at",
+        "payload_sha256"
+      ],
+      "title": "ExportRef",
+      "type": "object"
     },
     "FieldLocation": {
       "additionalProperties": false,
@@ -581,6 +630,18 @@
           "title": "Source Index",
           "type": "integer"
         },
+        "upload_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Upload Id"
+        },
         "width_px": {
           "maximum": 100000,
           "minimum": 1,
@@ -621,6 +682,38 @@
         "y"
       ],
       "title": "Point",
+      "type": "object"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "description": "How the document's files arrived (ADR 0038, 0039).",
+      "properties": {
+        "channel": {
+          "enum": [
+            "upload",
+            "api",
+            "watched_folder"
+          ],
+          "title": "Channel",
+          "type": "string"
+        },
+        "source_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Id"
+        }
+      },
+      "required": [
+        "channel"
+      ],
+      "title": "Provenance",
       "type": "object"
     },
     "Quad": {
@@ -920,7 +1013,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:ocricr:schema:document-result:0.1",
+  "$id": "urn:ocricr:schema:document-result:1.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -951,6 +1044,14 @@
       "title": "Document Id",
       "type": "string"
     },
+    "exports": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ExportRef"
+      },
+      "title": "Exports",
+      "type": "array"
+    },
     "fields": {
       "default": [],
       "items": {
@@ -974,6 +1075,17 @@
       },
       "title": "Pages",
       "type": "array"
+    },
+    "provenance": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Provenance"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "schema_version": {
       "title": "Schema Version",

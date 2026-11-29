@@ -1,0 +1,98 @@
+schema_version: "1.0.0"
+form_id: example_bank.mini_aof
+version: "1.0.0"
+title:
+  en: Example Bank Mini Account Opening Form
+  bn: উদাহরণ ব্যাংক হিসাব খোলার ফরম
+document_type: account_opening_form
+identification:
+  qr_payload: EXAMPLEBANK-MINI-AOF-1.0.0
+  title_text: [ACCOUNT OPENING FORM]
+accuracy_targets:
+  critical: 0.995
+  standard: 0.98
+qa_sample_rate: 0.02
+pages:
+  - number: 1
+    size_mm: {width: 210, height: 297}
+    template: {path: template/page-1.png, sha256: "0000000000000000000000000000000000000000000000000000000000000000", dpi: 300}
+    anchors:
+      - {id: top_left, kind: corner_mark, region: {x: 5, y: 5, width: 8, height: 8}}
+      - {id: bottom_right, kind: corner_mark, region: {x: 197, y: 284, width: 8, height: 8}}
+      - {id: qr, kind: qr_code, region: {x: 175, y: 10, width: 25, height: 25}}
+fields:
+  - name: applicant_name
+    label: {en: Applicant name, bn: আবেদনকারীর নাম}
+    page: 1
+    region: {x: 20, y: 50, width: 170, height: 10}
+    spec: {type: text_line, max_length: 60}
+    script: latin
+    charset: latin_text
+    required: true
+    pii: personal
+    normalizers: [{name: collapse_whitespace}, {name: uppercase}]
+    group: applicant
+  - name: nid_number
+    label: {en: NID number}
+    page: 1
+    region: {x: 20, y: 65, width: 170, height: 10}
+    spec: {type: char_boxes, count: 17}
+    script: latin
+    charset: digits
+    required: true
+    criticality: critical
+    pii: government_id
+    verification: double_review
+    validators: [{name: nid_format, params: {lengths: [10, 13, 17]}}]
+    group: applicant
+  - name: date_of_birth
+    label: {en: Date of birth}
+    page: 1
+    region: {x: 20, y: 80, width: 80, height: 10}
+    spec: {type: date, layout: char_boxes, box_count: 8}
+    script: latin
+    required: true
+    criticality: critical
+    pii: personal
+    accuracy_target: 0.999
+  - name: account_type
+    label: {en: Account type}
+    page: 1
+    region: {x: 20, y: 95, width: 170, height: 10}
+    spec:
+      type: radio_group
+      options:
+        - {value: savings, label: {en: Savings}, region: {x: 22, y: 97, width: 5, height: 5}}
+        - {value: current, label: {en: Current}, region: {x: 80, y: 97, width: 5, height: 5}}
+    script: none
+    required: true
+    criticality: critical
+    pii: financial
+  - name: sms_banking
+    label: {en: SMS banking}
+    page: 1
+    region: {x: 20, y: 110, width: 6, height: 6}
+    spec: {type: checkbox}
+    script: none
+    pii: none
+  - name: applicant_photo
+    label: {en: Photo}
+    page: 1
+    region: {x: 160, y: 120, width: 35, height: 45}
+    spec: {type: photo}
+    script: none
+    required: true
+    pii: biometric
+    verification: always_review
+  - name: applicant_signature
+    label: {en: Signature}
+    page: 1
+    region: {x: 20, y: 250, width: 70, height: 20}
+    spec: {type: signature}
+    script: none
+    required: true
+    pii: biometric
+cross_field_rules:
+  - id: adult_applicant
+    validator: {name: min_age, params: {years: 18, reference: submission_date}}
+    fields: [date_of_birth, account_type]

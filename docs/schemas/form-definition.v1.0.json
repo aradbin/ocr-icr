@@ -729,7 +729,7 @@
       "type": "string"
     }
   },
-  "$id": "urn:ocricr:schema:form-definition:0.1",
+  "$id": "urn:ocricr:schema:form-definition:1.0",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {

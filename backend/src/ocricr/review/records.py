@@ -32,6 +32,8 @@ class FinalField:
     produced_by: str
     """A user ID, or ``agreement`` when two blind keys agreed."""
     at: datetime
+    warnings: tuple[str, ...] = ()
+    """Validator warnings the keyer confirmed (ADR 0030)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +86,7 @@ def review_record(
             r.final_mark,
             r.produced_by,
             r.updated_at,
+            tuple(r.warnings),
         )
     # By task (indexed in every partition), not by document: the task IDs come from
     # ``review_tasks``, which is indexed by document.

@@ -20,7 +20,7 @@ def test_checked_in_schemas_are_current(name: str) -> None:
 @pytest.mark.parametrize("name", sorted(PUBLIC_SCHEMAS))
 def test_schemas_are_closed_and_identified(name: str) -> None:
     schema = json_schema(name)
-    assert schema["$id"] == f"urn:ocricr:schema:{name}:0.1"
+    assert schema["$id"] == f"urn:ocricr:schema:{name}:1.0"
     assert schema["additionalProperties"] is False
     json.dumps(schema)
 

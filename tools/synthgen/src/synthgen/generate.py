@@ -14,7 +14,8 @@ import numpy as np
 from PIL import Image
 
 from ocricr.core.ids import DocumentId, EntityId, PageId, TenantId
-from ocricr.core.schemas.common import SCHEMA_MAJOR_MINOR, Rect
+from ocricr.core.schemas.common import SCHEMA_VERSION as SCHEMA_VERSION_WRITTEN
+from ocricr.core.schemas.common import Rect
 from ocricr.core.schemas.dataset import (
     DatasetItem,
     DatasetManifest,
@@ -56,7 +57,7 @@ from synthgen.values import (
 )
 from synthgen.writers import WriterStyle, assign_splits, make_writer
 
-SCHEMA_VERSION = f"{SCHEMA_MAJOR_MINOR}.0"
+SCHEMA_VERSION = SCHEMA_VERSION_WRITTEN
 EPOCH = datetime(2026, 1, 1, tzinfo=UTC)
 TRUTH_ACTOR = RuleActor(rule="synthgen")
 SYNTHETIC_TENANT = TenantId.parse("ten_" + "0" * 31 + "1")

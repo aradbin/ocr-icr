@@ -18,6 +18,7 @@ from ocricr.ingestion.intake import (
     UploadNotFoundError,
     UploadStatus,
     UploadView,
+    batch_provenance,
 )
 from ocricr.ingestion.limits import DEFAULT_LIMITS, HARD_CAPS, IntakeLimits
 from ocricr.ingestion.sandbox import Decoder, SandboxDecoder
@@ -60,6 +61,7 @@ __all__ = [
     "WatchLeader",
     "WatchSources",
     "WatchedFolder",
+    "batch_provenance",
     "detect_kind",
     "watch_loop",
 ]
