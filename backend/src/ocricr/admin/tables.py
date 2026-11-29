@@ -241,8 +241,7 @@ admin_export_destinations = Table(
     Column("signing_secret", LargeBinary),
     Column("secret_issued_by", TypedId(ChangeRequestId)),
     Column("secret_retrievable_until", DateTime(timezone=True)),
-    Column("api_client_id", TypedId(ApiClientId)),
-    CheckConstraint("kind IN ('file_drop', 'webhook', 'pull')", name="kind"),
+    CheckConstraint("kind IN ('file_drop', 'webhook')", name="kind"),
     CheckConstraint("format IN ('json', 'csv')", name="format"),
     CheckConstraint("csv_dialect IN ('plain', 'excel')", name="csv_dialect"),
     CheckConstraint("status IN ('active', 'disabled')", name="status"),
@@ -252,18 +251,12 @@ admin_export_destinations = Table(
         " AND (kind <> 'webhook' OR (signing_secret IS NOT NULL AND secret_issued_by IS NOT NULL))",
         name="webhook",
     ),
-    CheckConstraint("(kind = 'pull') = (api_client_id IS NOT NULL)", name="pull"),
     Index(
         "ix_admin_export_destinations_active_name",
         "tenant_id",
         "name",
         unique=True,
         postgresql_where=text("status = 'active'"),
-    ),
-    Index(
-        "ix_admin_export_destinations_pull_client",
-        "api_client_id",
-        postgresql_where=text("kind = 'pull' AND status = 'active'"),
     ),
     comment=(
         "Export destinations (ADR 0032): where verified documents go and in which format, "

@@ -29,7 +29,6 @@ from sqlalchemy import Connection, Engine, select, update
 
 from ocricr.admin.changes import ChangeError
 from ocricr.admin.tables import (
-    admin_api_clients,
     admin_change_requests,
     admin_export_destinations,
     admin_form_definitions,
@@ -38,7 +37,7 @@ from ocricr.core.audit import ActorKind, AuditEvent, AuditLog, AuditType
 from ocricr.core.clock import Clock
 from ocricr.core.crypto import ValueCipher
 from ocricr.core.db import tenant_transaction
-from ocricr.core.ids import ApiClientId, ChangeRequestId, DestinationId, TenantId, UserId
+from ocricr.core.ids import ChangeRequestId, DestinationId, TenantId, UserId
 from ocricr.core.permissions import Permission
 from ocricr.core.schemas.formdef import parse_form_definition
 from ocricr.core.tenancy import require_tenant, tenant_scope
@@ -100,7 +99,7 @@ def _nested(a: str, b: str) -> bool:
 class DestinationSpec(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
     name: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9][A-Za-z0-9 ._-]*$")
-    kind: Literal["file_drop", "webhook", "pull"] = "file_drop"
+    kind: Literal["file_drop", "webhook"] = "file_drop"
     format: Literal["json", "csv"] = "json"
     """``json``: the canonical document result; ``csv``: one row of final values per document."""
     form_id: str | None = Field(default=None, max_length=64, pattern=r"^[a-z][a-z0-9_.\-]*$")
@@ -117,8 +116,6 @@ class DestinationSpec(BaseModel):
     """Webhook: an ``https`` URL on an allowlisted host."""
     mutual_tls: bool = False
     """Webhook: present the installation's client certificate."""
-    api_client_id: str | None = Field(default=None, pattern=r"^cli_[0-9a-f]{32}$")
-    """Pull: the API client that fetches the results (it gains ``export.pull``)."""
 
     @field_validator("url")
     @classmethod
@@ -152,15 +149,6 @@ class DestinationSpec(BaseModel):
             raise ValueError("file-drop destinations take a folder and no webhook settings")
         if self.kind == "webhook" and (self.url is None or self.folder is not None):
             raise ValueError("webhook destinations take a url and no folder")
-        if self.kind == "pull" and (
-            self.api_client_id is None
-            or self.folder is not None
-            or self.url is not None
-            or self.mutual_tls
-        ):
-            raise ValueError("pull destinations take an api_client_id and nothing else")
-        if self.kind != "pull" and self.api_client_id is not None:
-            raise ValueError("only pull destinations take an api_client_id")
         if self.format != "csv" and (self.csv_columns or self.csv_dialect != "plain"):
             raise ValueError("csv settings apply to the csv format only")
         if self.csv_columns and self.form_id is None:
@@ -195,8 +183,6 @@ class DestinationView:
     mutual_tls: bool = False
     secret_pickup_until: datetime | None = None
     """Webhook: the new signing secret waits for its one pickup until then."""
-    api_client_id: ApiClientId | None = None
-    """Pull: the API client that fetches the results."""
 
 
 def _view(row: Any) -> DestinationView:
@@ -216,7 +202,6 @@ def _view(row: Any) -> DestinationView:
         row.url,
         row.mutual_tls,
         row.secret_retrievable_until,
-        row.api_client_id,
     )
 
 
@@ -308,15 +293,6 @@ class DestinationRegistry:
         return [_view(r) for r in conn.execute(query).all()]
 
     @staticmethod
-    def pulls(conn: Connection, client: ApiClientId) -> list[DestinationView]:
-        """The active pull destinations that name ``client``."""
-        d = admin_export_destinations
-        rows = conn.execute(
-            select(d).where(d.c.kind == "pull", d.c.api_client_id == client, d.c.status == "active")
-        ).all()
-        return [_view(r) for r in rows]
-
-    @staticmethod
     def get(conn: Connection, destination_id: DestinationId) -> DestinationView | None:
         row = conn.execute(
             select(admin_export_destinations).where(
@@ -341,16 +317,7 @@ def _settings(spec: DestinationSpec) -> dict[str, Any]:
         "csv_dialect": spec.csv_dialect,
         "url": spec.url,
         "mutual_tls": spec.mutual_tls,
-        "api_client_id": spec.api_client_id,
     }
-
-
-def _column_values(spec: DestinationSpec) -> dict[str, Any]:
-    """``_settings`` as column values (typed IDs)."""
-    values = _settings(spec)
-    if spec.api_client_id is not None:
-        values["api_client_id"] = ApiClientId.parse(spec.api_client_id)
-    return values
 
 
 def _state(conn: Connection) -> str:
@@ -372,7 +339,6 @@ def _state(conn: Connection) -> str:
                 r.csv_dialect,
                 r.url,
                 r.mutual_tls,
-                r.api_client_id,
                 r.status,
             )
         )
@@ -399,14 +365,6 @@ def _check_spec(
 ) -> None:
     if spec.url is not None and not host_allowed(parse_url(spec.url), hosts):
         raise ChangeError(422, "webhook_host_not_allowed")
-    if spec.api_client_id is not None:
-        status = conn.execute(
-            select(admin_api_clients.c.status).where(
-                admin_api_clients.c.id == ApiClientId.parse(spec.api_client_id)
-            )
-        ).scalar_one_or_none()
-        if status != "active":
-            raise ChangeError(422, "api_client_not_active")
     d = admin_export_destinations
     others = conn.execute(
         select(d.c.name, d.c.kind, d.c.folder).where(
@@ -504,7 +462,7 @@ class DestinationCreateChange(_DestinationKind):
                 changed_by=change_id,
                 created_at=now,
                 updated_at=now,
-                **_column_values(spec),
+                **_settings(spec),
                 **secret,
             )
         )
@@ -525,8 +483,6 @@ class DestinationUpdateChange(_DestinationKind):
         after = _settings(change)
         before = {k: getattr(row, k) for k in after}
         before["csv_columns"] = list(before["csv_columns"])
-        if before["api_client_id"] is not None:
-            before["api_client_id"] = str(before["api_client_id"])
         changed = {k: {"from": before[k], "to": v} for k, v in after.items() if before[k] != v}
         if not changed:
             raise ChangeError(422, "nothing_to_change")
@@ -543,7 +499,7 @@ class DestinationUpdateChange(_DestinationKind):
             .values(
                 changed_by=change_id,
                 updated_at=now,
-                **{k: v for k, v in _column_values(change).items() if k != "kind"},  # kind is fixed
+                **{k: v for k, v in _settings(change).items() if k != "kind"},  # kind is fixed
             )
         )
 

@@ -110,9 +110,8 @@ class SessionAuthenticator:
 
 
 class ApiClientAuthenticator:
-    """``Authorization: Bearer ocr1.<tenant>.<client>.<secret>`` (ADR 0038). Clients upload, and
-    fetch results while a pull destination names them (ADR 0032); they never have a session, so
-    re-authentication checks always refuse them."""
+    """``Authorization: Bearer ocr1.<tenant>.<client>.<secret>`` (ADR 0038). Clients may only
+    upload; they never have a session, so re-authentication checks always refuse them."""
 
     def __init__(self, clients: ApiClients) -> None:
         self.clients = clients
@@ -125,11 +124,8 @@ class ApiClientAuthenticator:
         found = self.clients.authenticate(token.strip())
         if found is None:
             return None
-        tenant, client_id, pulls = found
-        permissions = {Permission.BATCH_UPLOAD}
-        if pulls:
-            permissions.add(Permission.EXPORT_PULL)
-        return Principal(client_id, tenant, frozenset(permissions))
+        tenant, client_id = found
+        return Principal(client_id, tenant, frozenset({Permission.BATCH_UPLOAD}))
 
 
 class CombinedAuthenticator:

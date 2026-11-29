@@ -783,17 +783,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/documents/{document_id}/result": {
-    parameters: { query?: never; header?: never; path?: never; cookie?: never };
-    get: operations["document_result_api_v1_documents__document_id__result_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/v1/export-destinations": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     get: operations["list_export_destinations_api_v1_export_destinations_get"];
@@ -810,17 +799,6 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations["pick_up_webhook_secret_api_v1_export_destinations__destination_id__secret_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/exports/feed": {
-    parameters: { query?: never; header?: never; path?: never; cookie?: never };
-    get: operations["export_feed_api_v1_exports_feed_get"];
-    put?: never;
-    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1299,13 +1277,12 @@ export interface components {
       updated_at: string;
     };
     DestinationCreateProposal: {
-      api_client_id?: string | null;
       csv_columns?: string[];
       csv_dialect?: "plain" | "excel";
       folder?: string | null;
       form_id?: string | null;
       format?: "json" | "csv";
-      kind?: "file_drop" | "webhook" | "pull";
+      kind?: "file_drop" | "webhook";
       mutual_tls?: boolean;
       name: string;
       reason: string;
@@ -1338,14 +1315,13 @@ export interface components {
       reason: string;
     };
     DestinationUpdateProposal: {
-      api_client_id?: string | null;
       csv_columns?: string[];
       csv_dialect?: "plain" | "excel";
       destination_id: string;
       folder?: string | null;
       form_id?: string | null;
       format?: "json" | "csv";
-      kind?: "file_drop" | "webhook" | "pull";
+      kind?: "file_drop" | "webhook";
       mutual_tls?: boolean;
       name: string;
       reason: string;
@@ -1385,14 +1361,6 @@ export interface components {
       reason: string | null;
       since: string;
       state: string | null;
-    };
-    FeedItemOut: {
-      delivery_id: string;
-      document_id: string;
-      form_id: string | null;
-      form_version: string | null;
-      format: string;
-      queued_at: string;
     };
     FieldError: {
       loc: (string | number)[];
@@ -1471,15 +1439,11 @@ export interface components {
       items: components["schemas"]["ExceptionOut"][];
       next_cursor: string | null;
     };
-    Page_FeedItemOut_: {
-      items: components["schemas"]["FeedItemOut"][];
-      next_cursor: string | null;
-    };
     Page_LeaseOut_: {
       items: components["schemas"]["LeaseOut"][];
       next_cursor: string | null;
     };
-    Permission: "batch.upload" | "task.work" | "task.adjudicate" | "queue.manage" | "exception.handle" | "document.view" | "export.request" | "export.pull" | "config.read" | "config.propose" | "config.approve" | "system.admin" | "audit.read";
+    Permission: "batch.upload" | "task.work" | "task.adjudicate" | "queue.manage" | "exception.handle" | "document.view" | "export.request" | "config.read" | "config.propose" | "config.approve" | "system.admin" | "audit.read";
     PriorityIn: {
       priority: number;
     };
@@ -3145,68 +3109,6 @@ export interface operations {
       };
     };
   };
-  document_result_api_v1_documents__document_id__result_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        document_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: { [name: string]: unknown };
-        content: {
-          "application/json": unknown;
-          "text/csv": unknown;
-        };
-      };
-      401: {
-        headers: { [name: string]: unknown };
-        content: {
-          "application/json": components["schemas"]["Problem"];
-          "application/problem+json": unknown;
-        };
-      };
-      403: {
-        headers: { [name: string]: unknown };
-        content: {
-          "application/json": components["schemas"]["Problem"];
-          "application/problem+json": unknown;
-        };
-      };
-      422: {
-        headers: { [name: string]: unknown };
-        content: {
-          "application/json": components["schemas"]["Problem"];
-          "application/problem+json": unknown;
-        };
-      };
-      429: {
-        headers: { [name: string]: unknown };
-        content: {
-          "application/json": components["schemas"]["Problem"];
-          "application/problem+json": unknown;
-        };
-      };
-      500: {
-        headers: { [name: string]: unknown };
-        content: {
-          "application/json": components["schemas"]["Problem"];
-          "application/problem+json": unknown;
-        };
-      };
-      503: {
-        headers: { [name: string]: unknown };
-        content: {
-          "application/json": components["schemas"]["Problem"];
-          "application/problem+json": unknown;
-        };
-      };
-    };
-  };
   exceptions_api_v1_supervision_exceptions_get: {
     parameters: {
       query?: {
@@ -3224,68 +3126,6 @@ export interface operations {
         headers: { [name: string]: unknown };
         content: {
           "application/json": components["schemas"]["Page_ExceptionOut_"];
-        };
-      };
-      401: {
-        headers: { [name: string]: unknown };
-        content: {
-          "application/json": components["schemas"]["Problem"];
-          "application/problem+json": unknown;
-        };
-      };
-      403: {
-        headers: { [name: string]: unknown };
-        content: {
-          "application/json": components["schemas"]["Problem"];
-          "application/problem+json": unknown;
-        };
-      };
-      422: {
-        headers: { [name: string]: unknown };
-        content: {
-          "application/json": components["schemas"]["Problem"];
-          "application/problem+json": unknown;
-        };
-      };
-      429: {
-        headers: { [name: string]: unknown };
-        content: {
-          "application/json": components["schemas"]["Problem"];
-          "application/problem+json": unknown;
-        };
-      };
-      500: {
-        headers: { [name: string]: unknown };
-        content: {
-          "application/json": components["schemas"]["Problem"];
-          "application/problem+json": unknown;
-        };
-      };
-      503: {
-        headers: { [name: string]: unknown };
-        content: {
-          "application/json": components["schemas"]["Problem"];
-          "application/problem+json": unknown;
-        };
-      };
-    };
-  };
-  export_feed_api_v1_exports_feed_get: {
-    parameters: {
-      query?: {
-        cursor?: string | null;
-        limit?: number | null;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: { [name: string]: unknown };
-        content: {
-          "application/json": components["schemas"]["Page_FeedItemOut_"];
         };
       };
       401: {

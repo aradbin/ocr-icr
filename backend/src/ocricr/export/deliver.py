@@ -126,43 +126,6 @@ def render(
     return to_csv(result, destination.csv_columns, order, "plain")
 
 
-def all_required_delivered(
-    conn: Connection, lifecycle: DocumentLifecycle, document_id: DocumentId
-) -> bool:
-    """Whether a ``verified`` document has reached every required destination, from any wave
-    (its first delivery, a bulk export, a pull)."""
-    if lifecycle.get(conn, document_id).state is not DocumentState.VERIFIED:
-        return False
-    rows = conn.execute(
-        select(
-            export_deliveries.c.destination_id,
-            export_deliveries.c.required,
-            export_deliveries.c.status,
-        ).where(
-            export_deliveries.c.document_id == document_id,
-            export_deliveries.c.status != "cancelled",
-        )
-    ).all()
-    required = {r.destination_id for r in rows if r.required}
-    delivered = {r.destination_id for r in rows if r.status == "delivered"}
-    if not required or not required <= delivered:
-        log.info(
-            "export.not_exported",
-            document_id=document_id,
-            required=Count(len(required)),
-            deliveries=Count(len(rows)),
-        )
-        return False
-    return True
-
-
-def mark_exported(
-    conn: Connection, lifecycle: DocumentLifecycle, document_id: DocumentId, actor: SafeStr
-) -> None:
-    lifecycle.transition(conn, document_id, DocumentState.EXPORTED, actor=actor)
-    log.info("export.document_exported", document_id=document_id)
-
-
 class ExportHandler(DocumentFailureRouting):
     kind = EXPORT_JOB
 
@@ -198,12 +161,7 @@ class ExportHandler(DocumentFailureRouting):
                 log.info("export.bulk_skipped", document_id=document_id, state=document.state)
                 return
             planned = self._plan(conn, document_id, document.form_id, wave)
-            # Pull deliveries wait for their client to fetch them (``export.pull``).
-            to_send = [
-                p
-                for p in planned
-                if p.status in ("pending", "failed") and p.destination.kind != "pull"
-            ]
+            to_send = [p for p in planned if p.status in ("pending", "failed")]
             result = definition = None
             if to_send:
                 try:
@@ -425,7 +383,28 @@ class ExportHandler(DocumentFailureRouting):
     def _finish(
         self, conn: Connection, ctx: JobContext, document_id: DocumentId, started: Any
     ) -> None:
-        if not all_required_delivered(conn, self.lifecycle, document_id):
+        rows = conn.execute(
+            select(
+                export_deliveries.c.destination_id,
+                export_deliveries.c.required,
+                export_deliveries.c.status,
+            ).where(
+                export_deliveries.c.document_id == document_id,
+                export_deliveries.c.status != "cancelled",
+            )
+        ).all()
+        if self.lifecycle.get(conn, document_id).state is not DocumentState.VERIFIED:
+            return
+        # Every required destination has it, from any wave (first delivery or a bulk export).
+        required = {r.destination_id for r in rows if r.required}
+        delivered = {r.destination_id for r in rows if r.status == "delivered"}
+        if not required or not required <= delivered:
+            log.info(
+                "export.not_exported",
+                document_id=document_id,
+                required=Count(len(required)),
+                deliveries=Count(len(rows)),
+            )
             return
         self.lifecycle.record_stage_run(
             conn,
@@ -439,7 +418,8 @@ class ExportHandler(DocumentFailureRouting):
             finished_at=self.clock.now(),
             job_id=ctx.job_id,
         )
-        mark_exported(conn, self.lifecycle, document_id, ACTOR)
+        self.lifecycle.transition(conn, document_id, DocumentState.EXPORTED, actor=ACTOR)
+        log.info("export.document_exported", document_id=document_id)
 
     def on_dead_letter(self, ctx: JobContext, reason: SafeStr) -> None:
         """Out of retries: the document goes to the exception queue as ``export_failed``; each
