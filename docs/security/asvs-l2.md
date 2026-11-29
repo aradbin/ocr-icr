@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **Prepared for the human's review** (Phase 1 plan §9, step 20). Not yet reviewed. Not a penetration test: the third-party test is Phase 3. |
+| **Status** | **Reviewed and accepted by the human on 2026-11-29** (Phase 1 plan §9, step 20), with the decisions below. Not a penetration test: the third-party test is Phase 3. |
 | **Date** | 2026-11-29 |
 | **Standard** | OWASP ASVS 5.0.0 (tag `v5.0.0` of `OWASP/ASVS`, CC BY-SA 4.0). All 253 Level 1 and 2 requirements; the short texts below paraphrase them, and the standard's own wording governs. |
 | **Scope** | This repository as of Phase 1a: API, worker, decoder, web image, Compose stacks, CI. The bank's IdP, network and hosts are out of scope, and listed as **Installation** where a requirement depends on them. |
@@ -94,7 +94,10 @@ for this review.
     - responses that serve files set `Content-Disposition` (V5.4.1);
     - failed bearer tokens are rate limited per address (V6.1.1).
 
-**Decisions for the human:**
+**Decisions for the human** (decided on 2026-11-29: findings 1–6 are fixed before Phase 1b;
+antivirus by a bundled ClamAV in its own container, GPL-2.0 approved as a separate, unmodified
+program; vulnerability time frames 7 days for CRITICAL and 30 for HIGH, with CI failing on fixable
+HIGH; concurrent sessions and blocking cross-field rules still open):
 
 11. **Antivirus scanning of uploads** (V5.4.3, Not met).
     - Our mitigation is that originals are never served back, only re-encoded PNGs.

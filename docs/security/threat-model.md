@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | **Draft v1.1, awaiting the human's approval** (Phase 1 plan §9, step 20). v1.0, approved on 2026-11-24 (BUILD_PLAN §5.3 Phase 0 gate), stays in force until then. |
-| **Date** | 2026-11-29 (v1.1 draft); 2026-11-24 (v1.0) |
+| **Status** | **Approved v1.1** by the human on 2026-11-29 (Phase 1 plan §9, step 20). v1.0 was approved on 2026-11-24 (BUILD_PLAN §5.3 Phase 0 gate). Changes need approval again. |
+| **Date** | 2026-11-29 (v1.1); 2026-11-24 (v1.0) |
 | **v1.1 changes** | Statuses of the threats Phase 1 addressed, each with its tests; new threats for the Phase 1 components (decoder container and socket, watched folders, sessions, manual alignment, webhooks and the pull API, the stack's internal network, metrics, base images, the development stack); residual risks from the ASVS review (`docs/security/asvs-l2.md`). |
 | **Covers** | The target architecture of BUILD_PLAN §4 for the MVP (Phases 0–3, Tier S and M), the labeling environment, and the development and release supply chain. |
 | **Next review** | Before Phase 1 starts, then at every phase gate, and whenever a component, deployment tier, document type or model type is added (BUILD_PLAN §5.3). |
@@ -224,14 +224,16 @@ Classification per field comes from the Form Definition's `pii` class (ADR 0006)
 
 6. **Findings of the internal ASVS Level 2 review** (`docs/security/asvs-l2.md`, v1.1): the
    priority list there (batch ownership, `auth_time`, session revocation, request body limits, a
-   mounted password, API TLS in production) is the security work to finish before Phase 1b, and
-   four items need the human's decision (antivirus scanning, vulnerability time frames, concurrent
-   sessions, blocking cross-field rules).
+   mounted password, API TLS in production) is the security work to finish before Phase 1b, as the
+   human decided on 2026-11-29. Decided the same day: uploads are scanned by a bundled ClamAV in its
+   own container (GPL-2.0, approved as a separate, unmodified program); vulnerabilities are fixed
+   within 7 days (CRITICAL) and 30 days (HIGH), with CI failing on fixable HIGH as well. Still open:
+   concurrent sessions, blocking cross-field rules (Phase 2).
 
 ## 6. Approval
 
 | Role | Name | Decision | Date |
 |---|---|---|---|
 | Product owner | (repository owner) | Approved v1.0 | 2026-11-24 |
-| Product owner | (repository owner) | v1.1: **awaiting decision** | |
+| Product owner | (repository owner) | Approved v1.1, with the review's six findings to be fixed before Phase 1b | 2026-11-29 |
 | Bank security (from Phase 3) | | | |
