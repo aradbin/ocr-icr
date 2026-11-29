@@ -27,7 +27,7 @@
 | V5 File Handling | 7 | 1 | 1 | 0 | 0 | 9 |
 | V6 Authentication | 5 | 3 | 0 | 1 | 26 | 35 |
 | V7 Session Management | 9 | 3 | 5 | 0 | 1 | 18 |
-| V8 Authorization | 6 | 1 | 0 | 0 | 0 | 7 |
+| V8 Authorization | 7 | 0 | 0 | 0 | 0 | 7 |
 | V9 Self-contained Tokens | 6 | 0 | 0 | 0 | 1 | 7 |
 | V10 OAuth and OIDC | 7 | 0 | 0 | 10 | 12 | 29 |
 | V11 Cryptography | 7 | 4 | 1 | 2 | 0 | 14 |
@@ -37,7 +37,7 @@
 | V15 Secure Coding and Architecture | 10 | 2 | 1 | 0 | 0 | 13 |
 | V16 Security Logging and Error Handling | 7 | 7 | 0 | 0 | 2 | 16 |
 | V17 WebRTC | 0 | 0 | 0 | 7 | 0 | 7 |
-| **All** | **124** | **39** | **8** | **38** | **44** | **253** |
+| **All** | **125** | **38** | **8** | **38** | **44** | **253** |
 
 ## Findings to act on, by priority
 
@@ -46,7 +46,7 @@ for this review.
 
 **Before Phase 1b (bank staging):**
 
-1. **Batch ownership** (V8.2.2, confirmed).
+1. **Batch ownership** (V8.2.2, confirmed). **Fixed in step 20c.**
    - Batch routes check the tenant and `batch.upload`, but not the batch's creator. Any uploader in
      the tenant can read the status of another person's or API client's batch, add files to it or
      submit it, including open watched-folder batches. No content or file names are exposed.
@@ -291,7 +291,7 @@ HIGH; concurrent sessions and blocking cross-field rules still open):
 | V8.1.1 | Documented function-level and data-specific access rules | Met | Roles to permissions table (ADR 0027, core/permissions.py); object rules: task holder (ADR 0030), adjudicator's own task and supervisor queues (ADR 0040), pull client's own deliveries (ADR 0032), token pickup by maker only (ADR 0038). Batch ownership is not defined (see V8.2.2). |
 | V8.1.2 | Documented field-level read and write rules | Met | Masking of government_id, financial, contact values for every role; reveal one value only with document.view, audited; keyers see only their field's crop and write only their task's field (ADRs 0027, 0030, 0040; plan §5.11). |
 | V8.2.1 | Function-level access needs explicit permission | Met | Every route declares one requirement, checked at startup (api/security.py); generated tests per route and role, 401 without principal (backend/tests/api/test_authorization.py); content invariant (test_system_admins_and_auditors_never_reach_document_content). |
-| V8.2.2 | Data-specific access restricted (IDOR, BOLA) | Partial | Holder checks on tasks and crops (test_skip_and_wrong_crop, test_an_adjudicator_gets_document_mode_for_their_task), pull per client (test_a_client_sees_only_its_own_deliveries). Gap: batch routes check tenant only; any uploader can read, add files to or submit another's batch. |
+| V8.2.2 | Data-specific access restricted (IDOR, BOLA) | Met | Holder checks on tasks and crops (test_skip_and_wrong_crop, test_an_adjudicator_gets_document_mode_for_their_task); batches only for their creator, 404 for another uploader of the tenant, person or API client (`test_a_batch_belongs_to_its_creator`; fixed in step 20c). |
 | V8.2.3 | Field-level access restricted (BOPLA) | Met | Explicit Pydantic response models; values masked by class until an audited reveal (test_supervisors_see_the_document_masked, test_reveal_shows_one_value_and_is_audited); corrections only to one's own key (test_only_your_own_key_and_never_a_required_mark). |
 | V8.3.1 | Authorization enforced server-side, not in the client | Met | Enforced in the `_Requirement` dependency, object checks in services and forced RLS; the SPA's permission list is only for display (SessionInfo in api/auth.py). |
 | V8.4.1 | Cross-tenant controls in a multi-tenant app | Met | Forced RLS on every tenant table (test_every_tenant_scoped_table_has_forced_rls), tenant-keyed storage (test_tenants_are_isolated), tenant bound in cookie and token (test_a_cookie_moved_to_another_tenant_finds_nothing), CROSS_TENANT_CASES required per ID route (test_routes_with_object_ids_have_cross_tenant_cases). |
@@ -485,7 +485,6 @@ The only self-contained tokens the app accepts are OIDC ID tokens. Sessions and 
 | V7.4.5 | Not met | No admin route or ocricr-admin command revokes sessions (backend/src/ocricr/admin/cli.py, api routes). Only the user's own logout and the timeouts end sessions. |
 | V7.5.2 | Not met | GET /auth/session shows only the current session. There is no list of a user's sessions and no way to revoke others. |
 | V7.6.1 | Partial | App lifetimes are enforced and tested. A normal sign-in sends no max_age, so after the 10 h limit the IdP's SSO session may sign the user in silently. The bank IdP must cap SSO lifetime (dev realm.json uses 900 s / 36000 s). |
-| V8.2.2 | Partial | Holder checks on tasks and crops (test_skip_and_wrong_crop, test_an_adjudicator_gets_document_mode_for_their_task), pull per client (test_a_client_sees_only_its_own_deliveries). Gap: batch routes check tenant only; any uploader can read, add files to or submit another's batch. |
 | V11.1.1 | Partial | ADRs 0009, 0021, 0032 and 0038 document the key hierarchy, sources, DEK and KEK rotation and single pickup of secrets. There is no policy aligned with NIST SP 800-57 covering cryptoperiods, compromise, destruction or backup; the rotation runbook is deferred to Phase 3. |
 | V11.1.2 | Not met | No inventory document exists. The facts are spread across ADRs, code and deploy/compose/init_secrets.py, with no single list of keys, permitted uses or certificates. |
 | V11.2.2 | Partial | Versioned formats (OCV1, OCE1 magic, webhook v1=), DEK rotation, KEK ring and the KeyEncryptionKey plugin exist. Algorithms are fixed in code, and there is no re-wrap or re-encrypt tool (ADR 0021: Phase 3). |

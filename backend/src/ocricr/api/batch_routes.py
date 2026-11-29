@@ -157,7 +157,7 @@ def create_batch(
     batch_id = intake.create_batch(
         principal.tenant, channel, actor=principal.subject, form_hint=body.form_hint
     )
-    view, _ = intake.batch(principal.tenant, batch_id)
+    view, _ = intake.batch(principal.tenant, batch_id, owner=principal.subject)
     return _batch_out(view)
 
 
@@ -226,6 +226,7 @@ async def upload_file(
             _sync(request.stream()),
             original_name=file_name(request.headers.get("x-file-name")),
             on_received=record,
+            owner=principal.subject,
         )
         with tenant_scope(principal.tenant):
             return intake.get(upload_id)
@@ -260,7 +261,7 @@ def submit_batch(
         )
 
     try:
-        view = intake.submit_batch(principal.tenant, target, record)
+        view = intake.submit_batch(principal.tenant, target, record, owner=principal.subject)
     except BatchNotFoundError:
         raise ApiError(404, "not_found") from None
     except BatchClosedError:
@@ -297,7 +298,9 @@ def get_batch(
 ) -> BatchDetail:
     """The batch and each upload's status; no file names."""
     try:
-        view, uploads = _intake(request).batch(principal.tenant, _batch_id(batch_id))
+        view, uploads = _intake(request).batch(
+            principal.tenant, _batch_id(batch_id), owner=principal.subject
+        )
     except BatchNotFoundError:
         raise ApiError(404, "not_found") from None
     return BatchDetail(**_batch_out(view).model_dump(), uploads=[_upload_out(u) for u in uploads])
