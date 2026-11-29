@@ -1,12 +1,131 @@
-# Trivy exceptions for the official postgres:18 image (ADR 0033 addendum, step 18c).
-# Decided by the human on 2026-11-29: a recorded exception, scoped to one file, with an expiry.
-# After the expiry date the finding fails CI again and must be re-decided.
+# Trivy exceptions for the official postgres:18 image (ADR 0033 addendum, step 18c). Rules:
+# docs/security/vulnerability-policy.md §4 (reason, scope, expiry at most 93 days away), checked by
+# tools/ci/check_vuln_exceptions.py. After the expiry date the finding fails CI again and must be
+# fixed or decided again.
 vulnerabilities:
   - id: CVE-2025-68121
-    paths:
-      - usr/local/bin/gosu
+    paths: &gosu [usr/local/bin/gosu]
+    statement: &gosu-reason >-
+      Go standard library 1.24.6 in gosu 1.20. Not reachable here: the stack starts PostgreSQL as
+      its own user (999), so gosu never runs (it only drops privileges when the entrypoint starts
+      as root). The current postgres:18 digest (built 2026-11-24) has no rebuilt gosu yet.
+      CRITICAL approved by the human on 2026-11-29; the HIGH findings below share the reason.
+    expired_at: 2027-03-01
+  - id: CVE-2025-61726
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2025-61729
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-111943
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-25679
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-27145
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-32280
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-32281
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-32283
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-33811
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-33814
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-33818
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-39820
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-39821
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-39822
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-39836
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-42499
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-42504
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-56853
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-56858
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-56859
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-56860
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-56862
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-78667
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-78669
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-97031
+    paths: *gosu
+    statement: *gosu-reason
+    expired_at: 2027-03-01
+  - id: CVE-2026-124851
+    purls:
+      - pkg:deb/debian/libzstd1@1.5.7%2Bdfsg-1
+      - pkg:deb/debian/zstd@1.5.7%2Bdfsg-1
     statement: >-
-      Go crypto/tls certificate validation (stdlib 1.24.6) in gosu 1.20. Not reachable here:
-      the stack starts PostgreSQL as its own user (999), so gosu never runs, and gosu does no
-      TLS. The current postgres:18 digest (built 2026-11-24) has no fixed gosu yet.
+      zstd information disclosure (uninitialized buffer), HIGH. Debian has the fix
+      (1.5.7+dfsg-1+deb13u1), but the official image built on 2026-11-24 is the newest digest.
+      We take the next digest that has it. PostgreSQL uses zstd only for WAL and base-backup
+      compression, which the stack does not turn on. Expires at the end of the 30-day time frame.
+    expired_at: 2026-12-29
+secrets:
+  - id: private-key
+    paths: [/etc/ssl/private/ssl-cert-snakeoil.key]
+    statement: >-
+      Debian's snakeoil key, generated when the image was built and the same for everyone who
+      pulls this digest. Never used: entrypoint.sh points ssl_key_file at the stack's own key
+      (secret postgres.key), and nothing else in the container serves TLS.
     expired_at: 2027-03-01

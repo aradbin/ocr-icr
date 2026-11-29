@@ -54,3 +54,44 @@ licenses fail the build.
 - Branch protection on `master` (requiring both jobs) must be enabled by a repository admin; agents
   cannot change repository settings.
 - Gaps until later phases: data-flow SAST, container scanning, signing, frontend dependency scanning.
+
+## Addendum: vulnerability time frames and the HIGH gate (step 20c, 2026-11-29)
+
+The internal ASVS review found that no time frames for fixing vulnerable components were written
+down (V15.1.1), and that only CRITICAL image findings failed CI (V15.2.1, decision 12). On
+2026-11-29 the human decided:
+
+- CRITICAL must be fixed within 7 days;
+- HIGH within 30 days;
+- MEDIUM and LOW at the monthly update;
+- CI fails on fixable HIGH as well, with reasoned, expiring exceptions.
+
+The policy is `docs/security/vulnerability-policy.md`. It is enforced by:
+
+- **`scripts/trivy-gate.sh`**, one gate for every image. It writes a full report (all severities)
+  and fails on fixable CRITICAL or HIGH, including secrets found in an image, unless the image's
+  ignore file has an exception:
+  - `deploy/images/trivyignore.yaml` for our images (empty);
+  - `deploy/compose/postgres/trivyignore.yaml` for `postgres:18`.
+- **`tools/ci/check_vuln_exceptions.py`** (in `make gates`). Every exception needs an ID, a
+  scope (paths or purls; a secret must name its file), a statement and an expiry at most 93 days
+  away. An expired exception fails the check until it is fixed or decided again.
+- **`.github/workflows/vulnerability-watch.yml`**, a daily scan of `master` (lockfiles with
+  OSV-Scanner, our images rebuilt, `postgres:18`). New advisories against unchanged code are found
+  within a day.
+
+OSV-Scanner already failed CI on any known vulnerability in the lockfiles, of any severity; that
+stays.
+
+Evidence:
+
+- On 2026-11-29, with Trivy 0.76.2, our three images pass the HIGH gate.
+- `postgres:18` passes only with its recorded exceptions, and fails without them:
+  - the approved gosu CRITICAL and 25 gosu HIGHs with the same reason (gosu never runs);
+  - one zstd HIGH, fixed in Debian but not yet in an official digest, expiring at the end of its
+    30-day time frame;
+  - Debian's unused snakeoil key.
+- Tests: `tools/ci/tests/test_check_vuln_exceptions.py`.
+
+Dependabot does not update the base images, because the Dockerfile pins them through build
+arguments. They are refreshed at the monthly update, which the policy describes.
