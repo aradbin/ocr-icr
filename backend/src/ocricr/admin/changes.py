@@ -195,11 +195,14 @@ class ChangeRequests:
         status: ChangeStatus | None,
         after: tuple[datetime, ChangeRequestId] | None,
         limit: int,
+        kind: str | None = None,
     ) -> list[ChangeView]:
         """Newest first; up to ``limit + 1`` rows so the caller can tell if there is more."""
         query = select(admin_change_requests).order_by(
             admin_change_requests.c.created_at.desc(), admin_change_requests.c.id.desc()
         )
+        if kind is not None:
+            query = query.where(admin_change_requests.c.kind == kind)
         if status is not None:
             query = query.where(admin_change_requests.c.status == status.value)
         if after is not None:

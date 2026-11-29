@@ -6,6 +6,8 @@ const CODES = {
   reason: (code: string) => `reason.${code}`,
   fieldState: (code: string) => `fieldState.${code}`,
   mark: (code: string) => `mark.${code}`,
+  delivery: (code: string) => `delivery.status.${code}`,
+  change: (code: string) => `change.status.${code}`,
 } as const;
 
 /** A constant code from the server, translated; unknown codes are shown as they are (codes are

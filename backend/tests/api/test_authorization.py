@@ -70,6 +70,13 @@ CROSS_TENANT_CASES: dict[tuple[str, str], str] = {
         for step in ("approve", "reject", "withdraw")
     },
     ("POST", "/api/v1/export-destinations/{destination_id}/secret"): "db/test_webhooks.py",
+    ("GET", "/api/v1/documents/{document_id}/result"): "db/test_pull.py",
+    **{
+        ("POST", f"/api/v1/change-requests/bulk-export/{{change_id}}/{step}"): (
+            "db/test_bulk_export.py"
+        )
+        for step in ("approve", "reject", "withdraw")
+    },
     ("POST", "/api/v1/batches/{batch_id}/files"): "db/test_ingestion_api.py",
     ("POST", "/api/v1/batches/{batch_id}/submit"): "db/test_ingestion_api.py",
     ("GET", "/api/v1/batches/{batch_id}"): "db/test_ingestion_api.py",

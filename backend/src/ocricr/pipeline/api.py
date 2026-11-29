@@ -48,7 +48,12 @@ from ocricr.pipeline.queues import (
     waiting_page_count,
     waiting_pages,
 )
-from ocricr.pipeline.records import CropLocation, DocumentRecord, document_record
+from ocricr.pipeline.records import (
+    CropLocation,
+    DocumentRecord,
+    document_record,
+    verified_between,
+)
 from ocricr.pipeline.routing import DocumentFailureRouting
 from ocricr.pipeline.stages import (
     EXPORT_ATTEMPTS,
@@ -114,6 +119,7 @@ __all__ = [
     "retry_document",
     "review_job",
     "stopped_documents",
+    "verified_between",
     "waiting_page_count",
     "waiting_pages",
 ]

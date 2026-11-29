@@ -7,6 +7,13 @@
 - ``POST /change-requests/destination-rotate-secret``: a new webhook signing secret.
 - ``POST /export-destinations/{id}/secret`` (``config.propose``): the new signing secret of a
   webhook, for the maker of the approved request, once, within 24 hours, after a recent sign-in.
+- ``GET /bulk-exports`` and ``GET /bulk-exports/destinations`` (``export.request``): bulk export
+  requests, newest first, and the destinations a supervisor may choose.
+- ``POST /change-requests/bulk-export`` (``export.request``): documents verified in a window, to
+  one destination; approved by another supervisor after a recent sign-in (T42).
+- ``GET /exports/feed`` and ``GET /documents/{id}/result`` (``export.pull``, API clients named
+  by an active pull destination): the deliveries waiting for the client, and one document's
+  result in the destination's format, with its receipt stored.
 - ``GET /supervision/documents/{id}/deliveries`` (``exception.handle``): the document's delivery
   receipts, for the export exception queue and disputes (T43). Metadata only, no content.
 """
@@ -16,7 +23,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
 from ocricr.admin.api import (
@@ -29,13 +36,27 @@ from ocricr.admin.api import (
     WebhookSecrets,
 )
 from ocricr.api.auth import require_recent_auth
-from ocricr.api.change_routes import ChangeRequestOut, decision_routes, propose
+from ocricr.api.change_routes import ChangeRequestOut, change_out, decision_routes, propose
 from ocricr.api.db import transaction
+from ocricr.api.pagination import Page, PageParams, page_params
 from ocricr.api.problems import ApiError
 from ocricr.api.security import Principal, requires
-from ocricr.core.ids import DestinationId, DocumentId, UserId
+from ocricr.core.ids import (
+    ApiClientId,
+    ChangeRequestId,
+    DeliveryId,
+    DestinationId,
+    DocumentId,
+    UserId,
+)
 from ocricr.core.permissions import Permission
-from ocricr.export.api import DeliveryView, deliveries
+from ocricr.export.api import (
+    BulkExportPayload,
+    DeliveryView,
+    PullError,
+    PullService,
+    deliveries,
+)
 from ocricr.pipeline.api import DocumentLifecycle, DocumentNotFoundError
 
 router = APIRouter(tags=["exports"])
@@ -231,6 +252,174 @@ for _kind, _slug in (
 ):
     decision_routes(
         _kind, _slug, Permission.CONFIG_APPROVE, Permission.CONFIG_PROPOSE, router=router
+    )
+
+
+# ---------------------------------------------------------------- bulk exports (T42)
+
+
+class BulkExportProposal(BulkExportPayload):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class BulkDestinationOut(BaseModel):
+    id: str
+    name: str
+    kind: str
+    format: str
+    form_id: str | None
+
+
+@router.get("/bulk-exports/destinations")
+def bulk_export_destinations(
+    request: Request, principal: Annotated[Principal, requires(Permission.EXPORT_REQUEST)]
+) -> list[BulkDestinationOut]:
+    """Active destinations, by name: what a bulk export can be sent to."""
+    with transaction(request) as conn:
+        views = DestinationRegistry.listed(conn)
+    return [
+        BulkDestinationOut(
+            id=str(v.destination_id), name=v.name, kind=v.kind, format=v.format, form_id=v.form_id
+        )
+        for v in views
+        if v.status == "active"
+    ]
+
+
+@router.get("/bulk-exports")
+def list_bulk_exports(
+    request: Request,
+    principal: Annotated[Principal, requires(Permission.EXPORT_REQUEST)],
+    params: Annotated[PageParams, Depends(page_params)],
+) -> Page[ChangeRequestOut]:
+    """Bulk export requests, newest first, whatever their status."""
+    after = None
+    if params.after is not None:
+        try:
+            created, last = params.after
+            after = (datetime.fromisoformat(str(created)), ChangeRequestId.parse(str(last)))
+        except (TypeError, ValueError):
+            raise ApiError(400, "invalid_cursor") from None
+    service = request.app.state.changes
+    if service is None:
+        raise ApiError(503, "not_ready")
+    views = service.list(
+        principal.tenant, status=None, after=after, limit=params.limit, kind="bulk_export"
+    )
+    page = params.page(views, lambda v: (v.created_at.isoformat(), str(v.change_id)))
+    return Page[ChangeRequestOut](
+        items=[change_out(v) for v in page.items], next_cursor=page.next_cursor
+    )
+
+
+@router.post("/change-requests/bulk-export", status_code=201)
+def propose_bulk_export(
+    request: Request,
+    body: BulkExportProposal,
+    principal: Annotated[Principal, requires(Permission.EXPORT_REQUEST)],
+) -> ChangeRequestOut:
+    payload = BulkExportPayload(**body.model_dump(include=set(BulkExportPayload.model_fields)))
+    return propose(request, principal, "bulk_export", payload, body.reason)
+
+
+decision_routes(
+    "bulk_export",
+    "bulk-export",
+    Permission.EXPORT_REQUEST,
+    Permission.EXPORT_REQUEST,
+    router=router,
+)
+
+
+# ---------------------------------------------------------------- the pull API
+
+
+class FeedItemOut(BaseModel):
+    delivery_id: str
+    document_id: str
+    form_id: str | None
+    form_version: str | None
+    format: str
+    """``json`` or ``csv``: what ``GET /documents/{id}/result`` returns for it."""
+    queued_at: datetime
+
+
+def _pull(request: Request, principal: Principal) -> tuple[PullService, ApiClientId]:
+    if not isinstance(principal.subject, ApiClientId):
+        raise ApiError(403, "forbidden")  # people never pull; they use document mode
+    service: PullService | None = request.app.state.pull
+    if service is None:
+        raise ApiError(503, "not_ready")
+    return service, principal.subject
+
+
+@router.get("/exports/feed")
+def export_feed(
+    request: Request,
+    principal: Annotated[Principal, requires(Permission.EXPORT_PULL)],
+    params: Annotated[PageParams, Depends(page_params)],
+) -> Page[FeedItemOut]:
+    """Documents waiting for this client, oldest first. A fetched one leaves the feed."""
+    service, client = _pull(request, principal)
+    after = None
+    if params.after is not None:
+        try:
+            queued, last = params.after
+            after = (datetime.fromisoformat(str(queued)), DeliveryId.parse(str(last)))
+        except (TypeError, ValueError):
+            raise ApiError(400, "invalid_cursor") from None
+    items = service.feed(principal.tenant, client, after, params.limit + 1)
+    page = params.page(items, lambda i: (i.queued_at.isoformat(), str(i.delivery_id)))
+    return Page[FeedItemOut](
+        items=[
+            FeedItemOut(
+                delivery_id=str(i.delivery_id),
+                document_id=str(i.document_id),
+                form_id=i.form_id,
+                form_version=i.form_version,
+                format=i.format,
+                queued_at=i.queued_at,
+            )
+            for i in page.items
+        ],
+        next_cursor=page.next_cursor,
+    )
+
+
+@router.get(
+    "/documents/{document_id}/result",
+    response_class=Response,
+    responses={
+        200: {
+            "description": "The canonical document result (JSON) or one CSV row, as the pull "
+            "destination says. ``X-Ocricr-Delivery`` and ``X-Ocricr-Content-Sha256`` identify "
+            "the receipt.",
+            "content": {"application/json": {}, "text/csv": {}},
+        }
+    },
+)
+def document_result(
+    request: Request,
+    document_id: str,
+    principal: Annotated[Principal, requires(Permission.EXPORT_PULL)],
+) -> Response:
+    """Fetching records the delivery (and may make the document ``exported``)."""
+    service, client = _pull(request, principal)
+    try:
+        doc = DocumentId.parse(document_id)
+    except ValueError:
+        raise ApiError(404, "not_found") from None
+    try:
+        payload, delivery_id = service.fetch(principal.tenant, client, doc)
+    except PullError as exc:
+        raise ApiError(exc.status, exc.code) from None
+    return Response(
+        content=payload.body,
+        media_type=payload.content_type,
+        headers={
+            "X-Ocricr-Delivery": str(delivery_id),
+            "X-Ocricr-Content-Sha256": payload.sha256,
+        },
     )
 
 

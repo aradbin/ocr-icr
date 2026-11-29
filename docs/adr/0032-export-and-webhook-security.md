@@ -345,3 +345,173 @@ and retries with backoff through the queue (T40, T41). Three things needed decid
 - **Rotation has no overlap:** the receiver must switch to the new secret when the maker hands
   it over, and deliveries in between are refused and retried. If banks need an overlap, a
   second, temporary signature header can be added later.
+
+## Addendum: bulk export and the supervisor screens (step 17c, 2026-11-29)
+
+### Context
+
+Plan §5.15 and T42 ask for bulk exports of past documents through maker-checker, audited. Two
+cases need one:
+
+- **First deliveries:** documents verified while no required destination existed stay
+  `verified` (nothing leaves by default), and need a first delivery.
+- **Re-sends:** a receiver lost its copy, or a new destination needs the backlog.
+
+Bulk export is the obvious exfiltration path (T42): one approved request sends many documents.
+The plan's roles table gives "request bulk exports" to supervisors (`export.request`).
+
+### Options
+
+1. **Who approves:**
+   - (a) a config admin;
+   - (b) another supervisor.
+
+   (a) mixes duties: config admins hold no content permission, and a bulk export moves content.
+   **(b)** keeps it with the role that answers for the documents, with four eyes and a recent
+   sign-in, like every approval (ADR 0029).
+2. **Scope:**
+   - (a) a list of document IDs;
+   - (b) a destination and a verification window.
+
+   **(b)**: supervisors think in days, and the approver sees a count, not thousands of IDs. The
+   set is fixed by the window and fingerprinted, so it cannot grow between proposal and
+   approval.
+
+### Decision
+
+- **Change type `bulk_export`:** proposed and approved with `export.request` (supervisors),
+  never by the maker, and approved only after a recent sign-in.
+- **Payload:**
+  - an active destination;
+  - `verified_after` and `verified_before`: timezone-aware instants, at most 366 days apart.
+    The screen sends local midnights, so a range of days means the bank's days;
+  - `include_exported` (default false: only documents still `verified`).
+- **Limits:**
+  - documents of the destination's form only, if it has one;
+  - at most 10,000 documents per request (`bulk_export_too_large`); a larger backlog is several
+    requests, each seen by two people;
+  - an empty window is refused (`nothing_to_export`).
+- **The diff** shows the destination's name, the document count, the window and whether
+  exported documents are re-sent.
+- **Stale requests:** the fingerprint covers the destination's settings and the exact document
+  IDs. A request whose documents or destination changed before approval goes stale.
+- **On approval,** in the same transaction:
+  - one delivery per document, generation `bulk:<change id>`, `required` as the destination
+    says;
+  - one `export.deliver` job per document, payload `{document_id, bulk}`.
+- **Delivery** works as for a document's first wave: receipts, audit events and retries.
+  - A document becomes `exported` once every required destination has a delivery from any
+    wave.
+  - When a bulk job runs out of retries, its deliveries stay `failed` in the receipts. The
+    document is left as it was: a re-send must not fail an exported document.
+- **Routes:**
+  - `POST /api/v1/change-requests/bulk-export` and its decision routes;
+  - `GET /api/v1/bulk-exports` (requests, newest first);
+  - `GET /api/v1/bulk-exports/destinations` (names and kinds only: supervisors don't see
+    configuration);
+  - all with `export.request`.
+- **Screens (ADR 0031):**
+  - **Exports** (nav, `export.request`): request a bulk export (destination, local date range,
+    re-send, reason). The list shows each request's destination, count, reason and status.
+    Another supervisor gets Approve and Reject (with a note), and the maker only Withdraw. A
+    stale sign-in offers "Sign in again" (`/auth/login?reauth=true`).
+  - **Document mode** (`exception.handle`): a **Deliveries** panel lists each receipt: the
+    destination, the status with its reason translated, the receiver's HTTP status, attempts,
+    target, the first 12 characters of the SHA-256 (the whole value on hover), and the time.
+    This is metadata, not a content view.
+
+### Evidence
+
+- **`backend/tests/db/test_bulk_export.py`:**
+  - a document verified with no destination goes out after a request and an approval:
+    - self-approval gets 403;
+    - a stale sign-in gets 401;
+    - the delivery's generation and job key are checked;
+    - the document ends `exported`;
+    - the request is listed;
+  - exported documents are re-sent only when asked: a second file, still `exported`;
+  - a new document in the window makes the request stale;
+  - backwards, too long and timezone-less windows, more than the maximum, and a disabled
+    destination are refused;
+  - only supervisors may request or list, and the destination list holds no configuration;
+  - a dead bulk job leaves an exported document exported;
+  - another tenant sees nothing and gets 404 on the three decision routes.
+- **`frontend/src/exports/Exports.test.tsx`:**
+  - the request body, with local-day instants;
+  - approve with reauthentication offered;
+  - the maker sees only Withdraw;
+  - the nav item needs `export.request`;
+  - the receipts panel: reason, status, attempts and digest.
+
+### Consequences
+
+- **Volume alerts** (T42, phases 1–3): every bulk delivery is counted in
+  `ocricr_export_deliveries_total` and audited. An alert rule on that rate belongs with the
+  monitoring setup (step 18 runbook). Nothing alerts yet.
+- **Speed:** the pilot's backlog after go-live fits in a handful of requests; each document is a
+  job, so a request drains at the workers' pace.
+
+## Addendum: the pull API (step 17c, 2026-11-29)
+
+### Context
+
+Plan §5.15 lists a **pull API** (`GET /api/v1/documents/{id}/result`, and a cursor feed of
+newly verified documents) for banks whose systems fetch rather than receive. The callers are
+machines, which authenticate as API clients (ADR 0038). Until now API clients could only upload.
+
+### Options
+
+1. **A pull scope on every API client:** any client created by two system admins could read
+   every verified result of its tenant. That is too broad: a scanner gateway's token would
+   also read content.
+2. **A `pull` destination naming one API client (chosen).** Two config admins approve it like
+   any destination. The client then gains `export.pull`, checked at each authentication and
+   gone the moment the destination is disabled. It sees only deliveries planned for its own
+   destinations, of that destination's form.
+
+### Decision
+
+- **Permission:** `export.pull` is in `MACHINE_PERMISSIONS`: no role holds it (a test checks
+  this), and it counts as a content permission. People see documents in document mode, never
+  through the pull API.
+- **Destinations:** a `kind: pull` destination with `api_client_id` (an active client), its
+  format (JSON or CSV), an optional form and `required`; no folder or URL. Migration 0024
+  removes pull destinations on downgrade; their receipts stay.
+- **Delivery:** the export job plans a pending delivery for each pull destination and pushes
+  nothing.
+- **`GET /api/v1/exports/feed`** lists the client's pending deliveries, oldest first, with
+  keyset pagination. Each item has the delivery and document IDs, form, version, format and
+  when it was queued.
+- **`GET /api/v1/documents/{id}/result`** returns the document in the destination's format,
+  with `X-Ocricr-Delivery` and `X-Ocricr-Content-Sha256` headers and `Cache-Control:
+  no-store`. In one transaction it also:
+  - stores the receipt: SHA-256, size, target `api_client:<id>`, status 200, time;
+  - appends `export.delivered` with the client as actor;
+  - moves the document to `exported` if every required destination now has it.
+- **Repeats:** a repeated fetch (a lost response) is served and recorded again (attempts + 1).
+- **Refusals:**
+  - a document the client has no delivery for answers 404, whether it doesn't exist or
+    belongs to another client or tenant;
+  - a document no longer `verified` or `exported` answers 409 `document_not_ready`;
+  - people answer 403 on both routes (the routes refuse any subject that is not an API
+    client).
+
+### Evidence
+
+`backend/tests/db/test_pull.py` with real API client tokens:
+
+- without a pull destination a client gets 403 on both routes;
+- the feed, then the fetch:
+  - JSON with the delivery and digest headers and `no-store`;
+  - the receipt holds the digest, the target and 200;
+  - the document is `exported` and leaves the feed;
+  - a second fetch counts a second attempt;
+  - two `export.delivered` events;
+- a CSV pull from an optional destination leaves the document `verified`;
+- a second client with its own pull destination sees an empty feed and gets 404 for the
+  first client's document; a random ID gets 404;
+- every role gets 403, and disabling the destination removes the client's permission;
+- invalid pull settings (no client, a folder, a client on a file drop, an unknown client);
+- another tenant's client with a pull destination gets 404 and an empty feed.
+
+`backend/tests/core/test_permissions.py` checks that no role holds a machine permission.

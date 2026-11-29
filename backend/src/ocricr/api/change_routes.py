@@ -83,7 +83,7 @@ class RoleMappingOut(BaseModel):
     role: Role
 
 
-def _out(view: ChangeView) -> ChangeRequestOut:
+def change_out(view: ChangeView) -> ChangeRequestOut:
     return ChangeRequestOut(
         id=str(view.change_id),
         kind=view.kind,
@@ -155,7 +155,9 @@ def list_change_requests(
             raise ApiError(400, "invalid_cursor") from None
     views = _service(request).list(principal.tenant, status=status, after=after, limit=params.limit)
     page = params.page(views, lambda v: (v.created_at.isoformat(), str(v.change_id)))
-    return Page[ChangeRequestOut](items=[_out(v) for v in page.items], next_cursor=page.next_cursor)
+    return Page[ChangeRequestOut](
+        items=[change_out(v) for v in page.items], next_cursor=page.next_cursor
+    )
 
 
 @router.get("/change-requests/{change_id}")
@@ -165,7 +167,7 @@ def get_change_request(
     principal: Annotated[Principal, requires(Permission.CONFIG_READ)],
 ) -> ChangeRequestOut:
     view: ChangeView = _run(_service(request).get, principal.tenant, _change_id(change_id))
-    return _out(view)
+    return change_out(view)
 
 
 @router.get("/role-mappings")
@@ -209,7 +211,7 @@ def decision_routes(
             _change_id(change_id),
             _user(principal),
         )
-        return _out(view)
+        return change_out(view)
 
     @router.post(
         f"/change-requests/{slug}/{{change_id}}/reject",
@@ -227,7 +229,7 @@ def decision_routes(
             _user(principal),
             body.note,
         )
-        return _out(view)
+        return change_out(view)
 
     @router.post(
         f"/change-requests/{slug}/{{change_id}}/withdraw",
@@ -243,7 +245,7 @@ def decision_routes(
             _change_id(change_id),
             _user(principal),
         )
-        return _out(view)
+        return change_out(view)
 
 
 # ---------------------------------------------------------------- role mappings
@@ -264,7 +266,7 @@ def propose_role_mappings(
         _user(principal),
         body.reason,
     )
-    return _out(view)
+    return change_out(view)
 
 
 decision_routes("role_mappings", "role-mappings", Permission.SYSTEM_ADMIN, Permission.SYSTEM_ADMIN)
@@ -369,7 +371,7 @@ async def submit_form(
         _run, service.propose, principal.tenant, "form_publish", payload, maker, upload.reason,
         store_draft,
     )  # fmt: skip
-    return _out(view)
+    return change_out(view)
 
 
 @router.get("/forms")
@@ -409,7 +411,7 @@ def propose_form_retire(
         _user(principal),
         body.reason,
     )
-    return _out(view)
+    return change_out(view)
 
 
 decision_routes(
@@ -509,7 +511,7 @@ def propose_api_client_create(
         _user(principal),
         body.reason,
     )
-    return _out(view)
+    return change_out(view)
 
 
 def _client_proposal(kind: str, slug: str) -> None:
@@ -529,7 +531,7 @@ def _client_proposal(kind: str, slug: str) -> None:
             _user(principal),
             body.reason,
         )
-        return _out(view)
+        return change_out(view)
 
 
 _client_proposal("api_client_rotate", "api-client-rotate")
@@ -605,7 +607,7 @@ def propose(
     view: ChangeView = _run(
         _service(request).propose, principal.tenant, kind, payload, _user(principal), reason
     )
-    return _out(view)
+    return change_out(view)
 
 
 def _spec(body: SourceSpec) -> dict[str, Any]:

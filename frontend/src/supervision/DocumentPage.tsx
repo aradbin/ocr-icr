@@ -4,6 +4,7 @@ import { useOutletContext, useParams } from "react-router";
 import type { Schemas } from "../api/client";
 import { useApi } from "../api/context";
 import { can, type Session } from "../auth/session";
+import { Deliveries } from "../exports/Deliveries";
 import { messageId } from "../i18n/messages";
 import { Text, useText } from "../i18n/Text";
 import { AlignEditor } from "./AlignEditor";
@@ -104,6 +105,7 @@ export function DocumentPage() {
       {can(session, "queue.manage") && !SETTLED.has(doc.data?.state ?? "") ? (
         <Priority documentId={documentId} />
       ) : null}
+      {can(session, "exception.handle") ? <Deliveries documentId={documentId} /> : null}
       {doc.data ? (
         <Fields
           doc={doc.data}

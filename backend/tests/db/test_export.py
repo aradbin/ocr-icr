@@ -15,10 +15,11 @@ from fastapi.testclient import TestClient
 from prometheus_client import CollectorRegistry
 from sqlalchemy import Engine, insert, select, text, update
 
-from ocricr.admin.api import bootstrap, bundle_from_directory
+from ocricr.admin.api import ApiClients, bootstrap, bundle_from_directory
 from ocricr.admin.destinations import check_drop_folder
 from ocricr.admin.tables import admin_export_destinations
 from ocricr.api.app import ApiConfig, create_app, routers
+from ocricr.api.auth import ApiClientAuthenticator, CombinedAuthenticator
 from ocricr.api.ratelimit import Unlimited
 from ocricr.core.db import tenant_transaction
 from ocricr.core.ids import ChangeRequestId, DestinationId, DocumentId, JobId, TenantId, UserId
@@ -70,7 +71,10 @@ class Exports(Env):
         config = ApiConfig(
             Unlimited(),
             CollectorRegistry(),
-            authenticator=self.people,
+            authenticator=CombinedAuthenticator(
+                self.people,
+                ApiClientAuthenticator(ApiClients(engine, self.cipher, self.clock, self.audit)),
+            ),
             engine=engine,
             store=self.store,
             cipher=self.cipher,
@@ -110,13 +114,18 @@ class Exports(Env):
             conn.execute(insert(admin_export_destinations).values(row))
         return destination_id
 
-    def export(self, document_id: DocumentId, attempt: int = 1) -> None:
+    def export(
+        self, document_id: DocumentId, attempt: int = 1, bulk: ChangeRequestId | None = None
+    ) -> None:
         self.clock.advance(timedelta(seconds=1))
+        payload: dict[str, Any] = {"document_id": document_id}
+        if bulk is not None:
+            payload["bulk"] = bulk
         ctx = JobContext(
             JobId.new(),
             EXPORT_JOB,
             self.tenant,
-            {"document_id": document_id},
+            payload,
             attempt,
             self.clock.now(),
         )
