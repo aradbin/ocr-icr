@@ -21,6 +21,14 @@ from ocricr.ingestion.intake import (
     batch_provenance,
 )
 from ocricr.ingestion.limits import DEFAULT_LIMITS, HARD_CAPS, IntakeLimits
+from ocricr.ingestion.malware import (
+    ClamdScanner,
+    MalwareScanner,
+    NoScanner,
+    ScannerUnavailable,
+    ScanOutcome,
+    ScanResult,
+)
 from ocricr.ingestion.sandbox import Decoder, SandboxDecoder
 from ocricr.ingestion.sniff import MEDIA_TYPES, SNIFF_BYTES, FileKind, detect_kind
 from ocricr.ingestion.watcher import (
@@ -43,6 +51,7 @@ __all__ = [
     "BatchStatus",
     "BatchView",
     "Channel",
+    "ClamdScanner",
     "DecodeHandler",
     "DecodeRejected",
     "DecodedPage",
@@ -51,9 +60,14 @@ __all__ = [
     "FolderWatcher",
     "Intake",
     "IntakeLimits",
+    "MalwareScanner",
+    "NoScanner",
     "RefusedUpload",
     "SafetyCheckHandler",
     "SandboxDecoder",
+    "ScanOutcome",
+    "ScanResult",
+    "ScannerUnavailable",
     "SocketDecoder",
     "UploadNotFoundError",
     "UploadStatus",

@@ -15,6 +15,7 @@ in the database; its file showed as decoded. Such pages now have their own super
 from __future__ import annotations
 
 import io
+from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
@@ -28,6 +29,7 @@ from synthgen.generate import generate_dataset
 from synthgen.template import load_bundle
 
 from ..conftest import PgDatabase
+from ..ingestion.fake_clamd import MARKER
 from .test_page_stages import FORMS
 from .test_pii_canary import Loop
 
@@ -54,9 +56,11 @@ def hexid(value: object) -> str:
 @pytest.fixture
 def loop(
     app_engine: Engine, owner_engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> Loop:
+) -> Iterator[Loop]:
     """The installation as production wires it (shared with the PII canary test)."""
-    return Loop(app_engine, owner_engine, tmp_path, monkeypatch)
+    installation = Loop(app_engine, owner_engine, tmp_path, monkeypatch)
+    yield installation
+    installation.close()
 
 
 def tiff(pages: list[Image.Image]) -> bytes:
@@ -88,6 +92,7 @@ def refusals() -> dict[str, bytes]:
         "corrupt": b"II*\x00" + b"\x00" * 64,  # a TIFF header and nothing behind it
         "bitonal": tiff([form.convert("1")]),
         "unidentifiable": tiff([Image.fromarray(noise, "L")]),
+        "malware": tiff([form]) + MARKER,  # a readable scan carrying the synthetic test pattern
     }
 
 
@@ -178,6 +183,7 @@ def test_every_page_ends_in_a_result_or_a_reasoned_exception(
         "page_missing": "documents",  # the missing_page case
         "form_unknown": "documents",  # the unidentifiable page
         "decode_failed": "uploads",  # the corrupt file
+        "malware_found": "uploads",  # refused by the scanner before anything decoded it
         "bitonal_scan": "pages",  # the black-and-white scan, refused by QA
     }
     for reason, name in expected.items():

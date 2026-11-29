@@ -24,6 +24,7 @@ ROOT: Final = Path(__file__).resolve().parents[2]
 IGNORE_FILES: Final = (
     ROOT / "deploy" / "images" / "trivyignore.yaml",
     ROOT / "deploy" / "compose" / "postgres" / "trivyignore.yaml",
+    ROOT / "deploy" / "compose" / "clamav" / "trivyignore.yaml",
 )
 MAX_DAYS: Final = 93
 IDS: Final = {

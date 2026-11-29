@@ -24,7 +24,7 @@
 | V2 Validation and Business Logic | 9 | 2 | 0 | 0 | 0 | 11 |
 | V3 Web Frontend Security | 13 | 4 | 0 | 1 | 1 | 19 |
 | V4 API and Web Service | 3 | 1 | 0 | 6 | 0 | 10 |
-| V5 File Handling | 7 | 1 | 1 | 0 | 0 | 9 |
+| V5 File Handling | 8 | 1 | 0 | 0 | 0 | 9 |
 | V6 Authentication | 6 | 2 | 0 | 1 | 26 | 35 |
 | V7 Session Management | 14 | 3 | 0 | 0 | 1 | 18 |
 | V8 Authorization | 7 | 0 | 0 | 0 | 0 | 7 |
@@ -37,7 +37,7 @@
 | V15 Secure Coding and Architecture | 12 | 1 | 0 | 0 | 0 | 13 |
 | V16 Security Logging and Error Handling | 7 | 7 | 0 | 0 | 2 | 16 |
 | V17 WebRTC | 0 | 0 | 0 | 7 | 0 | 7 |
-| **All** | **135** | **34** | **2** | **38** | **44** | **253** |
+| **All** | **136** | **34** | **1** | **38** | **44** | **253** |
 
 ## Findings to act on, by priority
 
@@ -99,7 +99,7 @@ antivirus by a bundled ClamAV in its own container, GPL-2.0 approved as a separa
 program; vulnerability time frames 7 days for CRITICAL and 30 for HIGH, with CI failing on fixable
 HIGH; blocking cross-field rules still open; concurrent sessions decided later that day: unlimited, listed and revocable):
 
-11. **Antivirus scanning of uploads** (V5.4.3, Not met).
+11. **Antivirus scanning of uploads** (V5.4.3, Not met). **Decided and done in step 20c:** ClamAV in its own container, ADR 0041.
     - Our mitigation is that originals are never served back, only re-encoded PNGs.
     - Options: the bank's own antivirus over ICAP before decoding, or ClamAV, which is GPL and so
       needs approval.
@@ -219,7 +219,7 @@ HIGH; blocking cross-field rules still open; concurrent sessions decided later t
 | V5.3.2 | File paths built from trusted data, not user filenames | Met | Object keys from typed IDs with segment validation (test_object_key_rejects_unsafe_paths); upload names sealed, never used in paths (ADR 0038); watch and drop folders relative and confined (test_folders_must_be_plain_relative_paths, test_a_symlink_out_of_the_tenant_directory_is_refused). |
 | V5.4.1 | Ignore user filenames; set Content-Disposition filename on responses | Partial | User file names are cleaned, sealed and never returned (test_file_names_are_cleaned). Gap: no file response sets Content-Disposition (pull results in api/export_routes.py, crops and page images in review_routes.py and supervision_routes.py). |
 | V5.4.2 | Served file names encoded or sanitized | Met | No user-supplied file name is ever served. File-drop export names are built from document and delivery IDs only (export/filedrop.py). |
-| V5.4.3 | Untrusted files scanned by antivirus | Not met | No antivirus scanning anywhere. Mitigation only: originals are never served back; users get freshly re-encoded PNG pixels from the sandboxed decoder (ADR 0022). |
+| V5.4.3 | Untrusted files scanned by antivirus | Met | Every upload is scanned by ClamAV (clamd in its own container: no network, non-root, read-only root, signatures imported offline) before anything decodes it; found or not scanned completely is refused, an unreachable scanner is retried and never passes (ADR 0041; backend/tests/db/test_intake.py, test_no_silent_failures.py, deploy/compose/stack-test.sh; step 20c). |
 
 ### V6 Authentication
 
@@ -473,7 +473,6 @@ The only self-contained tokens the app accepts are OIDC ID tokens. Sessions and 
 | V3.4.6 | Partial | `frame-ancestors 'none'` on the SPA and on every API response. Missing on `/nginx-health` and on errors nginx generates for `/api/`. |
 | V4.1.1 | Partial | API sets explicit types (problem+json, image/png, `text/csv; charset=utf-8` in export/formats.py; Starlette adds charset to the HTML callback). Gaps: nginx default charset_types omits text/css for SPA assets; /nginx-health adds Content-Type on top of default_type. |
 | V5.4.1 | Partial | User file names are cleaned, sealed and never returned (test_file_names_are_cleaned). Gap: no file response sets Content-Disposition (pull results in api/export_routes.py, crops and page images in review_routes.py and supervision_routes.py). |
-| V5.4.3 | Not met | No antivirus scanning anywhere. Mitigation only: originals are never served back; users get freshly re-encoded PNG pixels from the sandboxed decoder (ADR 0022). |
 | V6.1.1 | Partial | ADR 0026 documents per-address limits on sign-in routes; ADR 0038 documents 256-bit API tokens. Missing: a document stating what the IdP must do (brute force, lockout without abuse); failed bearer-token attempts are not rate limited. |
 | V6.1.3 | Partial | Session sign-in (ADR 0026), API client tokens (ADR 0038, one credential per request), public probes and sign-in routes (ADR 0037) are documented, but in separate ADRs; no single inventory with strength per pathway, including the installer CLI. |
 | V7.1.3 | Partial | ADR 0026 documents the IdP, prompt=login with max_age re-auth, and the IdP end-session URL on logout. It does not say how IdP SSO lifetime relates to app sessions, or what happens when the IdP session or account ends. |

@@ -157,3 +157,14 @@ stored column.
 **Known gap:** objects can be left without a record in two cases: when the database write after
 storing an original fails, and for the pages of a file that is rejected part-way through decoding.
 They are encrypted and unreachable; the retention purge (Phase 3) removes unreferenced objects.
+
+## Addendum: malware scan in the safety check (step 20c, 2026-11-29)
+
+After the type and size checks, and before the decode job is queued, the safety check now streams
+every upload to ClamAV in its own container (ADR 0041). Three new reasons:
+
+- `malware_found`: refused;
+- `malware_scan_failed`: refused, because the file could not be scanned completely;
+- `malware_scanner_unavailable`: retried, then failed.
+
+An upload is never accepted, and never decoded, unscanned.
