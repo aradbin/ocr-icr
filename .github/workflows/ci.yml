@@ -275,13 +275,17 @@ jobs:
               -q -o syft-json > "image-reports/$name.syft.json"
           done
           uv run --frozen python tools/ci/check_image_licenses.py image-reports/*.syft.json
-      - name: PostgreSQL image (report only; the approved exception, ADR 0033 addendum)
+      - name: PostgreSQL image (Trivy gate with its recorded exceptions; SBOM)
         run: |
           image="$(grep -oE 'mirror\.gcr\.io/library/postgres:18@sha256:[0-9a-f]{64}' deploy/compose/compose.yaml)"
           docker pull -q "$image"
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
             -v "$PWD/image-reports:/out" "$TRIVY" image --quiet --format table \
             --output /out/postgres.trivy.txt "$image"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD/deploy/compose/postgres/trivyignore.yaml:/trivyignore.yaml:ro" "$TRIVY" image \
+            --quiet --exit-code 1 --severity CRITICAL --ignore-unfixed \
+            --ignorefile /trivyignore.yaml "$image"
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$SYFT" "$image" \
             -q -o cyclonedx-json > image-reports/postgres.cdx.json
       - name: Signing and offline verification test (throwaway key, ADR 0010)

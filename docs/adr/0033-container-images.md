@@ -271,8 +271,9 @@ traffic between containers crosses a bridge network, and other containers there 
     reviewed change like any other;
   - the image licence gate does not apply to it, because its Debian userland is the approved
     exception;
-  - CI writes its Trivy report and CycloneDX SBOM next to ours for review, but **does not gate on
-    them**. See the finding below.
+  - CI writes its Trivy report and CycloneDX SBOM next to ours, and fails on a fixable CRITICAL
+    as for our images, apart from the recorded exceptions in
+    `deploy/compose/postgres/trivyignore.yaml`. Each is scoped to one file and expires (below).
   - Banks that run their own PostgreSQL 18 set `OCRICR_POSTGRES_IMAGE` or point the settings at
     their server.
 
@@ -300,16 +301,26 @@ traffic between containers crosses a bridge network, and other containers there 
   - the audit event is written in the new tenant's chain;
   - the application role cannot create tenants.
 
-### Open: a CRITICAL finding in the postgres image (for the human)
+### A CRITICAL finding in the postgres image: a recorded exception
 
 Trivy reports CVE-2025-68121 (Go `crypto/tls`, CRITICAL, fixed in Go 1.24.13) in the image's
 `gosu` 1.20, which is built with Go 1.24.6. The current `postgres:18` digest (built 2026-11-24)
 still has it.
 
-In our stack `gosu` never runs, and it does no TLS. So the finding is not reachable here, but it
-stays in the image. Gating on it would fail CI until upstream rebuilds. Until a human decides,
-the postgres image is report-only. The options are:
+In our stack `gosu` never runs, because PostgreSQL starts as its own user, and it does no TLS.
+The finding is not reachable here, but it stays in the image.
 
-- an ignore entry for this CVE, with this reasoning;
-- a derived image without `gosu`;
-- waiting for an upstream rebuild.
+The human weighed three options on 2026-11-29: a recorded exception, a derived image without
+`gosu`, or waiting for an upstream rebuild. They chose **a recorded exception**:
+
+- `deploy/compose/postgres/trivyignore.yaml` ignores this CVE only for
+  `usr/local/bin/gosu`, with the reasoning above;
+- the entry expires on 2027-03-01. After that the finding fails CI again and must be
+  re-decided: by then a rebuilt digest should have dropped it;
+- any other fixable CRITICAL in the image fails CI.
+
+Checked here with Trivy 0.76.2 on the pinned digest:
+
+- the gate fails without the file;
+- it passes with it;
+- it fails again with the entry's date moved into the past.
