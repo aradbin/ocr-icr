@@ -7,6 +7,10 @@
 - ``POST /change-requests/destination-rotate-secret``: a new webhook signing secret.
 - ``POST /export-destinations/{id}/secret`` (``config.propose``): the new signing secret of a
   webhook, for the maker of the approved request, once, within 24 hours, after a recent sign-in.
+- ``GET /bulk-exports`` and ``GET /bulk-exports/destinations`` (``export.request``): bulk export
+  requests, newest first, and the destinations a supervisor may choose.
+- ``POST /change-requests/bulk-export`` (``export.request``): documents verified in a window, to
+  one destination; approved by another supervisor after a recent sign-in (T42).
 - ``GET /supervision/documents/{id}/deliveries`` (``exception.handle``): the document's delivery
   receipts, for the export exception queue and disputes (T43). Metadata only, no content.
 """
@@ -16,7 +20,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from ocricr.admin.api import (
@@ -29,13 +33,14 @@ from ocricr.admin.api import (
     WebhookSecrets,
 )
 from ocricr.api.auth import require_recent_auth
-from ocricr.api.change_routes import ChangeRequestOut, decision_routes, propose
+from ocricr.api.change_routes import ChangeRequestOut, change_out, decision_routes, propose
 from ocricr.api.db import transaction
+from ocricr.api.pagination import Page, PageParams, page_params
 from ocricr.api.problems import ApiError
 from ocricr.api.security import Principal, requires
-from ocricr.core.ids import DestinationId, DocumentId, UserId
+from ocricr.core.ids import ChangeRequestId, DestinationId, DocumentId, UserId
 from ocricr.core.permissions import Permission
-from ocricr.export.api import DeliveryView, deliveries
+from ocricr.export.api import BulkExportPayload, DeliveryView, deliveries
 from ocricr.pipeline.api import DocumentLifecycle, DocumentNotFoundError
 
 router = APIRouter(tags=["exports"])
@@ -232,6 +237,82 @@ for _kind, _slug in (
     decision_routes(
         _kind, _slug, Permission.CONFIG_APPROVE, Permission.CONFIG_PROPOSE, router=router
     )
+
+
+# ---------------------------------------------------------------- bulk exports (T42)
+
+
+class BulkExportProposal(BulkExportPayload):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class BulkDestinationOut(BaseModel):
+    id: str
+    name: str
+    kind: str
+    format: str
+    form_id: str | None
+
+
+@router.get("/bulk-exports/destinations")
+def bulk_export_destinations(
+    request: Request, principal: Annotated[Principal, requires(Permission.EXPORT_REQUEST)]
+) -> list[BulkDestinationOut]:
+    """Active destinations, by name: what a bulk export can be sent to."""
+    with transaction(request) as conn:
+        views = DestinationRegistry.listed(conn)
+    return [
+        BulkDestinationOut(
+            id=str(v.destination_id), name=v.name, kind=v.kind, format=v.format, form_id=v.form_id
+        )
+        for v in views
+        if v.status == "active"
+    ]
+
+
+@router.get("/bulk-exports")
+def list_bulk_exports(
+    request: Request,
+    principal: Annotated[Principal, requires(Permission.EXPORT_REQUEST)],
+    params: Annotated[PageParams, Depends(page_params)],
+) -> Page[ChangeRequestOut]:
+    """Bulk export requests, newest first, whatever their status."""
+    after = None
+    if params.after is not None:
+        try:
+            created, last = params.after
+            after = (datetime.fromisoformat(str(created)), ChangeRequestId.parse(str(last)))
+        except (TypeError, ValueError):
+            raise ApiError(400, "invalid_cursor") from None
+    service = request.app.state.changes
+    if service is None:
+        raise ApiError(503, "not_ready")
+    views = service.list(
+        principal.tenant, status=None, after=after, limit=params.limit, kind="bulk_export"
+    )
+    page = params.page(views, lambda v: (v.created_at.isoformat(), str(v.change_id)))
+    return Page[ChangeRequestOut](
+        items=[change_out(v) for v in page.items], next_cursor=page.next_cursor
+    )
+
+
+@router.post("/change-requests/bulk-export", status_code=201)
+def propose_bulk_export(
+    request: Request,
+    body: BulkExportProposal,
+    principal: Annotated[Principal, requires(Permission.EXPORT_REQUEST)],
+) -> ChangeRequestOut:
+    payload = BulkExportPayload(**body.model_dump(include=set(BulkExportPayload.model_fields)))
+    return propose(request, principal, "bulk_export", payload, body.reason)
+
+
+decision_routes(
+    "bulk_export",
+    "bulk-export",
+    Permission.EXPORT_REQUEST,
+    Permission.EXPORT_REQUEST,
+    router=router,
+)
 
 
 @router.get("/supervision/documents/{document_id}/deliveries")

@@ -345,3 +345,108 @@ and retries with backoff through the queue (T40, T41). Three things needed decid
 - **Rotation has no overlap:** the receiver must switch to the new secret when the maker hands
   it over, and deliveries in between are refused and retried. If banks need an overlap, a
   second, temporary signature header can be added later.
+
+## Addendum: bulk export and the supervisor screens (step 17c, 2026-11-29)
+
+### Context
+
+Plan §5.15 and T42 ask for bulk exports of past documents through maker-checker, audited. Two
+cases need one:
+
+- **First deliveries:** documents verified while no required destination existed stay
+  `verified` (nothing leaves by default), and need a first delivery.
+- **Re-sends:** a receiver lost its copy, or a new destination needs the backlog.
+
+Bulk export is the obvious exfiltration path (T42): one approved request sends many documents.
+The plan's roles table gives "request bulk exports" to supervisors (`export.request`).
+
+### Options
+
+1. **Who approves:**
+   - (a) a config admin;
+   - (b) another supervisor.
+
+   (a) mixes duties: config admins hold no content permission, and a bulk export moves content.
+   **(b)** keeps it with the role that answers for the documents, with four eyes and a recent
+   sign-in, like every approval (ADR 0029).
+2. **Scope:**
+   - (a) a list of document IDs;
+   - (b) a destination and a verification window.
+
+   **(b)**: supervisors think in days, and the approver sees a count, not thousands of IDs. The
+   set is fixed by the window and fingerprinted, so it cannot grow between proposal and
+   approval.
+
+### Decision
+
+- **Change type `bulk_export`:** proposed and approved with `export.request` (supervisors),
+  never by the maker, and approved only after a recent sign-in.
+- **Payload:**
+  - an active destination;
+  - `verified_after` and `verified_before`: timezone-aware instants, at most 366 days apart.
+    The screen sends local midnights, so a range of days means the bank's days;
+  - `include_exported` (default false: only documents still `verified`).
+- **Limits:**
+  - documents of the destination's form only, if it has one;
+  - at most 10,000 documents per request (`bulk_export_too_large`); a larger backlog is several
+    requests, each seen by two people;
+  - an empty window is refused (`nothing_to_export`).
+- **The diff** shows the destination's name, the document count, the window and whether
+  exported documents are re-sent.
+- **Stale requests:** the fingerprint covers the destination's settings and the exact document
+  IDs. A request whose documents or destination changed before approval goes stale.
+- **On approval,** in the same transaction:
+  - one delivery per document, generation `bulk:<change id>`, `required` as the destination
+    says;
+  - one `export.deliver` job per document, payload `{document_id, bulk}`.
+- **Delivery** works as for a document's first wave: receipts, audit events and retries.
+  - A document becomes `exported` once every required destination has a delivery from any
+    wave.
+  - When a bulk job runs out of retries, its deliveries stay `failed` in the receipts. The
+    document is left as it was: a re-send must not fail an exported document.
+- **Routes:**
+  - `POST /api/v1/change-requests/bulk-export` and its decision routes;
+  - `GET /api/v1/bulk-exports` (requests, newest first);
+  - `GET /api/v1/bulk-exports/destinations` (names and kinds only: supervisors don't see
+    configuration);
+  - all with `export.request`.
+- **Screens (ADR 0031):**
+  - **Exports** (nav, `export.request`): request a bulk export (destination, local date range,
+    re-send, reason). The list shows each request's destination, count, reason and status.
+    Another supervisor gets Approve and Reject (with a note), and the maker only Withdraw. A
+    stale sign-in offers "Sign in again" (`/auth/login?reauth=true`).
+  - **Document mode** (`exception.handle`): a **Deliveries** panel lists each receipt: the
+    destination, the status with its reason translated, the receiver's HTTP status, attempts,
+    target, the first 12 characters of the SHA-256 (the whole value on hover), and the time.
+    This is metadata, not a content view.
+
+### Evidence
+
+- **`backend/tests/db/test_bulk_export.py`:**
+  - a document verified with no destination goes out after a request and an approval:
+    - self-approval gets 403;
+    - a stale sign-in gets 401;
+    - the delivery's generation and job key are checked;
+    - the document ends `exported`;
+    - the request is listed;
+  - exported documents are re-sent only when asked: a second file, still `exported`;
+  - a new document in the window makes the request stale;
+  - backwards, too long and timezone-less windows, more than the maximum, and a disabled
+    destination are refused;
+  - only supervisors may request or list, and the destination list holds no configuration;
+  - a dead bulk job leaves an exported document exported;
+  - another tenant sees nothing and gets 404 on the three decision routes.
+- **`frontend/src/exports/Exports.test.tsx`:**
+  - the request body, with local-day instants;
+  - approve with reauthentication offered;
+  - the maker sees only Withdraw;
+  - the nav item needs `export.request`;
+  - the receipts panel: reason, status, attempts and digest.
+
+### Consequences
+
+- **Volume alerts** (T42, phases 1–3): every bulk delivery is counted in
+  `ocricr_export_deliveries_total` and audited. An alert rule on that rate belongs with the
+  monitoring setup (step 18 runbook). Nothing alerts yet.
+- **Speed:** the pilot's backlog after go-live fits in a handful of requests; each document is a
+  job, so a request drains at the workers' pace.

@@ -110,13 +110,18 @@ class Exports(Env):
             conn.execute(insert(admin_export_destinations).values(row))
         return destination_id
 
-    def export(self, document_id: DocumentId, attempt: int = 1) -> None:
+    def export(
+        self, document_id: DocumentId, attempt: int = 1, bulk: ChangeRequestId | None = None
+    ) -> None:
         self.clock.advance(timedelta(seconds=1))
+        payload: dict[str, Any] = {"document_id": document_id}
+        if bulk is not None:
+            payload["bulk"] = bulk
         ctx = JobContext(
             JobId.new(),
             EXPORT_JOB,
             self.tenant,
-            {"document_id": document_id},
+            payload,
             attempt,
             self.clock.now(),
         )

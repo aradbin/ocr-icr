@@ -10,12 +10,18 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import Connection, select
+from sqlalchemy import Connection, func, select
 
 from ocricr.core.ids import DocumentId, PageId
+from ocricr.core.schemas.lifecycle import DocumentState
 from ocricr.pipeline.documents import DocumentEvent, DocumentLifecycle, DocumentView
 from ocricr.pipeline.pages import PageRegistry, PageView
-from ocricr.pipeline.tables import pipeline_field_crops, pipeline_stage_runs
+from ocricr.pipeline.tables import (
+    pipeline_document_events,
+    pipeline_documents,
+    pipeline_field_crops,
+    pipeline_stage_runs,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,3 +84,40 @@ def document_record(
         runs,
         crops,
     )
+
+
+def verified_between(
+    conn: Connection,
+    start: datetime,
+    end: datetime,
+    *,
+    form_id: str | None,
+    include_exported: bool,
+    limit: int,
+) -> list[DocumentId]:
+    """Documents verified in ``[start, end)`` that are still ``verified`` (or ``exported`` too),
+    of ``form_id`` if given; oldest first, at most ``limit``. For bulk exports (ADR 0032)."""
+    d, e = pipeline_documents, pipeline_document_events
+    states = [DocumentState.VERIFIED.value]
+    if include_exported:
+        states.append(DocumentState.EXPORTED.value)
+    verified = (
+        select(e.c.document_id, func.max(e.c.at).label("at"))
+        .where(
+            e.c.to_state == DocumentState.VERIFIED.value,
+            e.c.at >= start,
+            e.c.at < end,
+        )
+        .group_by(e.c.document_id)
+        .subquery()
+    )
+    query = (
+        select(d.c.id)
+        .join(verified, verified.c.document_id == d.c.id)
+        .where(d.c.state.in_(states))
+        .order_by(verified.c.at, d.c.id)
+        .limit(limit)
+    )
+    if form_id is not None:
+        query = query.where(d.c.form_id == form_id)
+    return list(conn.execute(query).scalars())

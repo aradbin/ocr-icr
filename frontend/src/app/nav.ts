@@ -17,6 +17,7 @@ export const NAV: readonly NavItem[] = [
     label: "nav.supervision",
     anyOf: ["queue.manage", "exception.handle", "document.view"],
   },
+  { to: "/exports", label: "nav.exports", anyOf: ["export.request"] },
   { to: "/configuration", label: "nav.configuration", anyOf: ["config.read", "system.admin"] },
   { to: "/audit", label: "nav.audit", anyOf: ["audit.read"] },
 ];

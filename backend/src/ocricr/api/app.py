@@ -35,6 +35,7 @@ from ocricr.core.clock import Clock, SystemClock
 from ocricr.core.crypto import ValueCipher
 from ocricr.core.pgqueue import PostgresJobQueue
 from ocricr.core.storage import ObjectStore
+from ocricr.export.api import BulkExportChange
 from ocricr.ingestion.api import Intake
 from ocricr.pipeline.api import DocumentLifecycle, PageRegistry
 from ocricr.review.api import Definitions, DocumentViews, ReviewService, Supervision
@@ -110,7 +111,13 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
     engine = config.engine
     app.state.changes = (
         ChangeRequests(
-            engine, config.clock, config.audit, change_kinds(config.cipher, config.webhook_hosts)
+            engine,
+            config.clock,
+            config.audit,
+            [
+                *change_kinds(config.cipher, config.webhook_hosts),
+                BulkExportChange(PostgresJobQueue(engine, config.clock), config.clock),
+            ],
         )
         if engine is not None
         else None

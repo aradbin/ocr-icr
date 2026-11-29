@@ -34,7 +34,7 @@ from ocricr.core.audit import ActorKind, AuditEvent, AuditLog, AuditType, Outcom
 from ocricr.core.clock import Clock
 from ocricr.core.crypto import ValueCipher
 from ocricr.core.db import tenant_transaction
-from ocricr.core.ids import DeliveryId, DocumentId, TenantId
+from ocricr.core.ids import ChangeRequestId, DeliveryId, DocumentId, TenantId
 from ocricr.core.jobs import JobContext, PermanentJobError, RetryableJobError
 from ocricr.core.log import get_logger
 from ocricr.core.safe import Count, SafeStr
@@ -63,6 +63,7 @@ ACTOR: Final = SafeStr("stage:export.deliver")
 COMPONENT: Final = SafeStr("export")
 COMPONENT_VERSION: Final = SafeStr("1.0.0")
 EXPORT_FAILED: Final = SafeStr("export_failed")
+_BULK_STATES: Final = frozenset({DocumentState.VERIFIED, DocumentState.EXPORTED})
 
 
 class ExportMetrics:
@@ -147,12 +148,19 @@ class ExportHandler(DocumentFailureRouting):
         document_id = ctx.payload.get("document_id")
         if not isinstance(document_id, DocumentId):
             raise PermanentJobError(SafeStr("payload_invalid"))
+        bulk = ctx.payload.get("bulk")
+        if bulk is not None and not isinstance(bulk, ChangeRequestId):
+            raise PermanentJobError(SafeStr("payload_invalid"))
+        wave = GENERATION if bulk is None else f"bulk:{bulk}"
         started = self.clock.now()
         with tenant_transaction(self.engine) as conn:
             document = self.lifecycle.get(conn, document_id)
-            if document.state is not DocumentState.VERIFIED:
+            if bulk is None and document.state is not DocumentState.VERIFIED:
                 return  # exported by an earlier attempt, or failed and not yet retried
-            planned = self._plan(conn, document_id, document.form_id)
+            if bulk is not None and document.state not in _BULK_STATES:
+                log.info("export.bulk_skipped", document_id=document_id, state=document.state)
+                return
+            planned = self._plan(conn, document_id, document.form_id, wave)
             to_send = [p for p in planned if p.status in ("pending", "failed")]
             result = definition = None
             if to_send:
@@ -179,11 +187,13 @@ class ExportHandler(DocumentFailureRouting):
     # ---------------------------------------------------------------- steps
 
     def _plan(
-        self, conn: Connection, document_id: DocumentId, form_id: SafeStr | None
+        self, conn: Connection, document_id: DocumentId, form_id: SafeStr | None, wave: str
     ) -> list[_Planned]:
+        """The deliveries of ``wave``. A document's first wave (``verified``) is planned here;
+        a bulk export's deliveries were recorded when it was approved."""
         now = self.clock.now()
         active = DestinationRegistry.for_form(conn, None if form_id is None else str(form_id))
-        if active:
+        if active and wave == GENERATION:
             conn.execute(
                 pg_insert(export_deliveries)
                 .values(
@@ -211,7 +221,7 @@ class ExportHandler(DocumentFailureRouting):
             select(export_deliveries)
             .where(
                 export_deliveries.c.document_id == document_id,
-                export_deliveries.c.generation == GENERATION,
+                export_deliveries.c.generation == wave,
             )
             .order_by(export_deliveries.c.id)
             .with_for_update()
@@ -374,16 +384,21 @@ class ExportHandler(DocumentFailureRouting):
         self, conn: Connection, ctx: JobContext, document_id: DocumentId, started: Any
     ) -> None:
         rows = conn.execute(
-            select(export_deliveries.c.required, export_deliveries.c.status).where(
+            select(
+                export_deliveries.c.destination_id,
+                export_deliveries.c.required,
+                export_deliveries.c.status,
+            ).where(
                 export_deliveries.c.document_id == document_id,
-                export_deliveries.c.generation == GENERATION,
                 export_deliveries.c.status != "cancelled",
             )
         ).all()
         if self.lifecycle.get(conn, document_id).state is not DocumentState.VERIFIED:
             return
-        required = [r for r in rows if r.required]
-        if not required or any(r.status != "delivered" for r in required):
+        # Every required destination has it, from any wave (first delivery or a bulk export).
+        required = {r.destination_id for r in rows if r.required}
+        delivered = {r.destination_id for r in rows if r.status == "delivered"}
+        if not required or not required <= delivered:
             log.info(
                 "export.not_exported",
                 document_id=document_id,
@@ -408,5 +423,10 @@ class ExportHandler(DocumentFailureRouting):
 
     def on_dead_letter(self, ctx: JobContext, reason: SafeStr) -> None:
         """Out of retries: the document goes to the exception queue as ``export_failed``; each
-        delivery keeps its own reason."""
+        delivery keeps its own reason. A bulk export's failed deliveries stay in its receipts
+        (audited) and leave the document as it was: a re-send must not fail an exported
+        document, and a verified one was not failing before."""
+        if ctx.payload.get("bulk") is not None:
+            log.warning("export.bulk_delivery_dead", job_id=ctx.job_id, reason=reason)
+            return
         super().on_dead_letter(ctx, EXPORT_FAILED)

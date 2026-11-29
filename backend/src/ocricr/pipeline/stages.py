@@ -25,7 +25,7 @@ from sqlalchemy import Connection, Engine, select, update
 
 from ocricr.core.clock import Clock
 from ocricr.core.db import tenant_transaction
-from ocricr.core.ids import DocumentId, PageId, TenantId, UploadId
+from ocricr.core.ids import ChangeRequestId, DocumentId, PageId, TenantId, UploadId
 from ocricr.core.jobs import JobContext, PermanentJobError, RetryableJobError
 from ocricr.core.log import get_logger
 from ocricr.core.queue import JobSpec
@@ -66,13 +66,20 @@ EXPORT_ATTEMPTS: Final = 10
 """Backoff 2 s doubling to 10 min: about 17 minutes of retries before the exception queue."""
 
 
-def export_job(tenant: TenantId, document_id: DocumentId, generation: str | None = None) -> JobSpec:
+def export_job(
+    tenant: TenantId,
+    document_id: DocumentId,
+    generation: str | None = None,
+    bulk: ChangeRequestId | None = None,
+) -> JobSpec:
     """Deliver a verified document to its destinations. ``generation`` makes the key new when a
-    failed export is retried."""
+    failed export is retried; ``bulk`` delivers the deliveries of an approved bulk export."""
     key = f"{EXPORT_JOB}:{document_id}" + ("" if generation is None else f":{generation}")
-    return JobSpec(
-        EXPORT_JOB, tenant, key, {"document_id": document_id}, max_attempts=EXPORT_ATTEMPTS
-    )
+    payload: dict[str, object] = {"document_id": document_id}
+    if bulk is not None:
+        key += f":bulk-{bulk}"
+        payload["bulk"] = bulk
+    return JobSpec(EXPORT_JOB, tenant, key, payload, max_attempts=EXPORT_ATTEMPTS)
 
 
 def review_job(tenant: TenantId, document_id: DocumentId, generation: str | None = None) -> JobSpec:
