@@ -1381,7 +1381,7 @@ export interface components {
     };
     ExceptionOut: {
       id: string;
-      queue: "review" | "documents" | "classification" | "uploads";
+      queue: "review" | "documents" | "classification" | "uploads" | "pages";
       reason: string | null;
       since: string;
       state: string | null;
@@ -1458,6 +1458,7 @@ export interface components {
     OverviewOut: {
       classification: components["schemas"]["CountOut"];
       documents: components["schemas"]["StateCountOut"][];
+      refused_pages: components["schemas"]["CountOut"];
       refused_uploads: components["schemas"]["CountOut"];
       review_exceptions: components["schemas"]["CountOut"][];
       tasks: components["schemas"]["CountOut"][];
@@ -3212,7 +3213,7 @@ export interface operations {
       query?: {
         cursor?: string | null;
         limit?: number | null;
-        queue?: "review" | "documents" | "classification" | "uploads";
+        queue?: "review" | "documents" | "classification" | "uploads" | "pages";
       };
       header?: never;
       path?: never;

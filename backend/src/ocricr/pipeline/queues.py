@@ -2,7 +2,9 @@
 
 Read-only views for the supervisor screens, oldest first: documents the pipeline stopped with a
 reason (``in_review`` with ``form_unknown``, ``page_missing``, ``alignment_failed``, ...) or that
-failed, and pages waiting for classification. Callers run them in a tenant transaction.
+failed, and pages waiting for classification. Newest first: pages refused (QA: ``bitonal_scan``,
+``resolution_too_low``) or failed before they joined a document, which no other queue shows.
+Callers run them in a tenant transaction.
 """
 
 from __future__ import annotations
@@ -40,6 +42,52 @@ class StateCount:
     reason: SafeStr | None
     count: int
     oldest: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class RefusedPage:
+    page_id: PageId
+    upload_id: UploadId
+    status: PageStatus
+    reason: SafeStr | None
+    since: datetime
+
+
+_REFUSED_PAGE = and_(
+    pipeline_pages.c.status.in_([PageStatus.REJECTED.value, PageStatus.FAILED.value]),
+    pipeline_pages.c.document_id.is_(None),  # pages of a document show with their document
+)
+
+
+def refused_pages(
+    conn: Connection, since: datetime, after: tuple[datetime, PageId] | None, limit: int
+) -> list[RefusedPage]:
+    """Pages refused or failed outside any document since ``since``, newest first."""
+    p = pipeline_pages
+    query = select(p.c.id, p.c.upload_id, p.c.status, p.c.reason, p.c.created_at).where(
+        _REFUSED_PAGE, p.c.created_at >= since
+    )
+    if after is not None:
+        query = query.where(keyset_after(p.c.created_at, p.c.id, after, descending=True))
+    rows = conn.execute(query.order_by(p.c.created_at.desc(), p.c.id.desc()).limit(limit)).all()
+    return [
+        RefusedPage(
+            r.id,
+            r.upload_id,
+            PageStatus(r.status),
+            None if r.reason is None else SafeStr(r.reason),
+            r.created_at,
+        )
+        for r in rows
+    ]
+
+
+def refused_page_count(conn: Connection, since: datetime) -> tuple[int, datetime | None]:
+    p = pipeline_pages
+    row = conn.execute(
+        select(func.count(), func.min(p.c.created_at)).where(_REFUSED_PAGE, p.c.created_at >= since)
+    ).one()
+    return int(row[0]), row[1]
 
 
 @dataclass(frozen=True, slots=True)

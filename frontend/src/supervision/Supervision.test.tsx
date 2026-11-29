@@ -41,6 +41,7 @@ const OVERVIEW = {
   documents: [{ state: "failed", reason: "page_failed", count: 1, oldest: SINCE }],
   classification: { queue: "classification", state: null, count: 3, oldest: SINCE },
   refused_uploads: { queue: "refused_uploads", state: null, count: 0, oldest: null },
+  refused_pages: { queue: "refused_pages", state: null, count: 1, oldest: SINCE },
 };
 
 function exception(id: string, reason: string) {
@@ -88,7 +89,33 @@ describe("supervision", () => {
       ["Failed · A page failed", "1"],
       ["Pages waiting for classification", "3"],
       ["Refused uploads", "0"],
+      ["Refused pages", "1"],
     ]);
+  });
+
+  test("pages refused by QA have their own queue, with the reason translated", async () => {
+    show(
+      overviewReplies({
+        "GET /api/v1/supervision/exceptions": {
+          status: 200,
+          body: {
+            items: [
+              { queue: "pages", id: PAGE, state: "rejected", reason: "bitonal_scan", since: SINCE },
+            ],
+            next_cursor: null,
+          },
+        },
+      }),
+      "/supervision",
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Refused pages" }));
+    expect(await screen.findByText(PAGE)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: PAGE })).toBeNull();
+    expect(
+      screen.getByText("Rejected · Scanned in black and white only (scan in greyscale)", {
+        exact: false,
+      }),
+    ).toBeTruthy();
   });
 
   test("queues switch, page with a cursor, and link to document mode", async () => {

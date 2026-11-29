@@ -11,7 +11,7 @@ import { Code } from "./codes";
 import { codeOf, dataOf } from "./query";
 
 type Queue = Schemas["ExceptionOut"]["queue"];
-const QUEUES: readonly Queue[] = ["review", "documents", "classification", "uploads"];
+const QUEUES: readonly Queue[] = ["review", "documents", "classification", "uploads", "pages"];
 const REFRESH_MS = 30_000;
 
 /**
@@ -91,6 +91,12 @@ function Overview() {
       label: <Text id="supervision.overview.uploads" />,
       count: view.refused_uploads.count,
       oldest: view.refused_uploads.oldest,
+    },
+    {
+      key: "pages",
+      label: <Text id="supervision.overview.pages" />,
+      count: view.refused_pages.count,
+      oldest: view.refused_pages.oldest,
     },
   ];
   return (
@@ -187,7 +193,7 @@ function Queues() {
             {items.map((item) => (
               <tr key={item.id}>
                 <td>
-                  {item.queue === "uploads" ? (
+                  {item.queue === "uploads" || item.queue === "pages" ? (
                     <code>{item.id}</code>
                   ) : (
                     <Link

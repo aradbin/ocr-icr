@@ -40,10 +40,13 @@ from ocricr.pipeline.pages import (
 from ocricr.pipeline.preview import render_preview
 from ocricr.pipeline.quality import QaThresholds
 from ocricr.pipeline.queues import (
+    RefusedPage,
     StateCount,
     StoppedDocument,
     WaitingPage,
     document_counts,
+    refused_page_count,
+    refused_pages,
     stopped_documents,
     waiting_page_count,
     waiting_pages,
@@ -100,6 +103,7 @@ __all__ = [
     "PreprocessHandler",
     "QaHandler",
     "QaThresholds",
+    "RefusedPage",
     "RegisterHandler",
     "RegistryFormCatalog",
     "StateCount",
@@ -115,6 +119,8 @@ __all__ = [
     "document_record",
     "export_job",
     "load_catalog_form",
+    "refused_page_count",
+    "refused_pages",
     "render_preview",
     "retry_document",
     "review_job",

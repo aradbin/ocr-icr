@@ -1431,7 +1431,8 @@
               "review",
               "documents",
               "classification",
-              "uploads"
+              "uploads",
+              "pages"
             ],
             "title": "Queue",
             "type": "string"
@@ -1888,6 +1889,9 @@
             "title": "Documents",
             "type": "array"
           },
+          "refused_pages": {
+            "$ref": "#/components/schemas/CountOut"
+          },
           "refused_uploads": {
             "$ref": "#/components/schemas/CountOut"
           },
@@ -1911,7 +1915,8 @@
           "review_exceptions",
           "documents",
           "classification",
-          "refused_uploads"
+          "refused_uploads",
+          "refused_pages"
         ],
         "title": "OverviewOut",
         "type": "object"
@@ -13074,7 +13079,8 @@
                 "review",
                 "documents",
                 "classification",
-                "uploads"
+                "uploads",
+                "pages"
               ],
               "title": "Queue",
               "type": "string"

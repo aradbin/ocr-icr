@@ -43,6 +43,7 @@ from ocricr.pipeline.api import (
     ManualError,
     PageNotFoundError,
     PageRegistry,
+    RefusedPage,
     StateCount,
     StoppedDocument,
     TransactionalQueue,
@@ -51,6 +52,8 @@ from ocricr.pipeline.api import (
     classify_page,
     corner_homography,
     document_counts,
+    refused_page_count,
+    refused_pages,
     retry_document,
     stopped_documents,
     waiting_page_count,
@@ -101,6 +104,8 @@ class Overview:
     classification: QueueCount
     refused_uploads: QueueCount
     """Uploads refused or failed in the last 30 days."""
+    refused_pages: QueueCount
+    """Pages refused by QA or failed, outside any document, in the last 30 days."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,12 +164,14 @@ class Supervision:
             documents = document_counts(conn)
             pages, oldest_page = waiting_page_count(conn)
             refused = Intake.refused_count(conn, since)
+            pages_refused, oldest_refused = refused_page_count(conn, since)
         return Overview(
             [QueueCount(r[0], r[1], int(r[2]), r[3]) for r in tasks],
             [QueueCount("review", r[0], int(r[1]), r[2]) for r in exceptions],
             documents,
             QueueCount("classification", None, pages, oldest_page),
             QueueCount("refused_uploads", None, refused, None),
+            QueueCount("refused_pages", None, pages_refused, oldest_refused),
         )
 
     def review_exceptions(
@@ -196,6 +203,13 @@ class Supervision:
         since = self.clock.now() - REFUSED_WINDOW
         with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
             return Intake.refused(conn, since, after, limit)
+
+    def refused_pages(
+        self, tenant: TenantId, after: tuple[datetime, Any] | None, limit: int
+    ) -> list[RefusedPage]:
+        since = self.clock.now() - REFUSED_WINDOW
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            return refused_pages(conn, since, after, limit)
 
     def leased_tasks(
         self, tenant: TenantId, after: tuple[datetime, TaskId] | None, limit: int
