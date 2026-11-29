@@ -25,6 +25,9 @@ class Permission(StrEnum):
     """Exception, classification and manual-alignment queues."""
     DOCUMENT_VIEW = "document.view"
     EXPORT_REQUEST = "export.request"
+    EXPORT_PULL = "export.pull"
+    """Fetch verified results through the pull API. Machine clients only: an API client holds it
+    while a pull destination approved through maker-checker names it (ADR 0032). No role."""
     CONFIG_READ = "config.read"
     CONFIG_PROPOSE = "config.propose"
     """Propose Form Definitions, sources, destinations and review policy."""
@@ -62,6 +65,9 @@ ROLE_PERMISSIONS: Final[Mapping[Role, frozenset[Permission]]] = {
 """Code, not configuration: what a role may do is part of the release and reviewed with it.
 Which IdP groups hold which role is configuration (``admin_role_mappings``)."""
 
+MACHINE_PERMISSIONS: Final = frozenset({_P.EXPORT_PULL})
+"""Held only by API clients, never by a role: people see documents in document mode."""
+
 CONTENT_PERMISSIONS: Final = frozenset(
     {
         _P.BATCH_UPLOAD,
@@ -71,6 +77,7 @@ CONTENT_PERMISSIONS: Final = frozenset(
         _P.EXCEPTION_HANDLE,
         _P.DOCUMENT_VIEW,
         _P.EXPORT_REQUEST,
+        _P.EXPORT_PULL,
     }
 )
 """Permissions that reach document content (images, crops, values). System admins and auditors

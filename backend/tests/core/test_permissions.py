@@ -9,6 +9,7 @@ from hypothesis import strategies as st
 from ocricr.core.masking import MASK_CHAR, clusters, is_masked, mask
 from ocricr.core.permissions import (
     CONTENT_PERMISSIONS,
+    MACHINE_PERMISSIONS,
     NO_CONTENT_ROLES,
     ROLE_PERMISSIONS,
     Permission,
@@ -22,7 +23,8 @@ def test_every_role_has_permissions_and_every_permission_a_role() -> None:
     assert set(ROLE_PERMISSIONS) == set(Role)
     assert all(ROLE_PERMISSIONS.values())
     granted = set().union(*ROLE_PERMISSIONS.values())
-    assert granted == set(Permission)
+    assert granted | MACHINE_PERMISSIONS == set(Permission)
+    assert not granted & MACHINE_PERMISSIONS  # no role ever holds a machine permission
 
 
 @pytest.mark.parametrize("role", sorted(NO_CONTENT_ROLES))
