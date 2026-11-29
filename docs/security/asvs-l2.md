@@ -26,7 +26,7 @@
 | V4 API and Web Service | 3 | 1 | 0 | 6 | 0 | 10 |
 | V5 File Handling | 7 | 1 | 1 | 0 | 0 | 9 |
 | V6 Authentication | 6 | 2 | 0 | 1 | 26 | 35 |
-| V7 Session Management | 9 | 3 | 5 | 0 | 1 | 18 |
+| V7 Session Management | 14 | 3 | 0 | 0 | 1 | 18 |
 | V8 Authorization | 7 | 0 | 0 | 0 | 0 | 7 |
 | V9 Self-contained Tokens | 6 | 0 | 0 | 0 | 1 | 7 |
 | V10 OAuth and OIDC | 7 | 0 | 0 | 10 | 12 | 29 |
@@ -37,7 +37,7 @@
 | V15 Secure Coding and Architecture | 10 | 2 | 1 | 0 | 0 | 13 |
 | V16 Security Logging and Error Handling | 7 | 7 | 0 | 0 | 2 | 16 |
 | V17 WebRTC | 0 | 0 | 0 | 7 | 0 | 7 |
-| **All** | **128** | **35** | **8** | **38** | **44** | **253** |
+| **All** | **133** | **35** | **3** | **38** | **44** | **253** |
 
 ## Findings to act on, by priority
 
@@ -56,7 +56,7 @@ for this review.
    - `api/auth.py` uses the current time when the IdP omits `auth_time`. A sign-in through a
      long-lived IdP session can therefore skip re-authentication for 5 minutes.
    - Fix: treat a missing `auth_time` as stale, or require it (ADR 0026).
-3. **No way to end a disabled user's sessions** (V7.4.2, V7.4.5, V7.4.3, V7.5.2).
+3. **No way to end a disabled user's sessions** (V7.4.2, V7.4.5, V7.4.3, V7.5.2). **Fixed in step 20c.**
    - A person disabled at the IdP keeps working until the 10-hour limit.
    - There is no admin revocation, no back-channel logout, and no "sign out my other sessions".
      ADR 0027 planned supervisor revocation; it was not built.
@@ -97,7 +97,7 @@ for this review.
 **Decisions for the human** (decided on 2026-11-29: findings 1–6 are fixed before Phase 1b;
 antivirus by a bundled ClamAV in its own container, GPL-2.0 approved as a separate, unmodified
 program; vulnerability time frames 7 days for CRITICAL and 30 for HIGH, with CI failing on fixable
-HIGH; concurrent sessions and blocking cross-field rules still open):
+HIGH; blocking cross-field rules still open; concurrent sessions decided later that day: unlimited, listed and revocable):
 
 11. **Antivirus scanning of uploads** (V5.4.3, Not met).
     - Our mitigation is that originals are never served back, only re-encoded PNGs.
@@ -106,7 +106,7 @@ HIGH; concurrent sessions and blocking cross-field rules still open):
 12. **Vulnerability remediation time frames** (V15.1.1, Not met; V15.2.1).
     - A policy per severity, and whether HIGH image findings should fail CI (today only fixable
       CRITICAL does).
-13. **Concurrent sessions** (V7.1.2, Not met): a limit per user, or unlimited and documented.
+13. **Concurrent sessions** (V7.1.2): decided 2026-11-29: unlimited, each listed and revocable (ADR 0026 addendum).
 14. **Cross-field rules are warnings** (V2.2.3, Partial): decided by the human on 2026-11-28
     (ADR 0030). A blocking severity is proposed for Phase 2.
 
@@ -266,7 +266,7 @@ HIGH; concurrent sessions and blocking cross-field rules still open):
 | ID | Requirement (short) | Status | Evidence / gap |
 |---|---|---|---|
 | V7.1.1 | Idle and absolute timeouts documented and justified against NIST 800-63B | Met | 15 min idle, 10 h absolute approved in docs/plans/phase-1.md §2 item 4 and ADR 0026 (Timeouts). Both are within NIST AAL2 limits, so no deviation needs justifying; NIST is not cited explicitly. |
-| V7.1.2 | Documented limit and behaviour for concurrent sessions per account | Not met | Nothing documents it. Code allows unlimited parallel sessions per user across browsers. A new sign-in replaces only the same browser's session (api/auth.py callback). |
+| V7.1.2 | Documented limit and behaviour for concurrent sessions per account | Met | Parallel sessions allowed by decision of 2026-11-29 (ADR 0026 addendum); each is listed and can be ended by its person, and by supervisors and system admins. |
 | V7.1.3 | Federated session systems and lifetime/termination coordination documented | Partial | ADR 0026 documents the IdP, prompt=login with max_age re-auth, and the IdP end-session URL on logout. It does not say how IdP SSO lifetime relates to app sessions, or what happens when the IdP session or account ends. |
 | V7.2.1 | Session tokens verified by trusted backend | Met | SessionStore.resolve in backend/src/ocricr/admin/sessions.py looks up a hash of the cookie secret server-side. SessionAuthenticator in backend/src/ocricr/api/auth.py runs on every request. |
 | V7.2.2 | Dynamic session tokens, not static API secrets | Met | Each sign-in creates a new random secret (sessions.py sign_in, secrets.token_urlsafe(32)). The cookie format is tenant.secret. |
@@ -275,12 +275,12 @@ HIGH; concurrent sessions and blocking cross-field rules still open):
 | V7.3.1 | Inactivity timeout enforced | Met | Checked from last_seen_at in SessionStore.resolve; configured by api.session_idle_minutes (core/config.py). Test: test_fifteen_idle_minutes_end_a_session in backend/tests/db/test_auth_flow.py. |
 | V7.3.2 | Absolute maximum session lifetime enforced | Met | Checked against expires_at; configured by api.session_absolute_hours. Cookie Max-Age equals the absolute lifetime. Test: test_ten_hours_end_a_session_however_active. |
 | V7.4.1 | Terminated sessions unusable; backend invalidates them | Met | Logout and expiry set revoked_at server-side (SessionStore.revoke and resolve). test_sign_out_ends_the_session replays the old cookie and gets 401. |
-| V7.4.2 | All sessions end when account disabled or deleted | Not met | No per-user disable and no OIDC back-channel logout. A user disabled at the IdP keeps app sessions up to 10 h (15 min idle). ADR 0027 promised supervisor session revocation in step 16; it does not exist. |
-| V7.4.3 | Option to end other sessions after an authentication factor changes | Not met | Factors live at the IdP, and the app gets no signal when they change. No "sign out other sessions" action exists in the API or UI. |
+| V7.4.2 | All sessions end when account disabled or deleted | Met | Supervisors and system admins end all of a person's sessions at once (`session.revoke`, recent sign-in, audited), and `ocricr-admin sessions revoke` from the server (`test_a_supervisor_ends_a_persons_sessions_at_once`, `test_the_cli_ends_a_persons_or_a_tenants_sessions`; step 20c). |
+| V7.4.3 | Option to end other sessions after an authentication factor changes | Met | Sign out everywhere else after a lost device or a changed factor, with a recent sign-in (`test_signing_out_everywhere_else_needs_a_recent_sign_in`; step 20c). The IdP owns the factors themselves. |
 | V7.4.4 | Visible logout on all authenticated pages | Met | frontend/src/app/Layout.tsx puts a sign-out button in the header of every routed page (frontend/src/app/routes.tsx). App.test.tsx covers sign-out, CSRF and the IdP logout redirect. |
-| V7.4.5 | Admins can terminate sessions of a user or all users | Not met | No admin route or ocricr-admin command revokes sessions (backend/src/ocricr/admin/cli.py, api routes). Only the user's own logout and the timeouts end sessions. |
+| V7.4.5 | Admins can terminate sessions of a user or all users | Met | Admin route and `ocricr-admin sessions revoke --user|--all`, both audited as auth.sessions_revoked (step 20c). |
 | V7.5.1 | Full re-authentication before changing authentication-related account attributes | Installation | The app stores no email, phone, MFA or recovery data (admin_users holds only issuer and sub). The bank IdP must require re-authentication for changes to these attributes. |
-| V7.5.2 | Users can view and terminate their active sessions | Not met | GET /auth/session shows only the current session. There is no list of a user's sessions and no way to revoke others. |
+| V7.5.2 | Users can view and terminate their active sessions | Met | Users list their live sessions and end any of them on the home screen (`GET /auth/sessions`, `test_people_list_and_end_their_own_sessions`; step 20c). |
 | V7.6.1 | RP and IdP session lifetimes behave as documented; re-auth at max interval | Partial | App lifetimes are enforced and tested. A normal sign-in sends no max_age, so after the 10 h limit the IdP's SSO session may sign the user in silently. The bank IdP must cap SSO lifetime (dev realm.json uses 900 s / 36000 s). |
 | V7.6.2 | Session creation needs explicit user action | Met | Sign-in starts only from the button in SignInPage (frontend/src/app/pages.tsx). The callback needs the login binding cookie set by /login in the same browser (test_a_callback_from_another_browser_is_refused). |
 
@@ -476,13 +476,8 @@ The only self-contained tokens the app accepts are OIDC ID tokens. Sessions and 
 | V5.4.3 | Not met | No antivirus scanning anywhere. Mitigation only: originals are never served back; users get freshly re-encoded PNG pixels from the sandboxed decoder (ADR 0022). |
 | V6.1.1 | Partial | ADR 0026 documents per-address limits on sign-in routes; ADR 0038 documents 256-bit API tokens. Missing: a document stating what the IdP must do (brute force, lockout without abuse); failed bearer-token attempts are not rate limited. |
 | V6.1.3 | Partial | Session sign-in (ADR 0026), API client tokens (ADR 0038, one credential per request), public probes and sign-in routes (ADR 0037) are documented, but in separate ADRs; no single inventory with strength per pathway, including the installer CLI. |
-| V7.1.2 | Not met | Nothing documents it. Code allows unlimited parallel sessions per user across browsers. A new sign-in replaces only the same browser's session (api/auth.py callback). |
 | V7.1.3 | Partial | ADR 0026 documents the IdP, prompt=login with max_age re-auth, and the IdP end-session URL on logout. It does not say how IdP SSO lifetime relates to app sessions, or what happens when the IdP session or account ends. |
 | V7.2.4 | Partial | Sign-in creates a new session and revokes the browser's previous one (test_signing_in_again_replaces_the_browsers_old_session). Re-authentication keeps the same session secret and only updates auth_time; test_reauthentication_refreshes_auth_time asserts this. |
-| V7.4.2 | Not met | No per-user disable and no OIDC back-channel logout. A user disabled at the IdP keeps app sessions up to 10 h (15 min idle). ADR 0027 promised supervisor session revocation in step 16; it does not exist. |
-| V7.4.3 | Not met | Factors live at the IdP, and the app gets no signal when they change. No "sign out other sessions" action exists in the API or UI. |
-| V7.4.5 | Not met | No admin route or ocricr-admin command revokes sessions (backend/src/ocricr/admin/cli.py, api routes). Only the user's own logout and the timeouts end sessions. |
-| V7.5.2 | Not met | GET /auth/session shows only the current session. There is no list of a user's sessions and no way to revoke others. |
 | V7.6.1 | Partial | App lifetimes are enforced and tested. A normal sign-in sends no max_age, so after the 10 h limit the IdP's SSO session may sign the user in silently. The bank IdP must cap SSO lifetime (dev realm.json uses 900 s / 36000 s). |
 | V11.1.1 | Partial | ADRs 0009, 0021, 0032 and 0038 document the key hierarchy, sources, DEK and KEK rotation and single pickup of secrets. There is no policy aligned with NIST SP 800-57 covering cryptoperiods, compromise, destruction or backup; the rotation runbook is deferred to Phase 3. |
 | V11.1.2 | Not met | No inventory document exists. The facts are spread across ADRs, code and deploy/compose/init_secrets.py, with no single list of keys, permitted uses or certificates. |

@@ -32,9 +32,10 @@ from ocricr.admin.api import ApiClients, RoleMappings, SessionStore, SessionView
 from ocricr.api.oidc.flow import OidcClient, PendingLogin
 from ocricr.api.oidc.tokens import LoginError
 from ocricr.api.problems import ApiError
-from ocricr.api.security import Authenticator, Principal, authenticated, public
+from ocricr.api.security import Authenticator, Principal, authenticated, public, requires
+from ocricr.core.audit import ActorKind
 from ocricr.core.clock import Clock
-from ocricr.core.ids import SessionId, TenantId
+from ocricr.core.ids import SessionId, TenantId, UserId
 from ocricr.core.log import get_logger
 from ocricr.core.permissions import Permission, Role, permissions_for
 from ocricr.core.safe import SafeStr
@@ -100,8 +101,10 @@ class SessionAuthenticator:
                 raise ApiError(403, "csrf_failed")
         request.state.session = view
         request.state.session_secret = secret
-        # Roles are resolved on every request, so a mapping change or a group removed at the IdP
-        # takes effect now, not at the next sign-in (ADR 0027).
+        # Roles are resolved on every request from the session's groups, so a mapping change takes
+        # effect now. The groups themselves come from the ID token at sign-in: a group removed at
+        # the IdP takes effect at the next sign-in, or at once when someone ends the person's
+        # sessions (ADR 0027; /auth/users/{user_id}/sessions/revoke, `ocricr-admin sessions`).
         roles = self.roles.roles_for(tenant, view.groups)
         request.state.roles = roles
         return Principal(
@@ -333,3 +336,120 @@ def logout(request: Request, response: Response) -> SignedOut:
     except LoginError:
         idp_logout = None
     return SignedOut(idp_logout_url=idp_logout)
+
+
+# ---------------------------------------------------------------- ending sessions early
+# ASVS V7.4 and V7.5.2 (internal review, finding 3). Parallel sessions are allowed (decided
+# 2026-11-29); each person sees and ends their own, and supervisors and system admins end a
+# person's at once, for example when they leave or lose a device.
+
+
+class SessionOut(BaseModel):
+    id: str
+    created_at: datetime
+    last_seen_at: datetime
+    expires_at: datetime
+    current: bool
+
+
+class RevokedOut(BaseModel):
+    revoked: int
+
+
+def _session_id(text: str) -> SessionId:
+    try:
+        return SessionId.parse(text)
+    except ValueError:
+        raise ApiError(404, "not_found") from None
+
+
+def _user_id(text: str) -> UserId:
+    try:
+        return UserId.parse(text)
+    except ValueError:
+        raise ApiError(404, "not_found") from None
+
+
+@router.get("/sessions", dependencies=[authenticated()])
+def my_sessions(request: Request) -> list[SessionOut]:
+    """The caller's live sessions, newest first; ``current`` marks this one."""
+    context = _context(request)
+    principal: Principal = request.state.principal
+    if not isinstance(principal.subject, UserId):
+        return []  # API clients have no sessions
+    return [
+        SessionOut(
+            id=str(s.session_id),
+            created_at=s.created_at,
+            last_seen_at=s.last_seen_at,
+            expires_at=s.expires_at,
+            current=s.session_id == principal.session_id,
+        )
+        for s in context.store.active(principal.tenant, principal.subject)
+    ]
+
+
+@router.post("/sessions/{session_id}/revoke", dependencies=[authenticated()])
+def end_my_session(request: Request, session_id: str) -> RevokedOut:
+    """End one of the caller's own sessions (another browser, a lost device)."""
+    context = _context(request)
+    principal: Principal = request.state.principal
+    if not isinstance(principal.subject, UserId):
+        raise ApiError(404, "not_found")
+    ended = context.store.revoke_sessions(
+        principal.tenant,
+        SafeStr("ended_by_user"),
+        actor_kind=ActorKind.USER,
+        actor=principal.subject,
+        user_id=principal.subject,  # only one's own: another person's session is not found
+        session_id=_session_id(session_id),
+    )
+    if ended == 0:
+        raise ApiError(404, "not_found")
+    return RevokedOut(revoked=ended)
+
+
+@router.post("/sessions/revoke-others", dependencies=[authenticated()])
+def end_my_other_sessions(request: Request) -> RevokedOut:
+    """Sign out everywhere else (after a lost device or a changed factor, ASVS V7.4.3); needs a
+    recent sign-in."""
+    context = _context(request)
+    principal: Principal = request.state.principal
+    if not isinstance(principal.subject, UserId):
+        raise ApiError(404, "not_found")
+    require_recent_auth(principal, context.clock.now(), request.app.state.reauth_window)
+    keep = principal.session_id if isinstance(principal.session_id, SessionId) else None
+    return RevokedOut(
+        revoked=context.store.revoke_sessions(
+            principal.tenant,
+            SafeStr("ended_by_user"),
+            actor_kind=ActorKind.USER,
+            actor=principal.subject,
+            user_id=principal.subject,
+            keep=keep,
+        )
+    )
+
+
+@router.post("/users/{user_id}/sessions/revoke")
+def end_someones_sessions(
+    request: Request,
+    user_id: str,
+    principal: Annotated[Principal, requires(Permission.SESSION_REVOKE)],
+) -> RevokedOut:
+    """End every live session of a person of the tenant at once; needs a recent sign-in. Their
+    next request answers 401; they can sign in again unless the IdP stops them."""
+    context = _context(request)
+    require_recent_auth(principal, context.clock.now(), request.app.state.reauth_window)
+    target = _user_id(user_id)
+    if not context.store.knows(principal.tenant, target):
+        raise ApiError(404, "not_found")  # another tenant's person, too
+    return RevokedOut(
+        revoked=context.store.revoke_sessions(
+            principal.tenant,
+            SafeStr("ended_by_admin"),
+            actor_kind=ActorKind.USER,
+            actor=principal.subject,
+            user_id=target,
+        )
+    )

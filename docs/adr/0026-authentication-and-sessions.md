@@ -194,3 +194,51 @@ then only the session routes answer, and every `requires(...)` route is 403.
 - the 15-minute idle and 10-hour absolute timeouts;
 - re-authentication of the same and of a different person;
 - startup refusing an unknown or suspended tenant.
+
+## Addendum: ending sessions early (step 20c, 2026-11-29)
+
+### Context
+
+The internal ASVS review found that a person disabled at the IdP, or removed from a group, kept
+their sessions until the 10-hour limit. ADR 0027 had promised a supervisor action for this, but it
+was not built. People also could not see or end their own sessions elsewhere (ASVS V7.4.2, V7.4.3,
+V7.4.5, V7.5.2; review finding 3). Whether to limit parallel sessions (V7.1.2) was put to the human.
+
+### Decision
+
+- **Parallel sessions stay allowed** (decided by the human on 2026-11-29). Two browsers or screens
+  are common. Instead, every session can be seen and ended.
+- **Your own sessions:**
+  - `GET /auth/sessions` lists your live sessions, newest first, and marks the current one.
+  - `POST /auth/sessions/{id}/revoke` ends one of them. Another person's session is not found.
+  - `POST /auth/sessions/revoke-others` signs you out everywhere else, for example after a lost
+    device. It needs a sign-in within the last 5 minutes.
+  - The home screen shows the list, with these actions.
+- **Someone else's sessions:**
+  - `POST /auth/users/{user_id}/sessions/revoke` ends all of one person's live sessions at once.
+  - It needs the new `session.revoke` permission, held by supervisors and system admins
+    (ADR 0027), and a recent sign-in.
+  - A person outside the tenant gets 404. The person's next request gets 401.
+- **From the server:** `ocricr-admin sessions revoke --tenant T (--user U | --all)` ends one
+  person's sessions, or every session of a tenant, for example during an incident.
+- **Audit:** every revocation is one `auth.sessions_revoked` event in the same transaction. It
+  records who acted and whose sessions ended, with a constant reason: `ended_by_user`,
+  `ended_by_admin` or `ended_by_operator`.
+
+### Evidence
+
+All in `backend/tests/db/test_auth_flow.py`, through the real sign-in flow:
+
+- `test_people_list_and_end_their_own_sessions`
+- `test_nobody_ends_another_persons_session_as_their_own`
+- `test_signing_out_everywhere_else_needs_a_recent_sign_in`
+- `test_a_supervisor_ends_a_persons_sessions_at_once`:
+  - an operator gets 403;
+  - a stale sign-in is refused;
+  - the event is audited;
+  - an unknown person gets 404.
+- `test_another_tenant_ends_no_session`: covers both routes, through the cross-tenant table.
+- `test_the_cli_ends_a_persons_or_a_tenants_sessions`
+
+Frontend: three tests of the list and its actions. The generated authorization tests cover the new
+routes for every role.

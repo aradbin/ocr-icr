@@ -108,3 +108,56 @@ describe("signing out", () => {
     expect(leave).not.toHaveBeenCalled();
   });
 });
+
+describe("your sessions", () => {
+  const here = {
+    id: "ses_0190f3a0c0de7000800000000000cccc",
+    created_at: "2026-11-28T08:00:00Z",
+    last_seen_at: "2026-11-28T08:10:00Z",
+    expires_at: "2026-11-28T18:00:00Z",
+    current: true,
+  };
+  const phone = { ...here, id: "ses_0190f3a0c0de7000800000000000dddd", current: false };
+
+  test("the home page lists them and ends another one", async () => {
+    const { calls } = show({
+      "GET /api/v1/auth/session": { status: 200, body: session() },
+      "GET /api/v1/auth/sessions": { status: 200, body: [here, phone] },
+      [`POST /api/v1/auth/sessions/${phone.id}/revoke`]: { status: 200, body: { revoked: 1 } },
+    });
+    await screen.findByRole("heading", { name: "Where you are signed in" });
+    expect(screen.getByText("This browser")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Sign out there" }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.path === `/api/v1/auth/sessions/${phone.id}/revoke`)).toBe(true),
+    );
+    const posted = calls.find((c) => c.path.endsWith("/revoke"));
+    expect(posted?.headers.get("X-CSRF-Token")).toBe("csrf-test-token");
+  });
+
+  test("signing out everywhere else asks for a recent sign-in when it needs one", async () => {
+    show({
+      "GET /api/v1/auth/session": { status: 200, body: session() },
+      "GET /api/v1/auth/sessions": { status: 200, body: [here, phone] },
+      "POST /api/v1/auth/sessions/revoke-others": {
+        status: 401,
+        body: { code: "reauthentication_required", status: 401 },
+      },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out everywhere else" }));
+    expect(
+      await screen.findByText("Signing out everywhere else needs a recent sign-in."),
+    ).toBeTruthy();
+    const again = screen.getByRole("link", { name: "Sign in again" });
+    expect(again.getAttribute("href")).toBe("/api/v1/auth/login?reauth=true");
+  });
+
+  test("with only this session there is nothing else to sign out of", async () => {
+    show({
+      "GET /api/v1/auth/session": { status: 200, body: session() },
+      "GET /api/v1/auth/sessions": { status: 200, body: [here] },
+    });
+    await screen.findByText("This browser");
+    expect(screen.queryByRole("button", { name: "Sign out everywhere else" })).toBeNull();
+  });
+});

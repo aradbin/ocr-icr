@@ -77,6 +77,8 @@ CROSS_TENANT_CASES: dict[tuple[str, str], str] = {
         )
         for step in ("approve", "reject", "withdraw")
     },
+    ("POST", "/api/v1/auth/sessions/{session_id}/revoke"): "db/test_auth_flow.py",
+    ("POST", "/api/v1/auth/users/{user_id}/sessions/revoke"): "db/test_auth_flow.py",
     ("POST", "/api/v1/batches/{batch_id}/files"): "db/test_ingestion_api.py",
     ("POST", "/api/v1/batches/{batch_id}/submit"): "db/test_ingestion_api.py",
     ("GET", "/api/v1/batches/{batch_id}"): "db/test_ingestion_api.py",

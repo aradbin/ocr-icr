@@ -2,6 +2,7 @@ import { isRouteErrorResponse, Link, useOutletContext, useRouteError } from "rea
 import { ApiError } from "../api/client";
 import { LOGIN_URL, type Session } from "../auth/session";
 import { Text } from "../i18n/Text";
+import { Sessions } from "./Sessions";
 
 export function Loading() {
   return (
@@ -57,6 +58,7 @@ export function HomePage() {
       <p className="muted">
         <Text id="home.sessionEnds" values={{ time: new Date(session.expires_at) }} />
       </p>
+      <Sessions />
     </section>
   );
 }

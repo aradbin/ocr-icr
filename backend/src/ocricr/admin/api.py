@@ -55,7 +55,14 @@ from ocricr.admin.forms import (
 )
 from ocricr.admin.role_changes import RoleMappingsChange, RoleMappingsPayload
 from ocricr.admin.roles import BootstrapRefusedError, RoleMappings, bootstrap
-from ocricr.admin.sessions import PendingSignIn, SessionPolicy, SessionStore, SessionView
+from ocricr.admin.sessions import (
+    ActiveSession,
+    PendingSignIn,
+    SessionPolicy,
+    SessionStore,
+    SessionView,
+    end_sessions,
+)
 from ocricr.admin.sources import (
     SourceChange,
     SourceCreateChange,
@@ -70,6 +77,7 @@ from ocricr.core.crypto import ValueCipher
 
 __all__ = [
     "MAX_BUNDLE_BYTES",
+    "ActiveSession",
     "ApiClientCreate",
     "ApiClientRef",
     "ApiClientView",
@@ -121,6 +129,7 @@ __all__ = [
     "bundle_from_directory",
     "change_kinds",
     "check_bundle",
+    "end_sessions",
     "host_allowed",
     "parse_url",
     "signing_key",
