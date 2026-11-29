@@ -1,6 +1,6 @@
 # Developer shortcuts. CI runs the same commands (.github/workflows/ci.yml).
 .PHONY: sync fmt lint types imports test gates scan schemas openapi api-types check migrate migration-sql \
-	images images-smoke images-sign-test \
+	images images-smoke images-sign-test dev-up dev-down \
 	node frontend-install frontend frontend-licenses
 
 sync:
@@ -86,3 +86,12 @@ images-smoke: images
 
 images-sign-test: images
 	deploy/images/sign-test.sh ocricr-app:dev ocricr-decoder:dev ocricr-web:dev
+
+# Development stack (step 18d): Tier S plus Keycloak with synthetic users, seeded through the API.
+# OCRICR_DEV_S3=1 uses SeaweedFS as the object store. `make dev-down` keeps the data;
+# `deploy/compose/stack.sh dev-down --volumes` wipes it.
+dev-up: images
+	deploy/compose/stack.sh dev-up $(if $(OCRICR_DEV_S3),--s3)
+
+dev-down:
+	deploy/compose/stack.sh dev-down

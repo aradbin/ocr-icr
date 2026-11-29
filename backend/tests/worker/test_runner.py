@@ -242,3 +242,15 @@ def test_span_attributes_must_be_safe() -> None:
 def test_failure_reasons_must_be_safe() -> None:
     with pytest.raises(TypeError):
         PermanentJobError(CANARY)  # type: ignore[arg-type]
+
+
+def test_the_start_event_logs_the_job_kinds_under_strict_logging(logs: io.StringIO) -> None:
+    """Found in step 18d: strict logging (every environment but production) refused the kinds
+    as plain ``str``, so the worker died at start in the development stack."""
+    from ocricr.worker.main import log_started
+
+    log_started(["pipeline.decode", "export.deliver"])
+    log_started([])
+    lines = [line for line in logs.getvalue().splitlines() if "worker.started" in line]
+    assert len(lines) == 2
+    assert '"kinds":["pipeline.decode","export.deliver"]' in lines[0]

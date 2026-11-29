@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import signal
 import threading
+from collections.abc import Sequence
 from types import FrameType
 
 from prometheus_client import CollectorRegistry, start_http_server
@@ -19,6 +20,7 @@ from ocricr.core.config import Settings, load_settings
 from ocricr.core.db import check_app_role, check_database_encoding, make_engine
 from ocricr.core.log import configure_logging, get_logger
 from ocricr.core.partitions import check_horizons
+from ocricr.core.safe import SafeStr
 from ocricr.ingestion.api import FolderWatcher, WatchLeader, watch_loop
 from ocricr.worker.metrics import QueueCollector
 from ocricr.worker.runner import Worker, WorkerMetrics
@@ -67,6 +69,11 @@ def anchor_once(engine: Engine) -> None:
         log.error("audit.anchor_failed", exc=exc)
 
 
+def log_started(kinds: Sequence[str]) -> None:
+    """Job kinds are code-defined identifiers: safe to log (strict logging refuses plain str)."""
+    log.info("worker.started", kinds=tuple(SafeStr(kind) for kind in kinds) or None)
+
+
 def main() -> None:
     settings = load_settings()
     configure_logging(level=settings.logging.level, strict=settings.log_strict)
@@ -82,7 +89,7 @@ def main() -> None:
 
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
-    log.info("worker.started", kinds=tuple(worker.kinds) or None)
+    log_started(worker.kinds)
     anchor_once(engine)
     anchors = threading.Thread(
         target=anchor_loop,

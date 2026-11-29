@@ -9,6 +9,14 @@ Writes, once (existing files are kept):
 - an **internal CA** (``ca.crt``, ``ca.key``) and certificates it signs for ``postgres``, ``api``
   and ``web`` (``*.crt`` and ``*.key``).
 
+With ``--dev`` (the development stack, ``dev.yaml``; never an installation), also:
+
+- certificates for ``keycloak.localhost`` and ``seaweedfs``;
+- ``oidc_client_secret``, the app's client secret at the development Keycloak;
+- ``dev_password``, the one password of the synthetic development users;
+- ``s3_access_key``, ``s3_secret_key`` and ``s3.json`` (SeaweedFS identities);
+- ``realm.json``, ``deploy/compose/dev/realm.json`` with the client secret and password filled in.
+
 The internal CA is for a development or evaluation stack. In a bank, replace ``web.crt`` and
 ``web.key`` with a certificate from the bank's CA, keep the internal CA for service-to-service
 TLS or replace it too, and keep ``ca.key`` offline once the certificates are issued. Files are
@@ -21,6 +29,7 @@ from __future__ import annotations
 import argparse
 import base64
 import ipaddress
+import json
 import os
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -32,6 +41,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 VALIDITY = timedelta(days=397)
+REALM_TEMPLATE = Path(__file__).resolve().parent / "dev" / "realm.json"
 
 
 def _write(path: Path, data: bytes) -> None:
@@ -129,12 +139,45 @@ def _leaf(
     _write(directory / f"{stem}.key", _pem_key(key))
 
 
+def _token(path: Path) -> str:
+    if not path.exists():
+        _write(path, secrets.token_urlsafe(32).encode() + b"\n")
+    return path.read_text(encoding="ascii").strip()
+
+
+def _dev(directory: Path) -> None:
+    """Development-only credentials; the realm template in git holds none of them."""
+    client_secret = _token(directory / "oidc_client_secret")
+    password = _token(directory / "dev_password")
+    access, secret = _token(directory / "s3_access_key"), _token(directory / "s3_secret_key")
+    if not (directory / "s3.json").exists():
+        identities = {
+            "identities": [
+                {
+                    "name": "ocricr",
+                    "credentials": [{"accessKey": access, "secretKey": secret}],
+                    "actions": ["Read", "Write", "List", "Tagging"],
+                }
+            ]
+        }
+        _write(directory / "s3.json", json.dumps(identities).encode())
+    if not (directory / "realm.json").exists():
+        realm = REALM_TEMPLATE.read_text(encoding="utf-8")
+        for placeholder, value in (("@CLIENT_SECRET@", client_secret), ("@PASSWORD@", password)):
+            if placeholder not in realm:
+                raise SystemExit(f"{placeholder} missing from {REALM_TEMPLATE}")
+            realm = realm.replace(placeholder, value)
+        json.loads(realm)
+        _write(directory / "realm.json", realm.encode())
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("directory", type=Path)
     parser.add_argument(
         "--web-host", action="append", default=[], help="names the web certificate covers"
     )
+    parser.add_argument("--dev", action="store_true", help="also the development stack's secrets")
     args = parser.parse_args(argv)
     directory: Path = args.directory
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -148,6 +191,8 @@ def main(argv: list[str] | None = None) -> int:
         "api": ["api"],
         "web": [*(args.web_host or []), "localhost", "127.0.0.1"],
     }
+    if args.dev:
+        leaves |= {"keycloak": ["keycloak.localhost"], "seaweedfs": ["seaweedfs"]}
     missing = {
         stem: names for stem, names in leaves.items() if not (directory / f"{stem}.crt").exists()
     }
@@ -155,6 +200,8 @@ def main(argv: list[str] | None = None) -> int:
         ca = _ca(directory)
         for stem, names in missing.items():
             _leaf(directory, stem, names, ca)
+    if args.dev:
+        _dev(directory)
     print(f"secrets ready in {directory}")  # noqa: T201 - a command-line tool
     return 0
 
