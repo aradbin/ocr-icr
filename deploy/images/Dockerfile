@@ -2,6 +2,7 @@
 #
 #   docker build -f deploy/images/Dockerfile --target app     -t ocricr-app .
 #   docker build -f deploy/images/Dockerfile --target decoder -t ocricr-decoder .
+#   docker build -f deploy/images/Dockerfile --target web     -t ocricr-web .
 #
 # Runtime base: distroless cc (glibc, libgcc, libstdc++, CA certificates; no shell, no package
 # manager), plus the standalone CPython 3.13.14 that uv installs, with the modules whose licences
@@ -15,6 +16,8 @@
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.32-trixie-slim@sha256:2ca2efaa86a255e74efecce3e256f3d90891e4175a7f0bd83963cff6cd4c5e92
 ARG RUNTIME_IMAGE=gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2
 ARG PYTHON_VERSION=3.13.14
+ARG DEBIAN_IMAGE=mirror.gcr.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+ARG NGINX_VERSION=1.26.3-3+deb13u11
 
 # ---------------------------------------------------------------- Python, pruned
 FROM ${UV_IMAGE} AS python
@@ -105,3 +108,52 @@ COPY --from=decoder-build /opt/decoder /opt/decoder
 ENV PATH=/opt/decoder/bin:/opt/python/bin
 ENTRYPOINT ["/opt/decoder/bin/python", "-m", "ocricr.ingestion.decoder_service"]
 CMD ["/run/ocricr/decoder/decoder.sock"]
+
+# ---------------------------------------------------------------- the web image (step 18b)
+# nginx from Debian 13 on the same distroless base: the binary, mime.types and the two
+# libraries it needs beyond the base (PCRE2, libcrypt; approved 2026-11-29, ADR 0033), with
+# their dpkg records and copyright files so SBOMs and the licence gate see them.
+FROM ${DEBIAN_IMAGE} AS nginx
+ARG NGINX_VERSION
+RUN apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends "nginx=${NGINX_VERSION}" "nginx-common=${NGINX_VERSION}" \
+ && mkdir -p /out/usr/sbin /out/usr/lib/x86_64-linux-gnu /out/etc/nginx /out/var/lib/dpkg/status.d \
+ && cp /usr/sbin/nginx /out/usr/sbin/nginx \
+ && cp /etc/nginx/mime.types /out/etc/nginx/mime.types \
+ && cp -a /usr/lib/x86_64-linux-gnu/libpcre2-8.so.0* /usr/lib/x86_64-linux-gnu/libcrypt.so.1* \
+          /out/usr/lib/x86_64-linux-gnu/ \
+ && for pkg in nginx nginx-common libpcre2-8-0 libcrypt1; do \
+      dpkg-query -s "$pkg" > "/out/var/lib/dpkg/status.d/$pkg"; \
+      mkdir -p "/out/usr/share/doc/$pkg"; cp "/usr/share/doc/$pkg/copyright" "/out/usr/share/doc/$pkg/"; \
+    done
+
+# The SPA, built with the pinned Node and pnpm of scripts/install-node.sh (ADR 0031).
+FROM ${DEBIAN_IMAGE} AS frontend
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl xz-utils libatomic1
+WORKDIR /src
+COPY scripts/install-node.sh scripts/install-node.sh
+RUN --mount=type=secret,id=build_ca,required=false \
+    if [ -s /run/secrets/build_ca ]; then export CURL_CA_BUNDLE=/run/secrets/build_ca; fi \
+ && ./scripts/install-node.sh
+ENV PATH=/src/.tools/node/bin:$PATH
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml frontend/
+RUN --mount=type=secret,id=build_ca,required=false \
+    if [ -s /run/secrets/build_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca; fi \
+ && cd frontend && pnpm install --frozen-lockfile
+COPY frontend/ frontend/
+RUN cd frontend && pnpm exec vite build && node scripts/check-dist.mjs
+
+FROM ${RUNTIME_IMAGE} AS web
+ARG REVISION=unknown
+LABEL org.opencontainers.image.title="ocricr-web" \
+      org.opencontainers.image.description="OCR/ICR data capture: the web app behind nginx (TLS)" \
+      org.opencontainers.image.revision="${REVISION}"
+COPY --from=nginx /out/ /
+COPY --from=frontend /src/frontend/dist /srv/www
+COPY deploy/web/nginx.conf /etc/nginx/nginx.conf
+COPY deploy/web/security-headers.conf /etc/nginx/security-headers.conf
+USER 65532:65532
+EXPOSE 8443
+ENTRYPOINT ["/usr/sbin/nginx"]
+CMD ["-c", "/etc/nginx/nginx.conf"]
+

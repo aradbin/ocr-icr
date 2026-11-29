@@ -66,6 +66,7 @@ select = [
 "tools/**/tests/**" = ["S101", "S310", "S311", "S603"]  # S310: tests call a localhost server
 "tools/evalharness/src/evalharness/baselines.py" = ["S311"]  # seeded test systems, not security
 "tools/labeling/src/labeling/server.py" = ["E501"]  # embedded HTML/JS page
+"deploy/images/*.py" = ["S101", "S108", "S603", "S607"]  # image smoke tests: run docker, check with assert
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]

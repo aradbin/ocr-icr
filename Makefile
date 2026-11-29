@@ -75,13 +75,14 @@ frontend-licenses:
 # Container images (ADR 0033). Behind a TLS-inspecting proxy add
 # IMAGE_BUILD_FLAGS="--secret id=build_ca,src=/path/ca.pem --build-arg HTTPS_PROXY".
 images:
-	for target in app decoder; do \
+	for target in app decoder web; do \
 	  docker build $(IMAGE_BUILD_FLAGS) -f deploy/images/Dockerfile --target $$target \
 	    -t ocricr-$$target:dev . || exit 1; \
 	done
 
 images-smoke: images
 	deploy/images/smoke.sh ocricr-app:dev ocricr-decoder:dev
+	uv run --frozen python deploy/images/smoke_web.py ocricr-web:dev
 
 images-sign-test: images
-	deploy/images/sign-test.sh ocricr-app:dev ocricr-decoder:dev
+	deploy/images/sign-test.sh ocricr-app:dev ocricr-decoder:dev ocricr-web:dev
