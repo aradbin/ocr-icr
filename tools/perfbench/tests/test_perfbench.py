@@ -1,10 +1,14 @@
 from pathlib import Path
 
+import numpy as np
 import pytest
 
+from ocricr.pipeline.catalog import load_catalog_form
+from ocricr.recognition.api import default_recognizers
+from perfbench import stages
 from perfbench.cli import main
 from perfbench.core import Benchmark, PerfReport, Registry, Timing, compare, render_comparison, run
-from perfbench.suite import build
+from perfbench.suite import DEMO, _aof, build
 
 
 def report(**medians: float) -> PerfReport:
@@ -73,3 +77,35 @@ def test_cli_run_and_compare(tmp_path: Path, capsys: pytest.CaptureFixture[str])
     assert main(["compare", "--base", str(out), "--head", str(out), "--summary", str(summary)]) == 0
     assert main(["compare", "--base", str(out), "--head", str(slow)]) == 1
     assert summary.read_text("utf-8").startswith("## Performance")
+
+
+STAGES = {
+    "pipeline.decode_aof",
+    "pipeline.qa_page",
+    "pipeline.preprocess_page",
+    "pipeline.identify_page",
+    "pipeline.register_page",
+    "pipeline.crop_page",
+    "pipeline.aof_machine_time",
+}
+
+
+def test_suite_registers_one_benchmark_per_stage_and_the_aof_machine_time() -> None:
+    assert set(build().benchmarks) >= STAGES
+
+
+def test_the_stage_benchmarks_time_the_success_path_of_every_stage() -> None:
+    """A page that fell out of a stage (rejected, unidentified, not registered) would time the
+    wrong path: the stages raise instead. The machine time covers every field of the form."""
+    data, form, pages = _aof()
+    assert [page.template.page for _, _, page in pages] == [1, 2]
+    fields = stages.machine_time(data, load_catalog_form(DEMO / "form.yaml"), default_recognizers())
+    assert fields == len(form.definition.fields)
+    assert stages.crop_page(pages[0][2], default_recognizers()) > 0
+
+
+def test_a_page_off_the_success_path_fails_the_benchmark() -> None:
+    _, form, pages = _aof()
+    _, skew, page = pages[0]
+    with pytest.raises(stages.StageError):
+        stages.identify_page(np.full_like(page.normalized, 255), skew, form)
