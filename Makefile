@@ -1,5 +1,6 @@
 # Developer shortcuts. CI runs the same commands (.github/workflows/ci.yml).
 .PHONY: sync fmt lint types imports test gates scan schemas openapi api-types check migrate migration-sql \
+	images images-smoke images-sign-test \
 	node frontend-install frontend frontend-licenses
 
 sync:
@@ -70,3 +71,17 @@ frontend: frontend-install
 
 frontend-licenses:
 	$(NODE_PATH_PREFIX) uv run --frozen python tools/ci/check_frontend_licenses.py
+
+# Container images (ADR 0033). Behind a TLS-inspecting proxy add
+# IMAGE_BUILD_FLAGS="--secret id=build_ca,src=/path/ca.pem --build-arg HTTPS_PROXY".
+images:
+	for target in app decoder; do \
+	  docker build $(IMAGE_BUILD_FLAGS) -f deploy/images/Dockerfile --target $$target \
+	    -t ocricr-$$target:dev . || exit 1; \
+	done
+
+images-smoke: images
+	deploy/images/smoke.sh ocricr-app:dev ocricr-decoder:dev
+
+images-sign-test: images
+	deploy/images/sign-test.sh ocricr-app:dev ocricr-decoder:dev

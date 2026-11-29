@@ -18,6 +18,12 @@ bundle (MPL-2.0 data, `certifi` and botocore's `cacert.pem`), never trusted at r
 libraries (glibc LGPL-2.1, GCC runtime) in minimal images without GPL userland.
 **Approved 2026-11-25 (ADR 0019 addendum):** MIT-0 (MIT No Attribution) for all scopes. Releases must
 ship a third-party notices file (Phase 3).
+**Approved 2026-11-29 (ADR 0033):** the container base: distroless `cc` (Debian 13) and the standalone
+CPython 3.13.14 build, with its statically bundled libraries under bzip2-1.0.6, the SQLite
+public-domain dedication (`blessing`) and X11 (ncurses), besides licences already allowed; Debian's
+`base-files` and `netbase` (GPL-2 data files, no programs). Berkeley DB 6 (AGPL-3.0, in `_dbm`) and
+Tcl/Tk are removed from the build before it ships. `tools/ci/check_image_licenses.py` fails on any
+image package outside this review.
 Anything else needs explicit human approval, recorded in the *Status* column with the date.
 
 **Scope values:** `runtime` (shipped in a product image or installer), `dev` (development and CI only,
@@ -229,6 +235,9 @@ Testing Library). lightningcss (MPL-2.0) is Vite's CSS minifier, a build tool us
 | Tool | License | Scope | Status |
 |---|---|---|---|
 | CPython 3.13 | PSF-2.0 | runtime | allowed |
+| CPython 3.13.14 standalone build (`python-build-standalone` 20260718, as installed by uv 0.11.32) in the images: PSF-2.0; statically bundles OpenSSL 3.5 (Apache-2.0), libffi (MIT), libedit (BSD-3-Clause; the `readline` module), ncurses 6.5 (X11), SQLite (blessing), xz (0BSD), zlib (Zlib), bzip2 (bzip2-1.0.6), mpdecimal (BSD-2-Clause), expat (MIT), libuuid (BSD-3-Clause), HACL* (MIT OR Apache-2.0). **Removed before shipping:** `_dbm` (Berkeley DB 6.0, AGPL-3.0), `tkinter` with Tcl/Tk and libX11, pip, ensurepip | PSF-2.0 and the bundled licences listed | runtime (app and decoder images) | approved 2026-11-29 (ADR 0033) |
+| Distroless `cc-debian13` base image (gcr.io/distroless/cc-debian13:nonroot, digest-pinned): glibc (LGPL-2.1), GCC runtime (GCC exception), OpenSSL 3 (Apache-2.0), zlib, zstd (BSD), CA certificates (MPL-2.0 data), `base-files`/`netbase` (GPL-2 data), tzdata, media-types. No shell, no package manager | as listed | runtime (base of the app and decoder images) | approved 2026-11-29 (ADR 0033) |
+| uv 0.11.32 container image (`ghcr.io/astral-sh/uv:0.11.32-trixie-slim`, Debian 13 slim) | MIT OR Apache-2.0; Debian userland (GPL) | build (image build stages only; nothing of it ships) | allowed (build only, ADR 0033) |
 | PostgreSQL 18 (target), 19 (also tested) | PostgreSQL | runtime (database server; CI service containers) | allowed |
 | SeaweedFS 4.55 (open-source edition; the separate enterprise edition is not used) | Apache-2.0 | runtime at Tier M/L where the bank has no S3 (ADR 0004); dev (CI test server) | allowed |
 | uv | MIT OR Apache-2.0 | dev, build | allowed |
@@ -238,6 +247,10 @@ Testing Library). lightningcss (MPL-2.0) is Vite's CSS minifier, a build tool us
 | Dependabot (GitHub service) | n/a (hosted service) | dev (CI) | allowed |
 | gitleaks 8.30.1 | MIT | dev (CI) | allowed |
 | OSV-Scanner 2.7.1 | Apache-2.0 | dev (CI) | allowed |
+| Trivy 0.76.2 (container image, digest-pinned) | Apache-2.0 | dev (CI image scanning) | allowed |
+| Syft 1.57.2 (container image, digest-pinned) | Apache-2.0 | dev (CI image SBOMs) | allowed |
+| cosign 3.1.4 (container image, digest-pinned) | Apache-2.0 | dev (CI signing test); release tooling (ADR 0010) | allowed |
+| Distribution registry 2 (`registry:2` via mirror.gcr.io, digest-pinned) | Apache-2.0 | dev (throwaway registry in the signing test) | allowed |
 | Node.js 26.13.1 LTS (official Linux x64 build; bundles ICU, OpenSSL, V8 and others under permissive licenses) | MIT | build (frontend build and tests only; the product ships static files) | allowed |
 | pnpm 12.20.0 (`@pnpm/exe.linux-x64` native build) | MIT | build | allowed |
 | Tesseract OCR 5.3.4 (`tesseract-ocr`, Ubuntu 24.04 package) | Apache-2.0 | dev (CI, baseline evaluation only) | allowed |

@@ -1,0 +1,12 @@
+# Only what the images build from (deploy/images/Dockerfile); everything else stays out of the
+# build context, above all data, secrets and local environments.
+*
+!pyproject.toml
+!uv.lock
+!backend/pyproject.toml
+!backend/alembic.ini
+!backend/src/
+!backend/migrations/
+!tools/*/pyproject.toml
+**/__pycache__
+**/*.pyc
