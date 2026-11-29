@@ -119,7 +119,9 @@ class RoutingDecision(StrictModel):
 
 class ReviewAction(StrictModel):
     actor: UserId
-    action: Literal["confirm", "correct", "mark_illegible", "mark_empty"]
+    action: Literal["confirm", "correct", "mark_illegible", "mark_empty", "key", "adjudicate"]
+    """``key``: a blind key typed from the crop (no machine candidate); ``adjudicate``: a senior
+    verifier's decision between two keys; ``correct``: a key replaced within the undo window."""
     value: FieldValue
     at: AwareDatetime
     duration_ms: Annotated[int, Field(ge=0)] | None = None
@@ -132,6 +134,8 @@ class FinalValue(StrictModel):
     """After the field's normalizers (what is exported and compared to ground truth)."""
     produced_by: Actor
     at: AwareDatetime
+    mark: Literal["illegible", "empty"] | None = None
+    """Set when the field was marked rather than keyed; ``value`` is then None."""
 
 
 class FieldResult(StrictModel):
@@ -164,7 +168,8 @@ class Classification(StrictModel):
     form_id: Slug
     form_version: SemVer
     confidence: Probability
-    method: Literal["qr_code", "anchors", "classifier", "human"]
+    method: Literal["qr_code", "anchors", "classifier", "human", "template"]
+    """``template``: thumbnail template matching (ADR 0025)."""
 
 
 class Alignment(StrictModel):
@@ -237,6 +242,8 @@ class DocumentResult(StrictModel):
     pages: tuple[PageResult, ...] = ()
     fields: tuple[FieldResult, ...] = ()
     stages: tuple[StageRun, ...] = ()
+    warnings: tuple[Slug, ...] = ()
+    """Cross-field rules that failed at verification (warnings, not errors; ADR 0030)."""
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

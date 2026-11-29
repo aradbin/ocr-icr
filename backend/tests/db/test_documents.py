@@ -254,6 +254,7 @@ def test_worker_startup_checks_and_queue_metrics(
     worker, engine = build_worker(settings, registry)
     try:
         assert list(worker.kinds) == [
+            "export.deliver",
             "intake.decode",
             "intake.safety",
             "pipeline.assemble",

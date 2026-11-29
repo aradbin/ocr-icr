@@ -132,6 +132,9 @@ Kernel conventions (ADR 0012):
   file names travel in the `X-File-Name` header, never the URL, and are stored only sealed.
 - Watched-folder sources (ADR 0039) name folders relative to `<ingestion.watch_root>/<tenant id>/`,
   never absolute paths; only the worker holding `WatchLeader` touches the folders.
+- Exports (ADR 0032) go only to destinations approved through maker-checker; file drops name
+  folders relative to `<export.drop_root>/<tenant id>/`. Exporters implement `export.api.Exporter`,
+  pass `backend/tests/export/contract.py`, and are idempotent per delivery ID.
 
 Database (ADR 0020): SQLAlchemy Core, no ORM. Each module defines its tables in its own `tables`
 module, prefixed with the module name. Migrations in `backend/migrations/` spell out their DDL, name

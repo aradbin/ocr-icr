@@ -208,6 +208,7 @@
   "reason.file_too_large": "The file is too large",
   "reason.file_type_unsupported": "The file type is not supported",
   "reason.decode_failed": "The file could not be read",
+  "reason.export_failed": "The export to a destination failed",
   "fieldState.extracted": "Extracted",
   "fieldState.auto_accepted": "Accepted automatically",
   "fieldState.needs_review": "Needs review",

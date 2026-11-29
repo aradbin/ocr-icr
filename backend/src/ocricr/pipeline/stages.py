@@ -60,6 +60,21 @@ REVIEW_JOB: Final = "review.route"
 """Queued when a document is extracted; handled by ``ocricr.review`` (ADR 0030)."""
 
 
+EXPORT_JOB: Final = "export.deliver"
+"""Queued when a document is verified; handled by ``ocricr.export`` (ADR 0032)."""
+EXPORT_ATTEMPTS: Final = 10
+"""Backoff 2 s doubling to 10 min: about 17 minutes of retries before the exception queue."""
+
+
+def export_job(tenant: TenantId, document_id: DocumentId, generation: str | None = None) -> JobSpec:
+    """Deliver a verified document to its destinations. ``generation`` makes the key new when a
+    failed export is retried."""
+    key = f"{EXPORT_JOB}:{document_id}" + ("" if generation is None else f":{generation}")
+    return JobSpec(
+        EXPORT_JOB, tenant, key, {"document_id": document_id}, max_attempts=EXPORT_ATTEMPTS
+    )
+
+
 def review_job(tenant: TenantId, document_id: DocumentId, generation: str | None = None) -> JobSpec:
     """``generation`` makes the key new when a document is routed again (ADR 0040)."""
     key = f"{REVIEW_JOB}:{document_id}" + ("" if generation is None else f":{generation}")

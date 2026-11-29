@@ -185,6 +185,7 @@ def routers() -> Sequence[APIRouter]:
         auth,
         batch_routes,
         change_routes,
+        export_routes,
         review_routes,
         supervision_routes,
     )
@@ -194,6 +195,7 @@ def routers() -> Sequence[APIRouter]:
         audit_routes.router,
         change_routes.router,
         batch_routes.router,
+        export_routes.router,
         review_routes.router,
         supervision_routes.router,
     )

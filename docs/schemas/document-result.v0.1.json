@@ -154,7 +154,8 @@
             "qr_code",
             "anchors",
             "classifier",
-            "human"
+            "human",
+            "template"
           ],
           "title": "Method",
           "type": "string"
@@ -383,6 +384,22 @@
           "format": "date-time",
           "title": "At",
           "type": "string"
+        },
+        "mark": {
+          "anyOf": [
+            {
+              "enum": [
+                "illegible",
+                "empty"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mark"
         },
         "normalized": {
           "$ref": "#/$defs/FieldValue"
@@ -645,7 +662,9 @@
             "confirm",
             "correct",
             "mark_illegible",
-            "mark_empty"
+            "mark_empty",
+            "key",
+            "adjudicate"
           ],
           "title": "Action",
           "type": "string"
@@ -988,6 +1007,16 @@
     "tenant_id": {
       "title": "Tenant Id",
       "type": "string"
+    },
+    "warnings": {
+      "default": [],
+      "items": {
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9_]*(?:[.\\-][a-z0-9_]+)*$",
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
     }
   },
   "required": [

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from prometheus_client import CollectorRegistry
 from sqlalchemy import Engine
@@ -17,6 +17,7 @@ from ocricr.core.jobs import JobHandler
 from ocricr.core.pgqueue import PostgresJobQueue
 from ocricr.core.services import build_keys, build_store
 from ocricr.core.storage import ObjectStore
+from ocricr.export.api import Exporter, ExportHandler, FileDropExporter, Results
 from ocricr.ingestion.api import (
     DecodeHandler,
     Decoder,
@@ -57,6 +58,7 @@ class Services:
     catalog: FormCatalog
     cipher: ValueCipher
     recognizers: Recognizers
+    exporters: tuple[Exporter, ...] = field(default=())
 
 
 def build_decoder(settings: Settings) -> Decoder:
@@ -84,13 +86,33 @@ def build_services(settings: Settings, engine: Engine, clock: Clock) -> Services
             refresh_seconds=settings.pipeline.forms_refresh_seconds,
         )
     return Services(
-        store, keys, queue, intake, build_decoder(settings), catalog, cipher, default_recognizers()
+        store,
+        keys,
+        queue,
+        intake,
+        build_decoder(settings),
+        catalog,
+        cipher,
+        default_recognizers(),
+        build_exporters(settings),
     )
 
 
-def handlers(services: Services, clock: Clock) -> Sequence[JobHandler]:
+def build_exporters(settings: Settings) -> tuple[Exporter, ...]:
+    """The exporters of this release (ADR 0032). They act only on approved destinations."""
+    root = settings.export.drop_root
+    if root is not None and not root.is_absolute():
+        raise WiringError("export.drop_root must be an absolute path")
+    return (FileDropExporter(root),)
+
+
+def handlers(
+    services: Services, clock: Clock, registry: CollectorRegistry | None = None
+) -> Sequence[JobHandler]:
     """The job handlers of all modules. Pipeline stages are added here as they are built."""
     engine, store, queue = services.intake.engine, services.store, services.queue
+    lifecycle = DocumentLifecycle(queue, clock)
+    definitions = CatalogDefinitions(services.catalog)
     return (
         SafetyCheckHandler(services.intake),
         DecodeHandler(services.intake, services.decoder, PageRegistry(clock)),
@@ -102,8 +124,15 @@ def handlers(services: Services, clock: Clock) -> Sequence[JobHandler]:
         CropHandler(
             engine, store, queue, clock, services.catalog, services.cipher, services.recognizers
         ),
-        RouteHandler(
-            engine, DocumentLifecycle(queue, clock), clock, CatalogDefinitions(services.catalog)
+        RouteHandler(engine, lifecycle, clock, definitions),
+        ExportHandler(
+            engine,
+            lifecycle,
+            Results(lifecycle, PageRegistry(clock), services.cipher, definitions),
+            services.exporters,
+            clock,
+            AuditLog(clock),
+            registry,
         ),
     )
 

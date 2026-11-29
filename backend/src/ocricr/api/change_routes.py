@@ -179,7 +179,14 @@ def list_role_mappings(
 # ---------------------------------------------------------------- decisions, per change type
 
 
-def decision_routes(kind: str, slug: str, decide: Permission, maker: Permission) -> None:
+def decision_routes(
+    kind: str,
+    slug: str,
+    decide: Permission,
+    maker: Permission,
+    *,
+    router: APIRouter = router,
+) -> None:
     """Approve, reject and withdraw routes for one change type: one permission each.
 
     The permission is declared in the decorator, not as an annotation: annotations are evaluated
@@ -591,9 +598,10 @@ def list_ingestion_sources(
     return [_source_out(v) for v in sources.all(principal.tenant)]
 
 
-def _propose_source(
+def propose(
     request: Request, principal: Principal, kind: str, payload: BaseModel, reason: str
 ) -> ChangeRequestOut:
+    """Propose a change of ``kind`` as the signed-in user (machine clients never may)."""
     view: ChangeView = _run(
         _service(request).propose, principal.tenant, kind, payload, _user(principal), reason
     )
@@ -610,9 +618,7 @@ def propose_source_create(
     body: SourceCreateProposal,
     principal: Annotated[Principal, requires(Permission.CONFIG_PROPOSE)],
 ) -> ChangeRequestOut:
-    return _propose_source(
-        request, principal, "source_create", SourceSpec(**_spec(body)), body.reason
-    )
+    return propose(request, principal, "source_create", SourceSpec(**_spec(body)), body.reason)
 
 
 @router.post("/change-requests/source-update", status_code=201)
@@ -622,7 +628,7 @@ def propose_source_update(
     principal: Annotated[Principal, requires(Permission.CONFIG_PROPOSE)],
 ) -> ChangeRequestOut:
     payload = SourceChange(source_id=body.source_id, **_spec(body))
-    return _propose_source(request, principal, "source_update", payload, body.reason)
+    return propose(request, principal, "source_update", payload, body.reason)
 
 
 @router.post("/change-requests/source-disable", status_code=201)
@@ -632,7 +638,7 @@ def propose_source_disable(
     principal: Annotated[Principal, requires(Permission.CONFIG_PROPOSE)],
 ) -> ChangeRequestOut:
     payload = SourceRef(source_id=body.source_id)
-    return _propose_source(request, principal, "source_disable", payload, body.reason)
+    return propose(request, principal, "source_disable", payload, body.reason)
 
 
 for _kind, _slug in (
