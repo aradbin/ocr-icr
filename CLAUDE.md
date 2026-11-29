@@ -80,6 +80,8 @@ uv run ocricr-admin partitions --months 12   # create coming monthly partitions 
 uv run ocricr-admin formdef validate forms/demo-aof   # check a form; `formdef bundle DIR --out F` to upload
 uv run ocricr-admin formdef preview forms/demo-aof --out p.html [--scan 1=scan.png]   # draw the layout
 make migration-sql             # full migration SQL for a DBA to review, no connection needed
+make images images-smoke       # build the app and decoder images and smoke-test them (ADR 0033)
+make images-sign-test          # sign with a throwaway key and verify offline (ADR 0010)
 OCRICR_TEST_PG=postgresql+pg8000://<superuser>@localhost/postgres uv run pytest backend/tests/db
 eval "$(scripts/start-test-s3.sh)"   # local SeaweedFS for the S3 storage tests (ADR 0004)
 scripts/fuzz-decoder.sh [sessions] [runs]   # atheris fuzzing of the intake decoder (ADR 0022)

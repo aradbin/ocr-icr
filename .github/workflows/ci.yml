@@ -222,3 +222,58 @@ jobs:
           name: perf-results
           path: perf-results/
           retention-days: 90
+
+  images:
+    name: Images (build, smoke, Trivy, SBOM, signing)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TRIVY: ghcr.io/aquasecurity/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+      SYFT: ghcr.io/anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - name: Install (locked, for the host side of the smoke test)
+        run: uv sync --locked --all-groups
+      - name: Build the app and decoder images (ADR 0033)
+        run: |
+          for target in app decoder; do
+            docker build -f deploy/images/Dockerfile --target "$target" \
+              --build-arg REVISION="${GITHUB_SHA}" -t "ocricr-$target:ci" .
+          done
+      - name: Smoke test (no shell, non-root, excluded modules, hardened decoder)
+        run: deploy/images/smoke.sh ocricr-app:ci ocricr-decoder:ci
+      - name: Vulnerabilities (Trivy; fixable CRITICAL fails the build)
+        run: |
+          mkdir -p image-reports
+          for image in ocricr-app:ci ocricr-decoder:ci; do
+            name="${image%%:*}"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$PWD/image-reports:/out" "$TRIVY" image --quiet --format table \
+              --output "/out/$name.trivy.txt" "$image"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY" image --quiet \
+              --exit-code 1 --severity CRITICAL --ignore-unfixed "$image"
+          done
+      - name: SBOMs (Syft, CycloneDX) and image licence check
+        run: |
+          for image in ocricr-app:ci ocricr-decoder:ci; do
+            name="${image%%:*}"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$SYFT" "$image" \
+              -q -o cyclonedx-json > "image-reports/$name.cdx.json"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$SYFT" "$image" \
+              -q -o syft-json > "image-reports/$name.syft.json"
+          done
+          uv run --frozen python tools/ci/check_image_licenses.py image-reports/*.syft.json
+      - name: Signing and offline verification test (throwaway key, ADR 0010)
+        run: deploy/images/sign-test.sh ocricr-app:ci ocricr-decoder:ci
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: image-reports
+          path: image-reports/
+          retention-days: 90
