@@ -1,0 +1,245 @@
+{
+  "realm": "ocricr",
+  "enabled": true,
+  "displayName": "OCR/ICR development (synthetic users only)",
+  "sslRequired": "all",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 900,
+  "ssoSessionMaxLifespan": 36000,
+  "groups": [
+    {
+      "name": "ocr-auditors"
+    },
+    {
+      "name": "ocr-config-admins"
+    },
+    {
+      "name": "ocr-operators"
+    },
+    {
+      "name": "ocr-senior-verifiers"
+    },
+    {
+      "name": "ocr-supervisors"
+    },
+    {
+      "name": "ocr-system-admins"
+    }
+  ],
+  "users": [
+    {
+      "username": "operator1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Operator",
+      "lastName": "Synthetic",
+      "email": "operator1@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "@PASSWORD@",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/ocr-operators"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "operator2",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Operator",
+      "lastName": "Synthetic",
+      "email": "operator2@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "@PASSWORD@",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/ocr-operators"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "senior1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Senior",
+      "lastName": "Synthetic",
+      "email": "senior1@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "@PASSWORD@",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/ocr-senior-verifiers"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "supervisor1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Supervisor",
+      "lastName": "Synthetic",
+      "email": "supervisor1@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "@PASSWORD@",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/ocr-supervisors"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "supervisor2",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Supervisor",
+      "lastName": "Synthetic",
+      "email": "supervisor2@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "@PASSWORD@",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/ocr-supervisors"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "config1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Config",
+      "lastName": "Synthetic",
+      "email": "config1@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "@PASSWORD@",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/ocr-config-admins"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "config2",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Config",
+      "lastName": "Synthetic",
+      "email": "config2@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "@PASSWORD@",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/ocr-config-admins"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "sysadmin1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Sysadmin",
+      "lastName": "Synthetic",
+      "email": "sysadmin1@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "@PASSWORD@",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/ocr-system-admins"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "auditor1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Auditor",
+      "lastName": "Synthetic",
+      "email": "auditor1@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "@PASSWORD@",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/ocr-auditors"
+      ],
+      "requiredActions": []
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "ocricr",
+      "name": "OCR/ICR (development)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "@CLIENT_SECRET@",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "redirectUris": [
+        "https://localhost:8443/api/v1/auth/callback"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://localhost:8443/"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "false",
+            "claim.name": "groups"
+          }
+        }
+      ]
+    }
+  ]
+}

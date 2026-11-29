@@ -1,0 +1,87 @@
+# Development stack with SeaweedFS as the object store (ADR 0004; step 18d), over TLS like
+# every other hop. Use with compose.yaml and dev.yaml:
+#
+#   OCRICR_DEV_S3=1 make dev-up
+#
+# SeaweedFS stores what the services write, already encrypted by EncryptedObjectStore (ADR 0021).
+
+x-s3-settings: &s3-settings
+  OCRICR_STORAGE__BACKEND: s3
+  OCRICR_STORAGE__S3__ENDPOINT_URL: https://seaweedfs:8333
+  OCRICR_STORAGE__S3__BUCKET: ocricr
+  OCRICR_STORAGE__S3__ACCESS_KEY_FILE: /run/secrets/s3_access_key
+  OCRICR_STORAGE__S3__SECRET_KEY_FILE: /run/secrets/s3_secret_key
+  OCRICR_STORAGE__S3__CA_FILE: /run/secrets/ca.crt
+
+services:
+  seaweedfs:
+    image: ${OCRICR_SEAWEEDFS_IMAGE:-chrislusf/seaweedfs:4.55@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9}
+    command:
+      - server
+      - -dir=/data
+      - -ip=seaweedfs
+      - -master.volumeSizeLimitMB=64
+      - -volume.max=100
+      - -filer
+      - -s3
+      - -s3.port=8333
+      - -s3.config=/run/secrets/s3.json
+      - -s3.cert.file=/run/secrets/seaweedfs.crt
+      - -s3.key.file=/run/secrets/seaweedfs.key
+    user: "1000:999"  # the image's seaweed user (owns /data), group of the secrets
+    secrets: [s3.json, seaweedfs.crt, seaweedfs.key]
+    volumes:
+      - s3data:/data
+    networks: [data]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 8333"]
+      interval: 3s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
+      start_interval: 1s
+    restart: unless-stopped
+
+  # The bucket, if it does not exist yet (SeaweedFS does not create buckets on first write).
+  s3-bucket:
+    image: ${OCRICR_SEAWEEDFS_IMAGE:-chrislusf/seaweedfs:4.55@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        shell() { echo "$$1" | weed shell -master=seaweedfs:9333 -filer=seaweedfs:8888; };
+        if shell s3.bucket.list | grep -q '^  ocricr\b'; then echo "bucket ocricr exists";
+        else shell 's3.bucket.create -name ocricr' && shell s3.bucket.list | grep -q '^  ocricr\b'; fi
+    user: "1000:999"  # the image's seaweed user (owns /data), group of the secrets
+    networks: [data]
+    cap_drop: [ALL]
+    depends_on:
+      seaweedfs: {condition: service_healthy}
+    restart: "no"
+
+  worker:
+    environment:
+      <<: *s3-settings
+    secrets: [db_app_password, db_migrator_password, kek, ca.crt, s3_access_key, s3_secret_key]
+    depends_on:
+      s3-bucket: {condition: service_completed_successfully}
+
+  api:
+    environment:
+      <<: *s3-settings
+    secrets:
+      [db_app_password, db_migrator_password, kek, ca.crt, api.crt, api.key, oidc_client_secret,
+       s3_access_key, s3_secret_key]
+    depends_on:
+      s3-bucket: {condition: service_completed_successfully}
+
+volumes:
+  s3data:
+
+secrets:
+  s3.json: {file: ./secrets/s3.json}
+  s3_access_key: {file: ./secrets/s3_access_key}
+  s3_secret_key: {file: ./secrets/s3_secret_key}
+  seaweedfs.crt: {file: ./secrets/seaweedfs.crt}
+  seaweedfs.key: {file: ./secrets/seaweedfs.key}

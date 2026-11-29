@@ -324,3 +324,73 @@ Checked here with Trivy 0.76.2 on the pinned digest:
 - the gate fails without the file;
 - it passes with it;
 - it fails again with the entry's date moved into the past.
+
+## Addendum: the development stack (step 18d, 2026-11-29)
+
+### Context
+
+Plan §5.17 asks for a development stack, with Keycloak and SeaweedFS as options, started with
+`make dev-up` and seeded with the demo form and a synthetic batch. Plan §5.10 puts Keycloak in that
+stack for manual testing of sign-in. The step 19 end-to-end test needs the same stack.
+
+### Decision
+
+- **Overlays on the Tier S stack**, not a second stack: the development stack runs the same images,
+  networks, internal TLS and hardening as `compose.yaml`.
+  - `dev.yaml` adds Keycloak and sets `OCRICR_ENVIRONMENT=dev`, so no MFA is required.
+  - `dev-s3.yaml` adds SeaweedFS as the object store, over TLS with the internal CA.
+- **Keycloak 26.8.2** (Apache-2.0), digest-pinned. `start-dev` imports `deploy/compose/dev/realm.json`,
+  a template in git that holds no secret:
+  - nine synthetic users, `operator1` to `auditor1`, at least one per role, and two config admins
+    and two supervisors for the four-eyes approvals;
+  - six groups mapped to the six roles;
+  - a confidential client with PKCE S256 and a `groups` claim in the ID token.
+- **One name for Keycloak from the browser and from the API:** `https://keycloak.localhost:8444`.
+  - Browsers resolve `*.localhost` to this machine (RFC 6761), and the published port answers there.
+  - Inside the stack the same name is a network alias, so the issuer that the API checks is the URL
+    the browser was sent to.
+  - Keycloak serves TLS with a certificate from the internal CA, and the API verifies it with that
+    CA (`oidc.ca_file`).
+- **`init_secrets.py --dev`** writes the client secret, one password for the synthetic users, the
+  S3 keys and identities, and the Keycloak and SeaweedFS certificates. It fills them into the realm
+  in the secrets directory, so no password is in git.
+- **`stack.sh dev-up [--s3]`** (`make dev-up`, `OCRICR_DEV_S3=1`):
+  - creates the tenant `dev-bank` and bootstraps the six mappings, once;
+  - starts the stack;
+  - seeds it, once.
+
+  The tenant ID and a seed marker live in `deploy/compose/.dev/` (ignored by git).
+  `dev-down --volumes` wipes the data and the markers together.
+- **The seed (`dev_seed.py`) goes only through the API**, signing in through Keycloak's login form as
+  a browser does: authorization code with PKCE, cookies and the CSRF header.
+  1. `config1` submits the demo form, and `config2` approves it (maker-checker);
+  2. `operator1` uploads `synthgen` forms as multi-page TIFFs and submits the batch;
+  3. the seed fails unless every file is decoded.
+
+  There is no back door into the database, so seeding exercises sign-in, roles, maker-checker,
+  uploads, the decoder and the pipeline.
+- **A bug the stack found:** the worker logged its job kinds as plain `str`. Strict logging, used in
+  every environment but production, refuses plain `str`, so the worker died at start in `dev`.
+  Production's lenient mode had hidden it. Fixed with `SafeStr`, and a test now runs under strict
+  logging.
+
+### Evidence
+
+`deploy/compose/dev-test.sh` runs in the CI `images` job and was run here. Starting from nothing, it
+runs `dev-up --s3` and checks:
+
+- the three sign-ins through Keycloak succeed and are audited as `auth.login`, with no
+  `auth.login_failed`;
+- the demo form is published through maker-checker;
+- 6 synthetic forms are decoded and all 6 documents reach `in_review`, with no dead jobs;
+- the worker uses S3, and the filesystem volume stays empty. SeaweedFS held about 80 MB of
+  (encrypted) objects;
+- a second `dev-up` creates no second tenant and does not seed again. The bucket job sees that the
+  bucket exists.
+
+### Consequences
+
+- The development stack is the base for the step 19 end-to-end test: Playwright's Chromium resolves
+  `keycloak.localhost` natively.
+- Neither image is shipped. Their rows in `docs/licenses.md` are scoped to dev. The Keycloak image is
+  built on Red Hat UBI 9 micro, whose EULA permits use and redistribution.

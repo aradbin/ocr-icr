@@ -1,0 +1,80 @@
+# Development stack (Phase 1 plan §5.17; ADR 0033 addendum, step 18d): the Tier S stack plus a
+# Keycloak with synthetic users, signing in through the real OIDC flow. Never an installation:
+# OCRICR_ENVIRONMENT is dev (no MFA requirement), and every user and password is generated.
+#
+#   make dev-up            # = deploy/compose/stack.sh dev-up: secrets, tenant, stack, seed
+#   make dev-down          # stop; `deploy/compose/stack.sh dev-down --volumes` also wipes data
+#
+# Sign in at https://localhost:8443 as operator1, supervisor1, config1, ... with the password in
+# deploy/compose/secrets/dev_password. Browsers resolve keycloak.localhost to this machine;
+# trust deploy/compose/secrets/ca.crt or accept the warning once per host.
+#
+# Add -f dev-s3.yaml for SeaweedFS as the object store instead of the filesystem.
+
+x-dev-settings: &dev-settings
+  OCRICR_ENVIRONMENT: dev
+  OCRICR_OIDC__ISSUER: https://keycloak.localhost:8444/realms/ocricr
+  OCRICR_OIDC__TENANT: ${OCRICR_DEV_TENANT:?run deploy/compose/stack.sh dev-up}
+  OCRICR_OIDC__CLIENT_ID: ocricr
+  OCRICR_OIDC__CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+  OCRICR_OIDC__REDIRECT_URI: https://localhost:8443/api/v1/auth/callback
+  OCRICR_OIDC__CA_FILE: /run/secrets/ca.crt
+
+services:
+  keycloak:
+    image: ${OCRICR_KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.8.2-2@sha256:c68e286cacd87b942ac1939a0a1481461109d6acd3a57dc496969a319a76bbf0}
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_HOSTNAME: https://keycloak.localhost:8444
+      KC_HTTP_ENABLED: "false"
+      KC_HTTPS_PORT: "8444"
+      KC_HTTPS_CERTIFICATE_FILE: /run/secrets/keycloak.crt
+      KC_HTTPS_CERTIFICATE_KEY_FILE: /run/secrets/keycloak.key
+      KC_LOG_LEVEL: warn
+    secrets:
+      - keycloak.crt
+      - keycloak.key
+      - source: realm.json
+        target: /opt/keycloak/data/import/realm.json
+    group_add: ["999"]  # the secrets' group (stack.sh)
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "${OCRICR_KEYCLOAK_PORT:-8444}:8444"
+    networks:
+      front:
+        # The same name for the browser (*.localhost is this machine) and for the API.
+        aliases: [keycloak.localhost]
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8444"]
+      interval: 3s
+      timeout: 3s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
+    restart: unless-stopped
+
+  api:
+    environment:
+      <<: *dev-settings
+    secrets: [db_app_password, db_migrator_password, kek, ca.crt, api.crt, api.key, oidc_client_secret]
+    depends_on:
+      keycloak: {condition: service_healthy}
+
+  worker:
+    environment:
+      OCRICR_ENVIRONMENT: dev
+
+  migrate:
+    environment:
+      OCRICR_ENVIRONMENT: dev
+
+  partitions:
+    environment:
+      OCRICR_ENVIRONMENT: dev
+
+secrets:
+  keycloak.crt: {file: ./secrets/keycloak.crt}
+  keycloak.key: {file: ./secrets/keycloak.key}
+  realm.json: {file: ./secrets/realm.json}
+  oidc_client_secret: {file: ./secrets/oidc_client_secret}

@@ -254,6 +254,10 @@ jobs:
         env:
           OCRICR_IMAGE_TAG: ci
         run: deploy/compose/stack-test.sh
+      - name: Development stack test (Keycloak sign-in, seed through the API, SeaweedFS)
+        env:
+          OCRICR_IMAGE_TAG: ci
+        run: deploy/compose/dev-test.sh
       - name: Vulnerabilities (Trivy; fixable CRITICAL fails the build)
         run: |
           mkdir -p image-reports
