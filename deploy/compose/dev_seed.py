@@ -228,7 +228,10 @@ def upload_batch(operator: Browser, form_id: str, files: list[tuple[str, bytes]]
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--count", type=int, default=6, choices=range(1, 101), metavar="1-100")
+    parser.add_argument(
+        "--count", type=int, default=6, choices=range(101), metavar="0-100",
+        help="synthetic forms to upload; 0 publishes the form only (the end-to-end test)",
+    )  # fmt: skip
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--secrets", type=Path, default=ROOT / "deploy" / "compose" / "secrets")
     args = parser.parse_args(argv)
@@ -239,9 +242,10 @@ def main(argv: list[str] | None = None) -> int:
         for name, browser in users.items():
             browser.sign_in(name, password)
         form_id = publish_demo_form(users["config1"], users["config2"])
-        with tempfile.TemporaryDirectory() as tmp:
-            files = synthetic_tiffs(args.count, args.seed, Path(tmp))
-        upload_batch(users["operator1"], form_id, files)
+        if args.count:
+            with tempfile.TemporaryDirectory() as tmp:
+                files = synthetic_tiffs(args.count, args.seed, Path(tmp))
+            upload_batch(users["operator1"], form_id, files)
     except SeedError as exc:
         sys.stderr.write(f"seed failed: {exc}\n")
         return 1

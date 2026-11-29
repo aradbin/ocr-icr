@@ -4,7 +4,7 @@
 #   deploy/compose/stack.sh tenant CODE "Display name"         # a tenant; prints its ID
 #   deploy/compose/stack.sh roles TENANT GROUP=ROLE ...        # its first IdP group mappings
 #   deploy/compose/stack.sh down                                # stop (data volumes are kept)
-#   deploy/compose/stack.sh dev-up [--s3]                       # development stack (dev.yaml), seeded
+#   deploy/compose/stack.sh dev-up [--s3] [--e2e]               # development stack (dev.yaml), seeded
 #   deploy/compose/stack.sh dev-seed                            # seed it again (another batch)
 #   deploy/compose/stack.sh dev-down [--volumes]                # stop it; --volumes wipes its data
 #
@@ -27,6 +27,7 @@ dev_roles=(
 dev_compose() {
   local files=(-f "${here}/compose.yaml" -f "${here}/dev.yaml")
   if [[ -f "${state}/s3" ]]; then files+=(-f "${here}/dev-s3.yaml"); fi
+  if [[ -f "${state}/e2e" ]]; then files+=(-f "${here}/e2e.yaml"); fi
   OCRICR_DEV_TENANT="$(cat "${state}/tenant" 2>/dev/null || echo ten_00000000000000000000000000000000)" \
     docker compose "${files[@]}" "$@"
 }
@@ -73,7 +74,13 @@ case "${1:-}" in
     ;;
   dev-up)
     mkdir -p "${state}"
-    if [[ "${2:-}" == "--s3" ]]; then touch "${state}/s3"; fi
+    for option in "${@:2}"; do
+      case "${option}" in
+        --s3) touch "${state}/s3" ;;
+        --e2e) touch "${state}/e2e" ;;  # e2e.yaml; seeded with the form only
+        *) echo "unknown option ${option}" >&2; exit 2 ;;
+      esac
+    done
     prepare --dev
     as_root chmod 0644 "${secrets}/dev_password"  # read by dev_seed.py and by people signing in
     if [[ ! -f "${state}/tenant" ]]; then
@@ -87,7 +94,7 @@ case "${1:-}" in
     fi
     dev_compose up -d --wait
     if [[ ! -f "${state}/seeded" ]]; then
-      dev_seed
+      if [[ -f "${state}/e2e" ]]; then dev_seed --count 0; else dev_seed; fi
       touch "${state}/seeded"
     fi
     echo "development stack up: https://localhost:8443 (users in deploy/compose/dev/realm.json," \

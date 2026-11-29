@@ -32,3 +32,7 @@ node_modules/
 *.local.*
 .tools/
 perf-results/
+
+# Playwright output (frontend e2e, step 19d)
+test-results/
+playwright-report/

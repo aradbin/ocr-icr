@@ -205,3 +205,49 @@ Vite's CSS minifier, a build tool used unmodified (ADR 0013).
 - **Bangla UI:** a Bangla catalog (`bn.json`) and font plug in without code changes. The catalog
   tests already require every locale to have every ID.
 - **CI:** the job list grows to six checks. Merges wait for all of them.
+
+## Addendum: the end-to-end test in a browser (step 19d-2, 2026-11-29)
+
+### Decision
+
+- **Playwright 1.65.1** (`@playwright/test`, Apache-2.0; the plan's choice):
+  - pinned and resolved under the 14-day rule;
+  - no install scripts;
+  - three packages in the register, plus the Chromium build CI downloads (dev only).
+- **The test:** `frontend/e2e/aof.spec.ts`, against the development stack with the
+  `e2e.yaml` observer, started by `deploy/compose/e2e-test.sh`.
+- **Type-checking:** the e2e code is checked with `tsconfig.e2e.json` (Node types), in
+  `pnpm run typecheck` and `check`. Vitest still runs only `src/`.
+- **Field mode carries `data-field`,** the field's name (form metadata, never a value), so a test
+  can tell fields apart. Two labels repeat on the demo form, so a label alone could not.
+- **Scripted keying keeps a person's pace** (700 ms between fields). At full speed it exceeded the
+  API's per-user rate limit (T29) and got 429s. The limit is a security control and stays as it
+  is. The test, like a person, presses Enter again on "This could not be saved".
+- **The observer** (`deploy/compose/dev/e2e_observer.py`) receives the webhook over TLS and serves
+  the e2e drop folders read-only. It runs only in the development stack.
+
+### Evidence
+
+`deploy/compose/e2e-test.sh` passed here in 1.1 minutes:
+
+- Keycloak sign-in for six synthetic users.
+- **Configuration:** two config admins approve a JSON file drop, a CSV file drop and a webhook
+  (maker-checker), and the maker picks up the webhook secret.
+- **Upload:**
+  - the AOF (duplex, stamped) is read as 4 pages;
+  - the bitonal scan is decoded, then refused by QA;
+  - the corrupt file is refused.
+- **Keying:** operator1 keys every field from the keyboard, and operator2 keys the second blind
+  keys with one NID wrong.
+- **Adjudication:** senior1 adjudicates exactly that field, choosing the right key.
+- **Exports:**
+  - the webhook arrives, and its HMAC-SHA256 signature verifies with the picked-up secret;
+  - its idempotency key equals the delivery ID;
+  - its result carries the adjudicated NID;
+  - the JSON and CSV files land in their drop folders.
+- **Supervision:** supervisor1 sees the refused page ("Scanned in black and white only") and the
+  refused file ("The file could not be read").
+- **Afterwards:**
+  - no 429 and no 5xx in the API log;
+  - no worker errors;
+  - the document is `exported`, with three deliveries `delivered`.

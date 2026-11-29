@@ -11,7 +11,7 @@ Writes, once (existing files are kept):
 
 With ``--dev`` (the development stack, ``dev.yaml``; never an installation), also:
 
-- certificates for ``keycloak.localhost`` and ``seaweedfs``;
+- certificates for ``keycloak.localhost``, ``seaweedfs`` and the e2e observer (``webhook``);
 - ``oidc_client_secret``, the app's client secret at the development Keycloak;
 - ``dev_password``, the one password of the synthetic development users;
 - ``s3_access_key``, ``s3_secret_key`` and ``s3.json`` (SeaweedFS identities);
@@ -192,7 +192,11 @@ def main(argv: list[str] | None = None) -> int:
         "web": [*(args.web_host or []), "localhost", "127.0.0.1"],
     }
     if args.dev:
-        leaves |= {"keycloak": ["keycloak.localhost"], "seaweedfs": ["seaweedfs"]}
+        leaves |= {
+            "keycloak": ["keycloak.localhost"],
+            "seaweedfs": ["seaweedfs"],
+            "webhook": ["webhook-receiver", "localhost", "127.0.0.1"],  # e2e.yaml's observer
+        }
     missing = {
         stem: names for stem, names in leaves.items() if not (directory / f"{stem}.crt").exists()
     }
