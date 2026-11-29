@@ -12,6 +12,7 @@ from sqlalchemy import Engine, inspect, text
 from ocricr.admin import tables as _admin_tables  # noqa: F401 (registers tables)
 from ocricr.core import tables as _core_tables  # noqa: F401 (registers tables)
 from ocricr.core.db import include_name, metadata
+from ocricr.export import tables as _export_tables  # noqa: F401 (registers tables)
 from ocricr.ingestion import tables as _ingestion_tables  # noqa: F401 (registers tables)
 from ocricr.pipeline import tables as _pipeline_tables  # noqa: F401 (registers tables)
 from ocricr.review import tables as _review_tables  # noqa: F401 (registers tables)
