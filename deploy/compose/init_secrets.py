@@ -143,10 +143,18 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("db_superuser_password", "db_migrator_password", "db_app_password"):
         if not (directory / name).exists():
             _write(directory / name, secrets.token_urlsafe(32).encode() + b"\n")
-    ca = _ca(directory)
-    _leaf(directory, "postgres", ["postgres"], ca)
-    _leaf(directory, "api", ["api"], ca)
-    _leaf(directory, "web", [*(args.web_host or []), "localhost", "127.0.0.1"], ca)
+    leaves = {
+        "postgres": ["postgres"],
+        "api": ["api"],
+        "web": [*(args.web_host or []), "localhost", "127.0.0.1"],
+    }
+    missing = {
+        stem: names for stem, names in leaves.items() if not (directory / f"{stem}.crt").exists()
+    }
+    if missing:  # the CA key is read only to issue; after the first run it belongs to 65532
+        ca = _ca(directory)
+        for stem, names in missing.items():
+            _leaf(directory, stem, names, ca)
     print(f"secrets ready in {directory}")  # noqa: T201 - a command-line tool
     return 0
 

@@ -6,8 +6,8 @@
 #   deploy/compose/stack.sh down                                # stop (data volumes are kept)
 #
 # Secrets live in deploy/compose/secrets (mode 0700, never committed). Files are owned by UID 65532
-# (the services) with group 999 (PostgreSQL) and mode 0640: each container reads only the files
-# it is given.
+# (the services) with group 999 (PostgreSQL); keys and passwords are mode 0640, certificates 0644.
+# Each container reads only the files it is given.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "${here}/../.." && pwd)"
@@ -17,12 +17,14 @@ compose=(docker compose -f "${here}/compose.yaml")
 prepare() {
   (cd "${root}" && uv run --frozen python deploy/compose/init_secrets.py "${secrets}" "$@")
   chmod 0700 "${secrets}"
-  if [[ "$(id -u)" == "0" ]]; then
-    chown 65532:999 "${secrets}"/*
-  else
-    sudo chown 65532:999 "${secrets}"/*
-  fi
-  chmod 0640 "${secrets}"/*
+  # With root rights: after the first run the files belong to 65532, not to the operator.
+  as_root chmod 0640 "${secrets}"/*
+  as_root chmod 0644 "${secrets}"/*.crt  # certificates are public; keys and passwords stay 0640
+  as_root chown 65532:999 "${secrets}"/*
+}
+
+as_root() {
+  if [[ "$(id -u)" == "0" ]]; then "$@"; else sudo "$@"; fi
 }
 
 admin() {  # ocricr-admin in a one-off app container on the database network
