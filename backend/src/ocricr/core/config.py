@@ -114,6 +114,17 @@ class PipelineSettings(BaseModel):
     """How soon workers see a newly published or retired form."""
 
 
+class ExportSettings(BaseModel):
+    """Export destinations (Phase 1 plan §5.15; ADR 0032). Nothing is exported until a
+    destination is approved through maker-checker."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    drop_root: Path | None = None
+    """File-drop destinations write to ``<drop_root>/<tenant id>/<folder>``. None: file-drop
+    deliveries fail with ``drop_root_unset``."""
+
+
 class WorkerSettings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -207,6 +218,7 @@ class Settings(BaseSettings):
     worker: WorkerSettings = WorkerSettings()
     ingestion: IngestionSettings = IngestionSettings()
     pipeline: PipelineSettings = PipelineSettings()
+    export: ExportSettings = ExportSettings()
     api: ApiSettings = ApiSettings()
     oidc: OidcSettings | None = None
     """Unset: no sign-in (protected routes answer 401). Required for a usable installation."""

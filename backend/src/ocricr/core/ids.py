@@ -169,3 +169,15 @@ class UploadId(EntityId):
     """One received file (a batch holds many)."""
 
     prefix = "upl"
+
+
+class DestinationId(EntityId):
+    """An export destination (ADR 0032)."""
+
+    prefix = "dst"
+
+
+class DeliveryId(EntityId):
+    """One delivery of one document to one destination, with its receipt (ADR 0032)."""
+
+    prefix = "dlv"

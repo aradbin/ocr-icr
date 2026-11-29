@@ -19,6 +19,16 @@ from ocricr.admin.changes import (
     ChangeStatus,
     ChangeView,
 )
+from ocricr.admin.destinations import (
+    DestinationChange,
+    DestinationCreateChange,
+    DestinationDisableChange,
+    DestinationRef,
+    DestinationRegistry,
+    DestinationSpec,
+    DestinationUpdateChange,
+    DestinationView,
+)
 from ocricr.admin.forms import (
     MAX_BUNDLE_BYTES,
     BundleError,
@@ -64,6 +74,14 @@ __all__ = [
     "ChangeStatus",
     "ChangeView",
     "CheckedBundle",
+    "DestinationChange",
+    "DestinationCreateChange",
+    "DestinationDisableChange",
+    "DestinationRef",
+    "DestinationRegistry",
+    "DestinationSpec",
+    "DestinationUpdateChange",
+    "DestinationView",
     "FormBundle",
     "FormPublishChange",
     "FormPublishPayload",
@@ -105,6 +123,9 @@ def change_kinds(cipher: ValueCipher | None = None) -> list[ChangeKind]:
         SourceCreateChange(),
         SourceUpdateChange(),
         SourceDisableChange(),
+        DestinationCreateChange(),
+        DestinationUpdateChange(),
+        DestinationDisableChange(),
     ]
     if cipher is not None:
         kinds += [

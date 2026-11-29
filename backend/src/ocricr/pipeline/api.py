@@ -48,29 +48,37 @@ from ocricr.pipeline.queues import (
     waiting_page_count,
     waiting_pages,
 )
+from ocricr.pipeline.records import CropLocation, DocumentRecord, document_record
 from ocricr.pipeline.routing import DocumentFailureRouting
 from ocricr.pipeline.stages import (
+    EXPORT_ATTEMPTS,
+    EXPORT_JOB,
     REVIEW_JOB,
     AssembleHandler,
     IdentifyHandler,
     PreprocessHandler,
     QaHandler,
     RegisterHandler,
+    export_job,
     review_job,
 )
 
 __all__ = [
+    "EXPORT_ATTEMPTS",
+    "EXPORT_JOB",
     "REVIEW_JOB",
     "AssembleHandler",
     "CatalogError",
     "CatalogForm",
     "Classification",
     "CropHandler",
+    "CropLocation",
     "DirectoryFormCatalog",
     "DocumentEvent",
     "DocumentFailureRouting",
     "DocumentLifecycle",
     "DocumentNotFoundError",
+    "DocumentRecord",
     "DocumentView",
     "FieldCropView",
     "FieldCrops",
@@ -99,6 +107,8 @@ __all__ = [
     "corner_homography",
     "crop_key",
     "document_counts",
+    "document_record",
+    "export_job",
     "load_catalog_form",
     "render_preview",
     "retry_document",

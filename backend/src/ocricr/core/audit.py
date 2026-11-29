@@ -86,6 +86,10 @@ class AuditType(StrEnum):
     PAGE_CLASSIFIED = "supervision.page_classified"
     PAGE_ALIGNED = "supervision.page_aligned"
     DOCUMENT_RETRIED = "supervision.document_retried"
+    EXPORT_DELIVERED = "export.delivered"
+    """A document left for a destination; the receipt holds the payload's SHA-256 (ADR 0032)."""
+    EXPORT_DELIVERY_FAILED = "export.delivery_failed"
+    """A delivery attempt failed, with a constant reason code."""
 
 
 class ActorKind(StrEnum):

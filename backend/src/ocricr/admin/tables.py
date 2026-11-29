@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy import (
     ARRAY,
+    Boolean,
     CheckConstraint,
     Column,
     DateTime,
@@ -23,6 +24,7 @@ from ocricr.core.db import TypedId, metadata
 from ocricr.core.ids import (
     ApiClientId,
     ChangeRequestId,
+    DestinationId,
     SessionId,
     SourceId,
     TenantId,
@@ -214,5 +216,40 @@ admin_ingestion_sources = Table(
     comment=(
         "Ingestion sources (ADR 0039): watched folders below <watch_root>/<tenant id>/, "
         "changed only through change requests."
+    ),
+)
+
+admin_export_destinations = Table(
+    "admin_export_destinations",
+    metadata,
+    Column("id", TypedId(DestinationId), primary_key=True),
+    Column("tenant_id", TypedId(TenantId), nullable=False),
+    Column("name", String(100), nullable=False),
+    Column("kind", String(16), nullable=False),
+    Column("format", String(8), nullable=False),
+    Column("form_id", String(64)),
+    Column("required", Boolean, nullable=False),
+    Column("folder", String(255)),
+    Column("csv_columns", ARRAY(String(64)), nullable=False, server_default="{}"),
+    Column("csv_dialect", String(8), nullable=False),
+    Column("status", String(16), nullable=False),
+    Column("changed_by", TypedId(ChangeRequestId), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    CheckConstraint("kind IN ('file_drop')", name="kind"),
+    CheckConstraint("format IN ('json', 'csv')", name="format"),
+    CheckConstraint("csv_dialect IN ('plain', 'excel')", name="csv_dialect"),
+    CheckConstraint("status IN ('active', 'disabled')", name="status"),
+    CheckConstraint("kind <> 'file_drop' OR folder IS NOT NULL", name="folder"),
+    Index(
+        "ix_admin_export_destinations_active_name",
+        "tenant_id",
+        "name",
+        unique=True,
+        postgresql_where=text("status = 'active'"),
+    ),
+    comment=(
+        "Export destinations (ADR 0032): where verified documents go and in which format, "
+        "changed only through change requests. No destination, no export."
     ),
 )

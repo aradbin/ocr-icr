@@ -46,7 +46,9 @@ def build(
         engine.dispose()
         raise
     registry.register(QueueCollector(services.queue, clock))
-    worker = Worker(services.queue, handlers(services, clock), clock, WorkerMetrics(registry))
+    worker = Worker(
+        services.queue, handlers(services, clock, registry), clock, WorkerMetrics(registry)
+    )
     return worker, engine, watcher
 
 

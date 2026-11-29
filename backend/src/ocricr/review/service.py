@@ -53,7 +53,7 @@ from ocricr.core.schemas.formdef import FieldDef, FormDefinition
 from ocricr.core.schemas.lifecycle import DocumentState, FieldState, check_field_transition
 from ocricr.core.storage import ObjectStore
 from ocricr.core.tenancy import tenant_scope
-from ocricr.pipeline.api import DocumentLifecycle, FieldCrops
+from ocricr.pipeline.api import DocumentLifecycle, FieldCrops, export_job
 from ocricr.review.definitions import Definitions
 from ocricr.review.tables import review_actions, review_documents, review_fields, review_tasks
 from ocricr.validation.api import (
@@ -689,7 +689,8 @@ class ReviewService:
         definition: FormDefinition,
         now: Any,
     ) -> None:
-        """Every field is final: record failed cross-field rules and move to ``verified``."""
+        """Every field is final: record failed cross-field rules and move to ``verified``, with the
+        export job in the same transaction (ADR 0032)."""
         finals = self.final_values(conn, tenant, document_id)
         failed = cross_field_warnings(
             definition,
@@ -701,7 +702,13 @@ class ReviewService:
             .where(review_documents.c.document_id == document_id)
             .values(status="done", warnings=list(failed), updated_at=now)
         )
-        self.lifecycle.transition(conn, document_id, DocumentState.VERIFIED, actor=ACTOR)
+        self.lifecycle.transition(
+            conn,
+            document_id,
+            DocumentState.VERIFIED,
+            actor=ACTOR,
+            next_jobs=[export_job(tenant, document_id)],
+        )
         log.info("review.document_verified", document_id=document_id, warnings=len(failed))
 
     def _flag(

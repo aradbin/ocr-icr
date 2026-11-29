@@ -29,7 +29,13 @@ from ocricr.pipeline.documents import DocumentLifecycle, TransactionalQueue
 from ocricr.pipeline.fields import homography_tag
 from ocricr.pipeline.pages import PageNotFoundError, PageRegistry, PageStatus, PageView
 from ocricr.pipeline.registration import AlignMethod
-from ocricr.pipeline.stages import CROP_JOB, REGISTER_JOB, assemble_if_ready, review_job
+from ocricr.pipeline.stages import (
+    CROP_JOB,
+    REGISTER_JOB,
+    assemble_if_ready,
+    export_job,
+    review_job,
+)
 from ocricr.pipeline.tables import pipeline_document_events, pipeline_field_crops, pipeline_pages
 
 ACTOR: Final = SafeStr("supervisor")
@@ -271,6 +277,8 @@ def retry_document(
             )
     elif resume is DocumentState.EXTRACTED:
         jobs.append(review_job(tenant, document_id, suffix.replace(":", "-")))
+    elif resume is DocumentState.VERIFIED:
+        jobs.append(export_job(tenant, document_id, suffix.replace(":", "-")))
     else:
         raise ManualError(409, "retry_not_available")
     lifecycle.transition(conn, document_id, resume, actor=ACTOR, next_jobs=jobs)
