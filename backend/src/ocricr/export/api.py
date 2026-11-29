@@ -8,6 +8,7 @@ from ocricr.export.deliver import ExportHandler, Results, render
 from ocricr.export.filedrop import FileDropExporter
 from ocricr.export.formats import FIXED_COLUMNS, FormatError, to_csv, to_json
 from ocricr.export.interface import Delivery, DeliveryError, Exporter, Payload, Receipt
+from ocricr.export.pull import FeedItem, PullError, PullService
 from ocricr.export.receipts import DeliveryView, deliveries
 from ocricr.export.results import build_result
 from ocricr.export.webhook import SIGNATURE_HEADER, WebhookExporter, sign
@@ -23,9 +24,12 @@ __all__ = [
     "DeliveryView",
     "ExportHandler",
     "Exporter",
+    "FeedItem",
     "FileDropExporter",
     "FormatError",
     "Payload",
+    "PullError",
+    "PullService",
     "Receipt",
     "Results",
     "WebhookExporter",

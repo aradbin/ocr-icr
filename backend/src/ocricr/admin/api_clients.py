@@ -1,6 +1,7 @@
 """API clients: machine credentials for ingestion (Phase 1 plan §5.10, §5.4; ADR 0038).
 
-A client belongs to one tenant and may only upload (``batch.upload``). Its token is
+A client belongs to one tenant and may upload (``batch.upload``); it may also fetch results
+(``export.pull``) while an active pull destination names it (ADR 0032). Its token is
 ``ocr1.<tenant>.<client>.<secret>`` with 32 random bytes of secret; only a SHA-256 of the secret is
 stored. The tenant part is not secret: it lets the lookup run under the tenant's row-level security.
 
@@ -23,7 +24,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, Engine, select, update
 
 from ocricr.admin.changes import ChangeError
-from ocricr.admin.tables import admin_api_clients, admin_change_requests
+from ocricr.admin.tables import (
+    admin_api_clients,
+    admin_change_requests,
+    admin_export_destinations,
+)
 from ocricr.core.audit import ActorKind, AuditEvent, AuditLog, AuditType
 from ocricr.core.clock import Clock
 from ocricr.core.crypto import ValueCipher
@@ -70,7 +75,8 @@ class ApiClients:
     def __init__(self, engine: Engine, cipher: ValueCipher, clock: Clock, audit: AuditLog) -> None:
         self.engine, self.cipher, self.clock, self.audit = engine, cipher, clock, audit
 
-    def authenticate(self, token: str) -> tuple[TenantId, ApiClientId] | None:
+    def authenticate(self, token: str) -> tuple[TenantId, ApiClientId, bool] | None:
+        """(tenant, client, may pull results), or None."""
         parsed = parse_token(token)
         if parsed is None:
             return None
@@ -94,7 +100,16 @@ class ApiClients:
                     .where(admin_api_clients.c.id == client_id)
                     .values(last_used_at=now)
                 )
-        return tenant, client_id
+            pulls = conn.execute(
+                select(admin_export_destinations.c.id)
+                .where(
+                    admin_export_destinations.c.kind == "pull",
+                    admin_export_destinations.c.api_client_id == client_id,
+                    admin_export_destinations.c.status == "active",
+                )
+                .limit(1)
+            ).first()
+        return tenant, client_id, pulls is not None
 
     def all(self, tenant: TenantId) -> list[ApiClientView]:
         with tenant_scope(tenant), tenant_transaction(self.engine) as conn:

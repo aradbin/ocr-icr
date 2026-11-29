@@ -128,7 +128,9 @@ Kernel conventions (ADR 0012):
   `ocricr.api.db.transaction` (tenant-scoped, short statement timeout). Sensitive actions also call
   `api.auth.require_recent_auth` (ADR 0026). Lists use `page_params` cursor pagination. New
   recognizers pass `backend/tests/recognition/` (ADR 0036).
-- Machine clients authenticate with API client bearer tokens (ADR 0038) and may only upload. Upload
+- Machine clients authenticate with API client bearer tokens (ADR 0038). They upload, and pull
+  results (`export.pull`) only while a pull destination approved through maker-checker names them
+  (ADR 0032); no role ever holds `export.pull`. Upload
   file names travel in the `X-File-Name` header, never the URL, and are stored only sealed.
 - Watched-folder sources (ADR 0039) name folders relative to `<ingestion.watch_root>/<tenant id>/`,
   never absolute paths; only the worker holding `WatchLeader` touches the folders.

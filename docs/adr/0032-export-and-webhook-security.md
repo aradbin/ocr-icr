@@ -450,3 +450,68 @@ The plan's roles table gives "request bulk exports" to supervisors (`export.requ
   monitoring setup (step 18 runbook). Nothing alerts yet.
 - **Speed:** the pilot's backlog after go-live fits in a handful of requests; each document is a
   job, so a request drains at the workers' pace.
+
+## Addendum: the pull API (step 17e, 2026-11-29; option 2 approved by the human)
+
+### Context
+
+Plan §5.15 lists a **pull API** (`GET /api/v1/documents/{id}/result`, and a cursor feed of
+newly verified documents) for banks whose systems fetch rather than receive. The callers are
+machines, which authenticate as API clients (ADR 0038). Until now API clients could only upload.
+
+### Options
+
+1. **A pull scope on every API client:** any client created by two system admins could read
+   every verified result of its tenant. That is too broad: a scanner gateway's token would
+   also read content.
+2. **A `pull` destination naming one API client (chosen).** Two config admins approve it like
+   any destination. The client then gains `export.pull`, checked at each authentication and
+   gone the moment the destination is disabled. It sees only deliveries planned for its own
+   destinations, of that destination's form.
+
+### Decision
+
+- **Permission:** `export.pull` is in `MACHINE_PERMISSIONS`: no role holds it (a test checks
+  this), and it counts as a content permission. People see documents in document mode, never
+  through the pull API.
+- **Destinations:** a `kind: pull` destination with `api_client_id` (an active client), its
+  format (JSON or CSV), an optional form and `required`; no folder or URL. Migration 0024
+  removes pull destinations on downgrade; their receipts stay.
+- **Delivery:** the export job plans a pending delivery for each pull destination and pushes
+  nothing.
+- **`GET /api/v1/exports/feed`** lists the client's pending deliveries, oldest first, with
+  keyset pagination. Each item has the delivery and document IDs, form, version, format and
+  when it was queued.
+- **`GET /api/v1/documents/{id}/result`** returns the document in the destination's format,
+  with `X-Ocricr-Delivery` and `X-Ocricr-Content-Sha256` headers and `Cache-Control:
+  no-store`. In one transaction it also:
+  - stores the receipt: SHA-256, size, target `api_client:<id>`, status 200, time;
+  - appends `export.delivered` with the client as actor;
+  - moves the document to `exported` if every required destination now has it.
+- **Repeats:** a repeated fetch (a lost response) is served and recorded again (attempts + 1).
+- **Refusals:**
+  - a document the client has no delivery for answers 404, whether it doesn't exist or
+    belongs to another client or tenant;
+  - a document no longer `verified` or `exported` answers 409 `document_not_ready`;
+  - people answer 403 on both routes (the routes refuse any subject that is not an API
+    client).
+
+### Evidence
+
+`backend/tests/db/test_pull.py` with real API client tokens:
+
+- without a pull destination a client gets 403 on both routes;
+- the feed, then the fetch:
+  - JSON with the delivery and digest headers and `no-store`;
+  - the receipt holds the digest, the target and 200;
+  - the document is `exported` and leaves the feed;
+  - a second fetch counts a second attempt;
+  - two `export.delivered` events;
+- a CSV pull from an optional destination leaves the document `verified`;
+- a second client with its own pull destination sees an empty feed and gets 404 for the
+  first client's document; a random ID gets 404;
+- every role gets 403, and disabling the destination removes the client's permission;
+- invalid pull settings (no client, a folder, a client on a file drop, an unknown client);
+- another tenant's client with a pull destination gets 404 and an empty feed.
+
+`backend/tests/core/test_permissions.py` checks that no role holds a machine permission.
