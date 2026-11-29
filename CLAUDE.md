@@ -74,6 +74,7 @@ uv run python -m ocricr.api      # HTTP API on 127.0.0.1:8000, metrics on :9465 
 make openapi                     # refresh docs/api/openapi.v1.json after changing routes (CI checks it)
 make api-types                   # then refresh frontend/src/api/schema.ts from it (CI checks it)
 make frontend                    # pinned Node + pnpm, Biome, tsc, Vitest, build + CSP check, npm licence gate
+uv run ocricr-admin tenants create --code demo-bank --name "Demo Bank"   # prints ten_...
 uv run ocricr-admin roles bootstrap --tenant ten_... --map GROUP=ROLE   # first role mappings (ADR 0027)
 uv run ocricr-admin audit verify --tenant ten_... [--anchors log.jsonl]  # recompute an audit chain
 uv run ocricr-admin partitions --months 12   # create coming monthly partitions (migration role)
@@ -82,6 +83,8 @@ uv run ocricr-admin formdef preview forms/demo-aof --out p.html [--scan 1=scan.p
 make migration-sql             # full migration SQL for a DBA to review, no connection needed
 make images images-smoke       # build the app and decoder images and smoke-test them (ADR 0033)
 make images-sign-test          # sign with a throwaway key and verify offline (ADR 0010)
+deploy/compose/stack.sh up     # Tier S stack, TLS on every hop; then `stack.sh tenant CODE NAME`
+deploy/compose/stack-test.sh   # start, check and remove the stack (images tagged :dev)
 OCRICR_TEST_PG=postgresql+pg8000://<superuser>@localhost/postgres uv run pytest backend/tests/db
 eval "$(scripts/start-test-s3.sh)"   # local SeaweedFS for the S3 storage tests (ADR 0004)
 scripts/fuzz-decoder.sh [sessions] [runs]   # atheris fuzzing of the intake decoder (ADR 0022)

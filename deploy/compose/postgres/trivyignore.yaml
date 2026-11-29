@@ -1,0 +1,12 @@
+# Trivy exceptions for the official postgres:18 image (ADR 0033 addendum, step 18c).
+# Decided by the human on 2026-11-29: a recorded exception, scoped to one file, with an expiry.
+# After the expiry date the finding fails CI again and must be re-decided.
+vulnerabilities:
+  - id: CVE-2025-68121
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go crypto/tls certificate validation (stdlib 1.24.6) in gosu 1.20. Not reachable here:
+      the stack starts PostgreSQL as its own user (999), so gosu never runs, and gosu does no
+      TLS. The current postgres:18 digest (built 2026-11-24) has no fixed gosu yet.
+    expired_at: 2027-03-01

@@ -212,3 +212,115 @@ instead.
   nginx. nginx has one MEDIUM with no fix yet.
 - **Licence gate:** the web image's 19 packages are all reviewed. Before the approval was
   recorded, the gate flagged exactly the four nginx packages and the binary.
+
+## Addendum: the Tier S stack and internal TLS (step 18c, 2026-11-29)
+
+### Context
+
+Tier S is one server running the whole platform. Plan §5.17 asks for a Compose stack of the
+signed images. §5.14 asks for TLS between the services, not only at the edge: on one host the
+traffic between containers crosses a bridge network, and other containers there can read it.
+
+### Decision
+
+- **`deploy/compose/compose.yaml`**, the stack (project `ocricr`):
+  - `postgres`, the official `postgres:18` image pinned by digest (approved 2026-11-29);
+  - `migrate` (Alembic, as the migration role) and `partitions`: one-off jobs, in that order;
+  - `decoder`, with `network_mode: none` (ADR 0022), a PID limit and a memory limit;
+  - `worker` and `api`;
+  - `web`, nginx, the only service with a published port (`OCRICR_HTTPS_PORT`, default 8443).
+- **Two networks:**
+  - `data` is `internal` (no route out): the database and the services that use it;
+  - `front` has fixed addresses for nginx and the API, because the API believes
+    `X-Forwarded-For` only from nginx's address.
+- **TLS on every hop**, all verified against one internal CA (or the bank's, whose files replace
+  ours):
+  - browser to nginx;
+  - nginx to the API: `proxy_ssl_verify on` against the CA, by the name `api`
+    (`deploy/web/api-tls.conf`). The API serves TLS when `api.tls_cert_file` and
+    `api.tls_key_file` are set; they are set both or neither;
+  - the API and the worker to PostgreSQL: `database.tls = require` with the CA (ADR 0021).
+    PostgreSQL has `ssl=on`, TLS 1.2 or later, and `hostssl` lines only with SCRAM.
+- **`deploy/compose/init_secrets.py`** writes, once, into `deploy/compose/secrets/` (ignored by
+  git, mode 0700, files 0640):
+  - the KEK;
+  - the three database passwords: superuser, migrator and application;
+  - the internal CA and certificates for `postgres`, `api` and `web`, with the extensions that
+    Python 3.13's strict verification needs.
+  Secrets reach the containers as files under `/run/secrets` (ADR 0021), never as environment
+  variables.
+- **Hardening of every container:**
+  - a read-only root, tmpfs `/tmp`, all capabilities dropped and `no-new-privileges`;
+  - the services run as UID 65532. PostgreSQL runs as its image's `postgres` user (999) from the
+    start, so the image's `gosu` is never run. Its key is copied to a tmpfs with mode 0600
+    before the server starts.
+  - The images now create their mount points owned by 65532, so new named volumes start writable.
+- **Health probes:** `python -m ocricr.core.probe`, because the images have no shell or curl.
+  - It reaches only loopback URLs.
+  - For HTTPS it trusts exactly the service's own certificate (`--pin`).
+  - The API is healthy once `/readyz` (the database) answers. The worker is healthy once its
+    metrics endpoint answers. nginx starts only when the API is healthy.
+- **First steps of an installation:**
+  - `ocricr-admin tenants create --code --name` creates a tenant and prints its ID. It runs as
+    the migration role, because the application role can only read tenants. It appends
+    `admin.tenant_created` to the new tenant's audit chain.
+  - `tenants list` lists the tenants.
+  - `deploy/compose/stack.sh up | tenant | roles | down` wraps the stack and these commands.
+- **The `postgres:18` exception, made concrete:**
+  - the image is accepted as a whole at the digest pinned in `compose.yaml`. A new digest is a
+    reviewed change like any other;
+  - the image licence gate does not apply to it, because its Debian userland is the approved
+    exception;
+  - CI writes its Trivy report and CycloneDX SBOM next to ours, and fails on a fixable CRITICAL
+    as for our images, apart from the recorded exceptions in
+    `deploy/compose/postgres/trivyignore.yaml`. Each is scoped to one file and expires (below).
+  - Banks that run their own PostgreSQL 18 set `OCRICR_POSTGRES_IMAGE` or point the settings at
+    their server.
+
+### Evidence
+
+- **`deploy/compose/stack-test.sh`**, in the CI `images` job and run here. It starts the stack
+  with fresh secrets and checks:
+  - `/nginx-health`, then `/readyz` through nginx, the API and the database, all over TLS and
+    verified against the CA;
+  - `/api/v1/auth/session` is 401 without a session, and `/` serves the SPA;
+  - plain HTTP on the TLS port is refused (400);
+  - every application session in `pg_stat_ssl` uses TLS (TLSv1.3 here);
+  - every container has a read-only root, all capabilities dropped and none added, and the
+    expected user;
+  - the decoder has no network, and only `web` publishes a port;
+  - a tenant is created and its first role mappings bootstrapped, and a second bootstrap is
+    refused;
+  - the audit chain holds `admin.tenant_created`, then `admin.roles_bootstrapped`.
+- **`backend/tests/core/test_probe.py`:**
+  - the probe passes with the pinned certificate;
+  - it fails with another certificate, on a status other than 200, and with nothing listening;
+  - it refuses non-loopback and non-HTTP URLs.
+- **`backend/tests/db/test_tenants.py`:**
+  - codes and names are validated, and a duplicate code is refused;
+  - the audit event is written in the new tenant's chain;
+  - the application role cannot create tenants.
+
+### A CRITICAL finding in the postgres image: a recorded exception
+
+Trivy reports CVE-2025-68121 (Go `crypto/tls`, CRITICAL, fixed in Go 1.24.13) in the image's
+`gosu` 1.20, which is built with Go 1.24.6. The current `postgres:18` digest (built 2026-11-24)
+still has it.
+
+In our stack `gosu` never runs, because PostgreSQL starts as its own user, and it does no TLS.
+The finding is not reachable here, but it stays in the image.
+
+The human weighed three options on 2026-11-29: a recorded exception, a derived image without
+`gosu`, or waiting for an upstream rebuild. They chose **a recorded exception**:
+
+- `deploy/compose/postgres/trivyignore.yaml` ignores this CVE only for
+  `usr/local/bin/gosu`, with the reasoning above;
+- the entry expires on 2027-03-01. After that the finding fails CI again and must be
+  re-decided: by then a rebuilt digest should have dropped it;
+- any other fixable CRITICAL in the image fails CI.
+
+Checked here with Trivy 0.76.2 on the pinned digest:
+
+- the gate fails without the file;
+- it passes with it;
+- it fails again with the entry's date moved into the past.

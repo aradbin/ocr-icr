@@ -48,7 +48,8 @@ def expected_csp() -> str:
 
 
 def certificates(directory: Path) -> Path:
-    """A throwaway CA and a server certificate for localhost; returns the CA certificate."""
+    """A throwaway CA, and certificates for localhost (nginx) and ``api`` (the stub API nginx
+    verifies, as in the stack); returns the CA certificate."""
     now = datetime.now(UTC)
     ca_key = ec.generate_private_key(ec.SECP256R1())
     ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "smoke-test-ca")])
@@ -80,37 +81,37 @@ def certificates(directory: Path) -> Path:
         )
         .sign(ca_key, hashes.SHA256())
     )
-    key = ec.generate_private_key(ec.SECP256R1())
-    cert = (
-        x509.CertificateBuilder()
-        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")]))
-        .issuer_name(ca_name)
-        .public_key(key.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(now - timedelta(minutes=5))
-        .not_valid_after(now + timedelta(hours=1))
-        .add_extension(
-            x509.SubjectAlternativeName(
-                [x509.DNSName("localhost"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]
-            ),
-            critical=False,
+    for stem, names in (("tls", ["localhost", "127.0.0.1"]), ("api", ["api"])):
+        key = ec.generate_private_key(ec.SECP256R1())
+        alt: list[x509.GeneralName] = [
+            x509.IPAddress(ipaddress.ip_address(n)) if n[0].isdigit() else x509.DNSName(n)
+            for n in names
+        ]
+        cert = (
+            x509.CertificateBuilder()
+            .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, names[0])]))
+            .issuer_name(ca_name)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(minutes=5))
+            .not_valid_after(now + timedelta(hours=1))
+            .add_extension(x509.SubjectAlternativeName(alt), critical=False)
+            .add_extension(
+                x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()),
+                critical=False,
+            )
+            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+            .sign(ca_key, hashes.SHA256())
         )
-        .add_extension(
-            x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()),
-            critical=False,
+        (directory / f"{stem}.crt").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+        (directory / f"{stem}.key").write_bytes(
+            key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            )
         )
-        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
-        .sign(ca_key, hashes.SHA256())
-    )
-    (directory / "tls.crt").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
-    (directory / "tls.key").write_bytes(
-        key.private_bytes(
-            serialization.Encoding.PEM,
-            serialization.PrivateFormat.PKCS8,
-            serialization.NoEncryption(),
-        )
-    )
-    (directory / "tls.key").chmod(0o644)  # read by UID 65532 in the container
+        (directory / f"{stem}.key").chmod(0o644)  # read by UID 65532 in the container
     (directory / "ca.crt").write_bytes(ca.public_bytes(serialization.Encoding.PEM))
     return directory / "ca.crt"
 
@@ -169,12 +170,16 @@ def main(image: str) -> int:
         == 0
     ):
         raise SystemExit(f"{image} has a shell")
-    server = http.server.ThreadingHTTPServer(("0.0.0.0", API_PORT), StubApi)  # noqa: S104
-    threading.Thread(target=server.serve_forever, daemon=True).start()
     with tempfile.TemporaryDirectory() as tmp:
         secrets = Path(tmp)
         secrets.chmod(0o755)
         ca = certificates(secrets)
+        # The stub API speaks TLS as the real one does in the stack (internal TLS).
+        server = http.server.ThreadingHTTPServer(("0.0.0.0", API_PORT), StubApi)  # noqa: S104
+        api_tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        api_tls.load_cert_chain(str(secrets / "api.crt"), str(secrets / "api.key"))
+        server.socket = api_tls.wrap_socket(server.socket, server_side=True)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
         name = f"ocricr-web-smoke-{int(time.time())}"
         subprocess.run(
             [
@@ -183,6 +188,7 @@ def main(image: str) -> int:
                 "--add-host", "api:host-gateway", "-p", f"127.0.0.1:{PORT}:8443",
                 "-v", f"{secrets}/tls.crt:/run/secrets/tls.crt:ro",
                 "-v", f"{secrets}/tls.key:/run/secrets/tls.key:ro",
+                "-v", f"{secrets}/ca.crt:/run/secrets/ca.crt:ro",
                 image,
             ],
             check=True,

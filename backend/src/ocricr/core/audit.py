@@ -51,6 +51,8 @@ class AuditType(StrEnum):
     REAUTHENTICATED = "auth.reauthenticated"
     SESSION_EXPIRED = "auth.session_expired"
     ROLES_BOOTSTRAPPED = "admin.roles_bootstrapped"
+    TENANT_CREATED = "admin.tenant_created"
+    """The first event of a tenant's chain (``ocricr-admin tenants create``)."""
     CHANGE_PROPOSED = "change.proposed"
     CHANGE_APPROVED = "change.approved"
     """The change was applied in the same transaction."""

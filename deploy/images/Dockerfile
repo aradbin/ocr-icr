@@ -36,7 +36,8 @@ RUN --mount=type=secret,id=build_ca,required=false \
  && rm -f /opt/python/bin/idle* /opt/python/bin/pip* /opt/python/bin/2to3* \
  && /opt/python/bin/python3 -I -c "import importlib.util as u, sys; \
 bad=[m for m in ('_dbm','_tkinter','pip','tkinter') if u.find_spec(m)]; \
-sys.exit(f'not removed: {bad}' if bad else 0)"
+sys.exit(f'not removed: {bad}' if bad else 0)" \
+ && mkdir -p /empty
 
 # ---------------------------------------------------------------- the application, from the lock
 FROM python AS build
@@ -83,6 +84,11 @@ sys.exit(f'missing from the lock: {missing}') if missing else open('/tmp/decoder
 # ---------------------------------------------------------------- runtime images
 FROM ${RUNTIME_IMAGE} AS runtime
 COPY --from=python /opt/python /opt/python
+# Mount points owned by the service user: named volumes start as a copy of them (step 18c).
+COPY --from=python --chown=65532:65532 /empty /var/lib/ocricr/objects
+COPY --from=python --chown=65532:65532 /empty /var/lib/ocricr/drop
+COPY --from=python --chown=65532:65532 /empty /var/lib/ocricr/watch
+COPY --from=python --chown=65532:65532 /empty /run/ocricr/decoder
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONSAFEPATH=1 LANG=C.UTF-8
 USER 65532:65532
 WORKDIR /opt/ocricr
@@ -152,6 +158,7 @@ COPY --from=nginx /out/ /
 COPY --from=frontend /src/frontend/dist /srv/www
 COPY deploy/web/nginx.conf /etc/nginx/nginx.conf
 COPY deploy/web/security-headers.conf /etc/nginx/security-headers.conf
+COPY deploy/web/api-tls.conf /etc/nginx/api-tls.conf
 USER 65532:65532
 EXPOSE 8443
 ENTRYPOINT ["/usr/sbin/nginx"]
