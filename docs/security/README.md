@@ -2,7 +2,8 @@
 
 | Document | Status |
 |---|---|
-| [Threat model (STRIDE)](threat-model.md) | Approved v1.0 (2026-11-24) |
+| [Threat model (STRIDE)](threat-model.md) | Approved v1.0 (2026-11-24); **draft v1.1 awaiting approval** (2026-11-29) |
+| [Internal security review: OWASP ASVS 5.0.0 Level 2](asvs-l2.md) | Prepared for review (2026-11-29, Phase 1 step 20) |
 | [Data-handling procedure for real forms](data-handling.md) | Approved v1.0 (2026-11-24); **[TO FILL]** items need the pilot bank |
 | [ADR 0009: secrets management](../adr/0009-secrets-management.md) | Accepted (2026-11-24) |
 | [ADR 0010: artifact signing](../adr/0010-artifact-signing.md) | Accepted (2026-11-24) |
