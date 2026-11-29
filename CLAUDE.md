@@ -134,7 +134,8 @@ Kernel conventions (ADR 0012):
   never absolute paths; only the worker holding `WatchLeader` touches the folders.
 - Exports (ADR 0032) go only to destinations approved through maker-checker; file drops name
   folders relative to `<export.drop_root>/<tenant id>/`. Exporters implement `export.api.Exporter`,
-  pass `backend/tests/export/contract.py`, and are idempotent per delivery ID.
+  pass `backend/tests/export/contract.py`, and are idempotent per delivery ID. Webhooks reach only
+  `export.webhook_allowed_hosts` (installation settings, never the API).
 
 Database (ADR 0020): SQLAlchemy Core, no ORM. Each module defines its tables in its own `tables`
 module, prefixed with the module name. Migrations in `backend/migrations/` spell out their DDL, name

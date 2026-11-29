@@ -7,12 +7,19 @@ Settings come from the environment only: no ``.env`` file is read implicitly.
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 from pathlib import Path
-from typing import Literal, Self
+from typing import Final, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_ALLOWED_HOST: Final = re.compile(
+    r"^(?=.{1,253}(?::|$))[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*"
+    r"(?::[1-9][0-9]{0,4})?$"
+)
+"""A DNS name in lower case, optionally with a port (``cbs.bank.local:8443``)."""
 
 
 class Environment(StrEnum):
@@ -123,6 +130,32 @@ class ExportSettings(BaseModel):
     drop_root: Path | None = None
     """File-drop destinations write to ``<drop_root>/<tenant id>/<folder>``. None: file-drop
     deliveries fail with ``drop_root_unset``."""
+    webhook_allowed_hosts: tuple[str, ...] = ()
+    """Hosts webhook destinations may name: ``host`` (any port) or ``host:port``, lower case.
+    Set by the installation, not through the API: even approved destinations reach only these
+    (T40). Empty: no webhook destination can be created or delivered to."""
+    webhook_ca_file: Path | None = None
+    """The bank's CA bundle for receivers' certificates; the system store if unset."""
+    webhook_client_cert_file: Path | None = None
+    """Client certificate (PEM) for destinations with ``mutual_tls``."""
+    webhook_client_key_file: Path | None = None
+    """Its private key (PEM), read from a file like every secret."""
+    webhook_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+    """Connect and read timeout of one delivery."""
+
+    @field_validator("webhook_allowed_hosts")
+    @classmethod
+    def _hosts(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        for host in value:
+            if not _ALLOWED_HOST.fullmatch(host):
+                raise ValueError("webhook_allowed_hosts entries are 'host' or 'host:port'")
+        return value
+
+    @model_validator(mode="after")
+    def _client_pair(self) -> Self:
+        if (self.webhook_client_cert_file is None) != (self.webhook_client_key_file is None):
+            raise ValueError("set both webhook_client_cert_file and webhook_client_key_file")
+        return self
 
 
 class WorkerSettings(BaseModel):

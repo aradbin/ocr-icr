@@ -17,7 +17,13 @@ from ocricr.core.jobs import JobHandler
 from ocricr.core.pgqueue import PostgresJobQueue
 from ocricr.core.services import build_keys, build_store
 from ocricr.core.storage import ObjectStore
-from ocricr.export.api import Exporter, ExportHandler, FileDropExporter, Results
+from ocricr.export.api import (
+    Exporter,
+    ExportHandler,
+    FileDropExporter,
+    Results,
+    WebhookExporter,
+)
 from ocricr.ingestion.api import (
     DecodeHandler,
     Decoder,
@@ -94,16 +100,25 @@ def build_services(settings: Settings, engine: Engine, clock: Clock) -> Services
         catalog,
         cipher,
         default_recognizers(),
-        build_exporters(settings),
+        build_exporters(settings, clock),
     )
 
 
-def build_exporters(settings: Settings) -> tuple[Exporter, ...]:
+def build_exporters(settings: Settings, clock: Clock) -> tuple[Exporter, ...]:
     """The exporters of this release (ADR 0032). They act only on approved destinations."""
-    root = settings.export.drop_root
+    export = settings.export
+    root = export.drop_root
     if root is not None and not root.is_absolute():
         raise WiringError("export.drop_root must be an absolute path")
-    return (FileDropExporter(root),)
+    webhook = WebhookExporter(
+        export.webhook_allowed_hosts,
+        clock,
+        ca_file=export.webhook_ca_file,
+        client_cert=export.webhook_client_cert_file,
+        client_key=export.webhook_client_key_file,
+        timeout=export.webhook_timeout_seconds,
+    )
+    return (FileDropExporter(root), webhook)
 
 
 def handlers(

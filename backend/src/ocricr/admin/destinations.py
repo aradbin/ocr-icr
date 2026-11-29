@@ -1,27 +1,43 @@
 """Export destinations (Phase 1 plan §5.15, §5.12; ADR 0032).
 
 A destination says where verified documents go and in which format: a file-drop folder below
-``<drop_root>/<tenant id>/`` (webhooks follow in step 17b). Nothing is exported until a
-destination exists, and destinations are created, changed and disabled only through change
-requests, proposed and approved by two config admins (T40). The configuration holds only the
-folder below the tenant's own directory, so no tenant can write into another tenant's folders.
+``<drop_root>/<tenant id>/``, or a webhook. Nothing is exported until a destination exists, and
+destinations are created, changed and disabled only through change requests, proposed and
+approved by two config admins (T40). The configuration holds only the folder below the tenant's
+own directory, so no tenant can write into another tenant's folders; a webhook may only name a
+host the installation allowlisted (``export.webhook_allowed_hosts``).
+
+A webhook's signing secret is generated on approval and sealed with ``ValueCipher`` (it is needed
+for every signature). The **maker** of the approving request picks it up **once**, within 24
+hours, to give to the receiver; after that it is never shown again. Rotating it is a change
+request too, and the old secret stops at once.
 """
 
 from __future__ import annotations
 
 import hashlib
 import re
+import secrets
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Final, Literal, Self
+from urllib.parse import SplitResult, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import Connection, Engine, select, update
 
 from ocricr.admin.changes import ChangeError
-from ocricr.admin.tables import admin_export_destinations, admin_form_definitions
+from ocricr.admin.tables import (
+    admin_change_requests,
+    admin_export_destinations,
+    admin_form_definitions,
+)
+from ocricr.core.audit import ActorKind, AuditEvent, AuditLog, AuditType
+from ocricr.core.clock import Clock
+from ocricr.core.crypto import ValueCipher
 from ocricr.core.db import tenant_transaction
-from ocricr.core.ids import ChangeRequestId, DestinationId, TenantId
+from ocricr.core.ids import ChangeRequestId, DestinationId, TenantId, UserId
 from ocricr.core.permissions import Permission
 from ocricr.core.schemas.formdef import parse_form_definition
 from ocricr.core.tenancy import require_tenant, tenant_scope
@@ -30,6 +46,42 @@ MAX_DEPTH: Final = 4
 MAX_COLUMNS: Final = 200
 _SEGMENT: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _FIELD: Final = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+PICKUP_WINDOW: Final = timedelta(hours=24)
+MAX_URL: Final = 2000
+
+
+class UrlError(ValueError):
+    """A webhook URL we never call (a constant ``code``)."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def parse_url(url: str) -> SplitResult:
+    """An ``https`` URL with a host and no credentials or fragment; raises ``UrlError``."""
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        raise UrlError("webhook_url_invalid") from None
+    if parts.scheme != "https":
+        raise UrlError("webhook_url_not_https")
+    if not parts.hostname or parts.username is not None or parts.password is not None:
+        raise UrlError("webhook_url_invalid")
+    if parts.fragment or any(c.isspace() for c in url) or port == 0:
+        raise UrlError("webhook_url_invalid")
+    return parts
+
+
+def host_allowed(parts: SplitResult, allowed: Sequence[str]) -> bool:
+    host = (parts.hostname or "").lower()
+    port = parts.port or 443
+    return host in allowed or f"{host}:{port}" in allowed
+
+
+def _secret_context(destination_id: DestinationId) -> str:
+    return f"admin_export_destinations:{destination_id}:signing_secret"
 
 
 def check_drop_folder(folder: str) -> str:
@@ -47,7 +99,7 @@ def _nested(a: str, b: str) -> bool:
 class DestinationSpec(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
     name: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9][A-Za-z0-9 ._-]*$")
-    kind: Literal["file_drop"] = "file_drop"
+    kind: Literal["file_drop", "webhook"] = "file_drop"
     format: Literal["json", "csv"] = "json"
     """``json``: the canonical document result; ``csv``: one row of final values per document."""
     form_id: str | None = Field(default=None, max_length=64, pattern=r"^[a-z][a-z0-9_.\-]*$")
@@ -60,6 +112,20 @@ class DestinationSpec(BaseModel):
     """CSV: Form Definition field names, in order; every field in form order if empty."""
     csv_dialect: Literal["plain", "excel"] = "plain"
     """``excel`` adds a byte-order mark and neutralizes cells that start like a formula."""
+    url: str | None = Field(default=None, min_length=1, max_length=MAX_URL)
+    """Webhook: an ``https`` URL on an allowlisted host."""
+    mutual_tls: bool = False
+    """Webhook: present the installation's client certificate."""
+
+    @field_validator("url")
+    @classmethod
+    def _url(cls, value: str | None) -> str | None:
+        if value is not None:
+            try:
+                parse_url(value)
+            except UrlError as exc:
+                raise ValueError(exc.code) from None
+        return value
 
     @field_validator("folder")
     @classmethod
@@ -77,8 +143,12 @@ class DestinationSpec(BaseModel):
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
-        if self.folder is None:  # the only kind so far: file drop
-            raise ValueError("file-drop destinations need a folder")
+        if self.kind == "file_drop" and (
+            self.folder is None or self.url is not None or self.mutual_tls
+        ):
+            raise ValueError("file-drop destinations take a folder and no webhook settings")
+        if self.kind == "webhook" and (self.url is None or self.folder is not None):
+            raise ValueError("webhook destinations take a url and no folder")
         if self.format != "csv" and (self.csv_columns or self.csv_dialect != "plain"):
             raise ValueError("csv settings apply to the csv format only")
         if self.csv_columns and self.form_id is None:
@@ -109,6 +179,10 @@ class DestinationView:
     status: str
     created_at: datetime
     updated_at: datetime
+    url: str | None = None
+    mutual_tls: bool = False
+    secret_pickup_until: datetime | None = None
+    """Webhook: the new signing secret waits for its one pickup until then."""
 
 
 def _view(row: Any) -> DestinationView:
@@ -125,7 +199,67 @@ def _view(row: Any) -> DestinationView:
         row.status,
         row.created_at,
         row.updated_at,
+        row.url,
+        row.mutual_tls,
+        row.secret_retrievable_until,
     )
+
+
+def signing_key(
+    conn: Connection, cipher: ValueCipher, tenant: TenantId, destination_id: DestinationId
+) -> bytes | None:
+    """A webhook's signing secret, out of its seal, in the tenant's transaction."""
+    sealed = conn.execute(
+        select(admin_export_destinations.c.signing_secret).where(
+            admin_export_destinations.c.id == destination_id
+        )
+    ).scalar_one_or_none()
+    if sealed is None:
+        return None
+    opened: bytes = cipher.open(tenant, _secret_context(destination_id), sealed)
+    return opened
+
+
+class WebhookSecrets:
+    def __init__(self, engine: Engine, cipher: ValueCipher, clock: Clock, audit: AuditLog) -> None:
+        self.engine, self.cipher, self.clock, self.audit = engine, cipher, clock, audit
+
+    def pick_up(self, tenant: TenantId, destination_id: DestinationId, user: UserId) -> str:
+        """The new signing secret of a webhook destination: for the maker of the approved
+        request, once, within 24 hours."""
+        d = admin_export_destinations
+        now = self.clock.now()
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            row = conn.execute(
+                select(d, admin_change_requests.c.maker)
+                .join(admin_change_requests, admin_change_requests.c.id == d.c.secret_issued_by)
+                .where(d.c.id == destination_id)
+                .with_for_update(of=d)
+            ).one_or_none()
+            if row is None:
+                raise ChangeError(404, "not_found")
+            if row.maker != user:
+                raise ChangeError(403, "only_maker_can_pick_up")
+            if row.secret_retrievable_until is None:
+                raise ChangeError(410, "secret_already_picked_up")
+            if now > row.secret_retrievable_until or row.status != "active":
+                raise ChangeError(410, "secret_pickup_expired")
+            secret = self.cipher.open(
+                tenant, _secret_context(destination_id), row.signing_secret
+            ).decode()
+            conn.execute(
+                update(d).where(d.c.id == destination_id).values(secret_retrievable_until=None)
+            )
+            self.audit.append(
+                conn,
+                AuditEvent(
+                    AuditType.WEBHOOK_SECRET_PICKED_UP,
+                    ActorKind.USER,
+                    actor=user,
+                    targets={"destination": destination_id},
+                ),
+            )
+        return secret
 
 
 class DestinationRegistry:
@@ -181,6 +315,8 @@ def _settings(spec: DestinationSpec) -> dict[str, Any]:
         "folder": spec.folder,
         "csv_columns": list(spec.csv_columns),
         "csv_dialect": spec.csv_dialect,
+        "url": spec.url,
+        "mutual_tls": spec.mutual_tls,
     }
 
 
@@ -201,6 +337,8 @@ def _state(conn: Connection) -> str:
                 r.folder,
                 ",".join(r.csv_columns),
                 r.csv_dialect,
+                r.url,
+                r.mutual_tls,
                 r.status,
             )
         )
@@ -222,7 +360,11 @@ def _published_fields(conn: Connection, form_id: str) -> set[str] | None:
     return {f.name for r in rows for f in parse_form_definition(r.definition_yaml).fields}
 
 
-def _check_spec(conn: Connection, spec: DestinationSpec, own: DestinationId | None) -> None:
+def _check_spec(
+    conn: Connection, spec: DestinationSpec, own: DestinationId | None, hosts: Sequence[str]
+) -> None:
+    if spec.url is not None and not host_allowed(parse_url(spec.url), hosts):
+        raise ChangeError(422, "webhook_host_not_allowed")
     d = admin_export_destinations
     others = conn.execute(
         select(d.c.name, d.c.kind, d.c.folder).where(
@@ -260,9 +402,32 @@ def _payload[T: BaseModel](payload: BaseModel, model: type[T]) -> T:
     return payload
 
 
+def _issue_secret(
+    cipher: ValueCipher | None,
+    destination_id: DestinationId,
+    change_id: ChangeRequestId,
+    now: datetime,
+) -> dict[str, Any]:
+    if cipher is None:
+        raise ChangeError(503, "secrets_unavailable")
+    secret = "whsec1_" + secrets.token_urlsafe(32)
+    return {
+        "signing_secret": cipher.seal(
+            require_tenant(), _secret_context(destination_id), secret.encode()
+        ),
+        "secret_issued_by": change_id,
+        "secret_retrievable_until": now + PICKUP_WINDOW,
+    }
+
+
 class _DestinationKind:
     propose_permission: Permission = Permission.CONFIG_PROPOSE
     approve_permission: Permission = Permission.CONFIG_APPROVE
+
+    def __init__(
+        self, cipher: ValueCipher | None = None, webhook_hosts: Sequence[str] = ()
+    ) -> None:
+        self.cipher, self.hosts = cipher, tuple(webhook_hosts)
 
     def fingerprint(self, conn: Connection, payload: BaseModel) -> str:
         return _state(conn)
@@ -274,22 +439,31 @@ class DestinationCreateChange(_DestinationKind):
 
     def validate(self, conn: Connection, payload: BaseModel) -> dict[str, Any]:
         spec = _payload(payload, DestinationSpec)
-        _check_spec(conn, spec, None)
+        _check_spec(conn, spec, None, self.hosts)
+        if spec.kind == "webhook" and self.cipher is None:
+            raise ChangeError(503, "secrets_unavailable")
         return {"create": _settings(spec)}
 
     def apply(
         self, conn: Connection, payload: BaseModel, change_id: ChangeRequestId, now: datetime
     ) -> None:
         spec = _payload(payload, DestinationSpec)
+        destination_id = DestinationId.new()
+        secret = (
+            _issue_secret(self.cipher, destination_id, change_id, now)
+            if spec.kind == "webhook"
+            else {}
+        )
         conn.execute(
             admin_export_destinations.insert().values(
-                id=DestinationId.new(),
+                id=destination_id,
                 tenant_id=require_tenant(),
                 status="active",
                 changed_by=change_id,
                 created_at=now,
                 updated_at=now,
                 **_settings(spec),
+                **secret,
             )
         )
 
@@ -305,7 +479,7 @@ class DestinationUpdateChange(_DestinationKind):
         row = _active(conn, change.destination_id)
         if row.kind != change.kind:
             raise ChangeError(422, "destination_kind_fixed")
-        _check_spec(conn, change, row.id)
+        _check_spec(conn, change, row.id, self.hosts)
         after = _settings(change)
         before = {k: getattr(row, k) for k in after}
         before["csv_columns"] = list(before["csv_columns"])
@@ -352,4 +526,38 @@ class DestinationDisableChange(_DestinationKind):
             update(admin_export_destinations)
             .where(admin_export_destinations.c.id == row.id)
             .values(status="disabled", changed_by=change_id, updated_at=now)
+        )
+
+
+class DestinationRotateSecretChange(_DestinationKind):
+    """A new signing secret for a webhook, picked up once by the maker; the old one stops at
+    once, so the receiver must switch when it gets the new one."""
+
+    name: str = "destination_rotate_secret"
+    payload_model: type[BaseModel] = DestinationRef
+
+    def _webhook(self, conn: Connection, payload: BaseModel) -> Any:
+        row = _active(conn, _payload(payload, DestinationRef).destination_id)
+        if row.kind != "webhook":
+            raise ChangeError(422, "destination_not_webhook")
+        if self.cipher is None:
+            raise ChangeError(503, "secrets_unavailable")
+        return row
+
+    def validate(self, conn: Connection, payload: BaseModel) -> dict[str, Any]:
+        row = self._webhook(conn, payload)
+        return {"rotate_secret": {"destination_id": str(row.id)}}
+
+    def apply(
+        self, conn: Connection, payload: BaseModel, change_id: ChangeRequestId, now: datetime
+    ) -> None:
+        row = self._webhook(conn, payload)
+        conn.execute(
+            update(admin_export_destinations)
+            .where(admin_export_destinations.c.id == row.id)
+            .values(
+                changed_by=change_id,
+                updated_at=now,
+                **_issue_secret(self.cipher, row.id, change_id, now),
+            )
         )

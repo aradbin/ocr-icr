@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Sequence
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -29,7 +30,7 @@ from ocricr.core.schemas.lifecycle import DocumentState
 from ocricr.core.schemas.result import DocumentResult, HumanActor, RuleActor
 from ocricr.core.tables import core_tenants
 from ocricr.core.tenancy import tenant_scope
-from ocricr.export.api import ExportHandler, FileDropExporter, Results
+from ocricr.export.api import Exporter, ExportHandler, FileDropExporter, Results
 from ocricr.export.tables import export_deliveries
 from ocricr.pipeline.api import EXPORT_JOB, PageRegistry, retry_document
 from ocricr.pipeline.tables import pipeline_stage_runs
@@ -44,7 +45,13 @@ FORM_DIR = Path(__file__).resolve().parents[3] / "forms" / "demo-aof"
 
 
 class Exports(Env):
-    def __init__(self, engine: Engine, root: Path) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        root: Path,
+        webhook_hosts: tuple[str, ...] = (),
+        exporters: Sequence[Exporter] = (),
+    ) -> None:
         (root / "objects").mkdir()
         super().__init__(engine, root / "objects", lambda: 1.0)
         self.drop = root / "drop"
@@ -54,7 +61,7 @@ class Exports(Env):
             engine,
             self.lifecycle,
             self.results,
-            [FileDropExporter(self.drop)],
+            [FileDropExporter(self.drop), *exporters],
             self.clock,
             self.audit,
             CollectorRegistry(),
@@ -69,6 +76,7 @@ class Exports(Env):
             cipher=self.cipher,
             audit=self.audit,
             clock=self.clock,
+            webhook_hosts=webhook_hosts,
         )
         self.client = TestClient(create_app(config, routers()), raise_server_exceptions=False)
 
@@ -149,8 +157,8 @@ class Exports(Env):
     def folder(self, name: str = "cbs") -> Path:
         return self.drop / str(self.tenant) / name
 
-    def as_(self, role: Role, user: UserId | None = None) -> TestClient:
-        self.people.who = (self.tenant, user or UserId.new(), role, 1)
+    def as_(self, role: Role, user: UserId | None = None, minutes: int = 1) -> TestClient:
+        self.people.who = (self.tenant, user or UserId.new(), role, minutes)
         return self.client
 
 
@@ -376,8 +384,10 @@ def test_supervisors_see_receipts_and_other_tenants_get_404(env: Exports) -> Non
 
 
 class Config:
-    def __init__(self, engine: Engine, owner: Engine, root: Path) -> None:
-        self.env = Exports(engine, root)
+    def __init__(
+        self, engine: Engine, owner: Engine, root: Path, env: Exports | None = None
+    ) -> None:
+        self.env = env or Exports(engine, root)
         self.tenant = self.env.tenant
         with owner.begin() as conn:
             code = f"t-{self.tenant.uuid.hex[-12:]}"
@@ -385,8 +395,8 @@ class Config:
         bootstrap(owner, self.env.clock, self.tenant, [ADMINS])
         self.maker, self.checker = UserId.new(), UserId.new()
 
-    def as_(self, user: UserId, role: Role = Role.CONFIG_ADMIN) -> TestClient:
-        return self.env.as_(role, user)
+    def as_(self, user: UserId, role: Role = Role.CONFIG_ADMIN, minutes: int = 1) -> TestClient:
+        return self.env.as_(role, user, minutes)
 
     def propose(self, slug: str, **body: Any) -> Any:
         body.setdefault("reason", "Core banking pickup folder")
@@ -480,6 +490,11 @@ def test_destinations_change_only_with_four_eyes(config: Config) -> None:
             "invalid_request",
         ),
         ({"name": "Other", "folder": "x", "kind": "webhook"}, 422, "invalid_request"),
+        (
+            {"name": "Other", "kind": "webhook", "url": "https://cbs.bank.local/hook"},
+            422,
+            "webhook_host_not_allowed",
+        ),
     ],
 )
 def test_invalid_destinations_are_refused(

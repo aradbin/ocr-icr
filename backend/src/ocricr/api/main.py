@@ -144,6 +144,7 @@ def build_app(settings: Settings, registry: CollectorRegistry) -> tuple[FastAPI,
         statement_timeout_ms=settings.api.statement_timeout_ms,
         max_page_size=settings.api.max_page_size,
         docs=settings.environment is Environment.DEV,
+        webhook_hosts=settings.export.webhook_allowed_hosts,
     )
     return create_app(config, routers()), engine
 

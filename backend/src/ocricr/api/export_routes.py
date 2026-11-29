@@ -4,6 +4,9 @@
 - ``POST /change-requests/destination-create|update|disable`` (``config.propose``), decided with
   ``config.approve`` by another config admin after a recent sign-in (ADR 0029): destinations
   never change by direct writes (T40).
+- ``POST /change-requests/destination-rotate-secret``: a new webhook signing secret.
+- ``POST /export-destinations/{id}/secret`` (``config.propose``): the new signing secret of a
+  webhook, for the maker of the approved request, once, within 24 hours, after a recent sign-in.
 - ``GET /supervision/documents/{id}/deliveries`` (``exception.handle``): the document's delivery
   receipts, for the export exception queue and disputes (T43). Metadata only, no content.
 """
@@ -17,17 +20,20 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from ocricr.admin.api import (
+    ChangeError,
     DestinationChange,
     DestinationRef,
     DestinationRegistry,
     DestinationSpec,
     DestinationView,
+    WebhookSecrets,
 )
+from ocricr.api.auth import require_recent_auth
 from ocricr.api.change_routes import ChangeRequestOut, decision_routes, propose
 from ocricr.api.db import transaction
 from ocricr.api.problems import ApiError
 from ocricr.api.security import Principal, requires
-from ocricr.core.ids import DocumentId
+from ocricr.core.ids import DestinationId, DocumentId, UserId
 from ocricr.core.permissions import Permission
 from ocricr.export.api import DeliveryView, deliveries
 from ocricr.pipeline.api import DocumentLifecycle, DocumentNotFoundError
@@ -48,9 +54,19 @@ class DestinationOut(BaseModel):
     """File drop: below the tenant's directory of the installation's drop root."""
     csv_columns: list[str]
     csv_dialect: str
+    url: str | None
+    """Webhook: the receiver's ``https`` URL."""
+    mutual_tls: bool
+    secret_pickup_until: datetime | None
+    """Webhook: a new signing secret waits for its one pickup by the maker until then."""
     status: str
     created_at: datetime
     updated_at: datetime
+
+
+class WebhookSecretOut(BaseModel):
+    secret: str
+    """Shown once. The receiver checks ``X-Ocricr-Signature`` with it (ADR 0032)."""
 
 
 class DeliveryOut(BaseModel):
@@ -85,6 +101,10 @@ class DestinationDisableProposal(DestinationRef):
     reason: str = Field(min_length=1, max_length=500)
 
 
+class DestinationRotateSecretProposal(DestinationRef):
+    reason: str = Field(min_length=1, max_length=500)
+
+
 def _out(view: DestinationView) -> DestinationOut:
     return DestinationOut(
         id=str(view.destination_id),
@@ -96,6 +116,9 @@ def _out(view: DestinationView) -> DestinationOut:
         folder=view.folder,
         csv_columns=list(view.csv_columns),
         csv_dialect=view.csv_dialect,
+        url=view.url,
+        mutual_tls=view.mutual_tls,
+        secret_pickup_until=view.secret_pickup_until,
         status=view.status,
         created_at=view.created_at,
         updated_at=view.updated_at,
@@ -166,10 +189,45 @@ def propose_destination_disable(
     return propose(request, principal, "destination_disable", payload, body.reason)
 
 
+@router.post("/change-requests/destination-rotate-secret", status_code=201)
+def propose_destination_rotate_secret(
+    request: Request,
+    body: DestinationRotateSecretProposal,
+    principal: Annotated[Principal, requires(Permission.CONFIG_PROPOSE)],
+) -> ChangeRequestOut:
+    payload = DestinationRef(destination_id=body.destination_id)
+    return propose(request, principal, "destination_rotate_secret", payload, body.reason)
+
+
+@router.post("/export-destinations/{destination_id}/secret")
+def pick_up_webhook_secret(
+    request: Request,
+    destination_id: str,
+    principal: Annotated[Principal, requires(Permission.CONFIG_PROPOSE)],
+) -> WebhookSecretOut:
+    """The signing secret of a webhook created or rotated by a change request: only for the
+    maker of that request, once, within 24 hours, after a recent sign-in."""
+    if not isinstance(principal.subject, UserId):
+        raise ApiError(403, "forbidden")
+    require_recent_auth(principal, request.app.state.clock.now(), request.app.state.reauth_window)
+    secrets: WebhookSecrets | None = request.app.state.webhook_secrets
+    if secrets is None:
+        raise ApiError(503, "not_ready")
+    try:
+        target = DestinationId.parse(destination_id)
+        secret = secrets.pick_up(principal.tenant, target, principal.subject)
+    except ValueError:
+        raise ApiError(404, "not_found") from None
+    except ChangeError as exc:
+        raise ApiError(exc.status, exc.code) from None
+    return WebhookSecretOut(secret=secret)
+
+
 for _kind, _slug in (
     ("destination_create", "destination-create"),
     ("destination_update", "destination-update"),
     ("destination_disable", "destination-disable"),
+    ("destination_rotate_secret", "destination-rotate-secret"),
 ):
     decision_routes(
         _kind, _slug, Permission.CONFIG_APPROVE, Permission.CONFIG_PROPOSE, router=router
