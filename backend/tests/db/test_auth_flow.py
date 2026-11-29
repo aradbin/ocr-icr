@@ -320,6 +320,26 @@ def test_reauthentication_refreshes_auth_time(env: Env) -> None:
     assert browser.post("/api/v1/whoami", headers=env.csrf(browser)).status_code == 200
 
 
+def test_a_sign_in_without_auth_time_must_re_authenticate_before_sensitive_actions(
+    env: Env,
+) -> None:
+    """ASVS V6.8.4 (internal review, finding 2): an ID token without ``auth_time`` may come from
+    an IdP session of any age, so it never counts as a fresh sign-in."""
+
+    def drop_auth_time(header: dict[str, object], claims: dict[str, object]) -> None:
+        claims.pop("auth_time", None)
+
+    env.idp.tweak = drop_auth_time
+    browser = env.browser()
+    assert env.sign_in(browser).status_code == 200
+    assert browser.get("/api/v1/auth/session").status_code == 200  # signed in
+    refused = browser.post("/api/v1/whoami", headers=env.csrf(browser))
+    assert refused.json()["code"] == "reauthentication_required"
+    env.idp.tweak = None  # the re-authentication carries auth_time, as max_age requires
+    assert env.sign_in(browser, reauth=True).status_code == 200
+    assert browser.post("/api/v1/whoami", headers=env.csrf(browser)).status_code == 200
+
+
 def test_reauthentication_needs_a_session_and_the_same_person(env: Env) -> None:
     assert env.browser().get("/api/v1/auth/login", params={"reauth": "true"}).status_code == 401
     browser = env.browser()

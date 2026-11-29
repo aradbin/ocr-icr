@@ -25,19 +25,19 @@
 | V3 Web Frontend Security | 13 | 4 | 0 | 1 | 1 | 19 |
 | V4 API and Web Service | 3 | 1 | 0 | 6 | 0 | 10 |
 | V5 File Handling | 7 | 1 | 1 | 0 | 0 | 9 |
-| V6 Authentication | 5 | 3 | 0 | 1 | 26 | 35 |
+| V6 Authentication | 6 | 2 | 0 | 1 | 26 | 35 |
 | V7 Session Management | 9 | 3 | 5 | 0 | 1 | 18 |
-| V8 Authorization | 6 | 1 | 0 | 0 | 0 | 7 |
+| V8 Authorization | 7 | 0 | 0 | 0 | 0 | 7 |
 | V9 Self-contained Tokens | 6 | 0 | 0 | 0 | 1 | 7 |
 | V10 OAuth and OIDC | 7 | 0 | 0 | 10 | 12 | 29 |
 | V11 Cryptography | 7 | 4 | 1 | 2 | 0 | 14 |
-| V12 Secure Communication | 4 | 3 | 0 | 1 | 1 | 9 |
-| V13 Configuration | 9 | 4 | 0 | 0 | 0 | 13 |
+| V12 Secure Communication | 5 | 2 | 0 | 1 | 1 | 9 |
+| V13 Configuration | 10 | 3 | 0 | 0 | 0 | 13 |
 | V14 Data Protection | 5 | 4 | 0 | 0 | 0 | 9 |
 | V15 Secure Coding and Architecture | 10 | 2 | 1 | 0 | 0 | 13 |
 | V16 Security Logging and Error Handling | 7 | 7 | 0 | 0 | 2 | 16 |
 | V17 WebRTC | 0 | 0 | 0 | 7 | 0 | 7 |
-| **All** | **124** | **39** | **8** | **38** | **44** | **253** |
+| **All** | **128** | **35** | **8** | **38** | **44** | **253** |
 
 ## Findings to act on, by priority
 
@@ -46,13 +46,13 @@ for this review.
 
 **Before Phase 1b (bank staging):**
 
-1. **Batch ownership** (V8.2.2, confirmed).
+1. **Batch ownership** (V8.2.2, confirmed). **Fixed in step 20c.**
    - Batch routes check the tenant and `batch.upload`, but not the batch's creator. Any uploader in
      the tenant can read the status of another person's or API client's batch, add files to it or
      submit it, including open watched-folder batches. No content or file names are exposed.
    - Fix: restrict the batch routes to the batch's creator (404 otherwise), with a test of two
      uploaders.
-2. **A missing `auth_time` counts as a fresh sign-in** (V6.8.4, confirmed).
+2. **A missing `auth_time` counts as a fresh sign-in** (V6.8.4, confirmed). **Fixed in step 20c.**
    - `api/auth.py` uses the current time when the IdP omits `auth_time`. A sign-in through a
      long-lived IdP session can therefore skip re-authentication for 5 minutes.
    - Fix: treat a missing `auth_time` as stale, or require it (ADR 0026).
@@ -62,15 +62,15 @@ for this review.
      ADR 0027 planned supervisor revocation; it was not built.
    - Fix: admin and `ocricr-admin` revocation per user and per tenant (audited, with recent
      re-authentication), and the user's own session list.
-4. **Request bodies are parsed before authentication** (V2.4.1, V4; to confirm).
+4. **Request bodies are parsed before authentication** (V2.4.1, V4; confirmed by a test). **Fixed in step 20c.**
    - FastAPI reads JSON bodies before running the auth dependency, and nginx allows 500 MB on all of
      `/api/`. An unauthenticated client could make the API hold large bodies in memory.
    - Fix: a small body limit in nginx and in an ASGI middleware, raised only for file uploads and
      form bundles.
-5. **The schema owner's password is mounted where it is not used** (V13.3.2, confirmed).
+5. **The schema owner's password is mounted where it is not used** (V13.3.2, confirmed). **Fixed in step 20c.**
    - `deploy/compose/compose.yaml` gives `db_migrator_password` to `api` and `worker`.
    - Fix: mount it only into `migrate` and `partitions`, or in one-off admin runs.
-6. **Production may run the API without TLS** (V12.3.1, V12.3.3).
+6. **Production may run the API without TLS** (V12.3.1, V12.3.3). **Fixed in step 20c.**
    - The API serves plain HTTP when `api.tls_cert_file` is unset.
    - Fix: production refuses to start without it, as it refuses OIDC without MFA. The metrics ports
      stay on loopback, documented.
@@ -166,7 +166,7 @@ HIGH; concurrent sessions and blocking cross-field rules still open):
 | V2.3.2 | Business limits implemented as documented | Met | Rate limits, upload limits and the pending-pages quota match the configured defaults (`backend/src/ocricr/core/config.py`, `backend/src/ocricr/api/ratelimit.py`, `backend/src/ocricr/api/batch_routes.py`). Tests: `test_rate_limit_per_principal_with_retry_after`, `test_page_size_is_capped`, `test_limits_checked_before_decoding`. |
 | V2.3.3 | Business operations atomic or rolled back | Met | State changes, the next jobs (ADR 0034) and audit events (ADR 0028) are written in one `tenant_transaction` (`backend/src/ocricr/core/db.py`). Test `backend/tests/db/test_no_silent_failures.py`. |
 | V2.3.4 | Locking prevents double-booking of limited resources | Met | Review tasks are leased with `FOR UPDATE SKIP LOCKED` (`backend/src/ocricr/review/service.py`). Change requests lock rows and go stale when the state changes (`backend/src/ocricr/admin/changes.py`). Tests `test_a_request_based_on_an_old_state_goes_stale` and `test_the_database_itself_refuses_self_approval`. |
-| V2.4.1 | Anti-automation against excessive calls and resource use | Partial | Present: per-principal and per-address rate limits, upload limits, pending-pages quota, page-size cap, 5 s query timeout (ADRs 0037, 0038). Gap: FastAPI parses JSON bodies before authentication runs, and nginx allows 500 MB on every /api/ route. Limits are also per node. |
+| V2.4.1 | Anti-automation against excessive calls and resource use | Partial | Rate limits per principal and address, upload limits, pending-pages quota, page-size cap, 5 s query timeout (ADRs 0037, 0038); request bodies capped at 1 MB before anything parses them, in nginx and in the API (`test_large_bodies_are_refused_before_anything_parses_them`, deploy/images/smoke_web.py; fixed in step 20c). Gap: rate limits are per node (shared store at Tier M). |
 
 ### V3 Web Frontend Security
 
@@ -259,7 +259,7 @@ HIGH; concurrent sessions and blocking cross-field rules still open):
 | V6.8.1 | No identity spoofing across multiple IdPs | Met | One IdP per installation and tenant (oidc settings, ADR 0026); users keyed by tenant, issuer and subject (unique constraint in admin/tables.py); re-auth must be the same identity (test_reauthentication_needs_a_session_and_the_same_person). |
 | V6.8.2 | Assertion signatures always validated | Met | Algorithm allowlist RS256, PS256, ES256, no none or HMAC, joserfc verification by kid (api/oidc/tokens.py, ADR 0026). Tests: test_attack_cases_are_refused_with_a_reason, test_private_and_encryption_keys_in_the_jwks_are_ignored. |
 | V6.8.3 | SAML assertions used only once | N/A | No SAML in Phase 1; SAML would need its own ADR (ADR 0026). |
-| V6.8.4 | IdP strength and recency verified from acr, amr, auth_time | Partial | acr or amr checked on every sign-in; sensitive actions need fresh auth_time with max_age (test_reauthentication_needs_a_fresh_sign_in). Gap: an initial sign-in without auth_time is treated as authenticated now, instead of as stale. |
+| V6.8.4 | IdP strength and recency verified from acr, amr, auth_time | Met | acr or amr checked on every sign-in; sensitive actions need a fresh auth_time with max_age (test_reauthentication_needs_a_fresh_sign_in); a sign-in without auth_time counts as old, never fresh (`test_a_sign_in_without_auth_time_must_re_authenticate_before_sensitive_actions`; fixed in step 20c). |
 
 ### V7 Session Management
 
@@ -291,7 +291,7 @@ HIGH; concurrent sessions and blocking cross-field rules still open):
 | V8.1.1 | Documented function-level and data-specific access rules | Met | Roles to permissions table (ADR 0027, core/permissions.py); object rules: task holder (ADR 0030), adjudicator's own task and supervisor queues (ADR 0040), pull client's own deliveries (ADR 0032), token pickup by maker only (ADR 0038). Batch ownership is not defined (see V8.2.2). |
 | V8.1.2 | Documented field-level read and write rules | Met | Masking of government_id, financial, contact values for every role; reveal one value only with document.view, audited; keyers see only their field's crop and write only their task's field (ADRs 0027, 0030, 0040; plan §5.11). |
 | V8.2.1 | Function-level access needs explicit permission | Met | Every route declares one requirement, checked at startup (api/security.py); generated tests per route and role, 401 without principal (backend/tests/api/test_authorization.py); content invariant (test_system_admins_and_auditors_never_reach_document_content). |
-| V8.2.2 | Data-specific access restricted (IDOR, BOLA) | Partial | Holder checks on tasks and crops (test_skip_and_wrong_crop, test_an_adjudicator_gets_document_mode_for_their_task), pull per client (test_a_client_sees_only_its_own_deliveries). Gap: batch routes check tenant only; any uploader can read, add files to or submit another's batch. |
+| V8.2.2 | Data-specific access restricted (IDOR, BOLA) | Met | Holder checks on tasks and crops (test_skip_and_wrong_crop, test_an_adjudicator_gets_document_mode_for_their_task); batches only for their creator, 404 for another uploader of the tenant, person or API client (`test_a_batch_belongs_to_its_creator`; fixed in step 20c). |
 | V8.2.3 | Field-level access restricted (BOPLA) | Met | Explicit Pydantic response models; values masked by class until an audited reveal (test_supervisors_see_the_document_masked, test_reveal_shows_one_value_and_is_audited); corrections only to one's own key (test_only_your_own_key_and_never_a_required_mark). |
 | V8.3.1 | Authorization enforced server-side, not in the client | Met | Enforced in the `_Requirement` dependency, object checks in services and forced RLS; the SPA's permission list is only for display (SessionInfo in api/auth.py). |
 | V8.4.1 | Cross-tenant controls in a multi-tenant app | Met | Forced RLS on every tenant table (test_every_tenant_scoped_table_has_forced_rls), tenant-keyed storage (test_tenants_are_isolated), tenant bound in cookie and token (test_a_cookie_moved_to_another_tenant_finds_nothing), CROSS_TENANT_CASES required per ID route (test_routes_with_object_ids_have_cross_tenant_cases). |
@@ -373,7 +373,7 @@ The only self-contained tokens the app accepts are OIDC ID tokens. Sessions and 
 | V12.1.3 | mTLS client certificates validated before identity use | N/A | No inbound mTLS: users authenticate by OIDC session, machines by bearer tokens (ADR 0026, 0038). Webhook mTLS is outbound only, the receiver validates. |
 | V12.2.1 | TLS for all external HTTP, no insecure fallback | Met | nginx listens only on 8443 with ssl, no plain listener; HSTS in security-headers.conf. deploy/compose/stack-test.sh checks plain HTTP on the TLS port is refused. |
 | V12.2.2 | External services use publicly trusted certificates | Installation | On-premise app inside the bank network: the bank replaces web.crt and web.key with a certificate from its own trusted CA (deploy/compose/init_secrets.py docstring). |
-| V12.3.1 | Encrypted protocols for all inbound and outbound connections | Partial | DB TLS required and refused off in prod (core/db.py, test_tls_cannot_be_disabled_in_production); S3, IdP, webhooks HTTPS only. Gaps: API serves plain HTTP when api.tls_cert_file is unset, even in prod; metrics endpoints are plain HTTP. |
+| V12.3.1 | Encrypted protocols for all inbound and outbound connections | Met | DB TLS required and refused off in production (test_tls_cannot_be_disabled_in_production); S3, IdP and webhooks HTTPS only; production refuses the API on plain HTTP off loopback (`test_production_refuses_plain_http_off_loopback`; fixed in step 20c). Metrics stay on loopback inside each container. |
 | V12.3.2 | TLS clients validate server certificates | Met | DB verifies cert and host (test_tls_require_verifies_certificate_and_host_name); nginx proxy_ssl_verify on; OIDC CERT_REQUIRED; webhook test_a_certificate_from_another_authority_is_refused; probe test_https_refuses_another_certificate; S3 needs ca_file. |
 | V12.3.3 | TLS between internal HTTP services, no fallback | Partial | nginx to API is verified TLS in compose.yaml and api-tls.conf. Code still allows plain HTTP for the API with no production refusal (api/main.py, ApiSettings), and Prometheus endpoints (9464, 9465) are plain HTTP on loopback. |
 | V12.3.4 | Internal TLS trusts only specific internal CAs | Met | DB context loads only database.ca_file; nginx proxy_ssl_trusted_certificate is the internal CA; S3 requires ca_file for https; health probe pins the API certificate (core/probe.py, ADR 0033 addendum 18c). |
@@ -389,7 +389,7 @@ The only self-contained tokens the app accepts are OIDC ID tokens. Sessions and 
 | V13.2.4 | Allowlist of external resources the app may reach | Met | export.webhook_allowed_hosts checked at proposal and delivery (test_hosts_must_be_allowlisted_at_delivery_too); one configured IdP and S3 endpoint; folders confined under watch_root and drop_root; data network internal; decoder has no network. |
 | V13.2.5 | Server configured with allowlist for outbound requests | Met | nginx proxies only to the api upstream; app outbound calls limited to configured IdP, S3 endpoint and allowlisted webhook hosts, proxies ignored (export/webhook.py, api/oidc/transport.py, core/config.py). |
 | V13.3.1 | Secrets management solution; no secrets in code or builds | Partial | File-mounted secrets read by core/secrets.py (ADR 0009); gitleaks over full history in CI; .dockerignore allowlist. No vault or KMS provider implemented yet, rotation runbook is Phase 3. |
-| V13.3.2 | Least-privilege access to secrets | Partial | Each container gets listed secrets only (compose.yaml). But api and worker are given db_migrator_password (schema owner) although only ocricr-admin and migrations use it. |
+| V13.3.2 | Least-privilege access to secrets | Met | Each container gets only its listed secrets (deploy/compose/compose.yaml); the schema owner login only in migrate and partitions, checked inside the running api and worker by deploy/compose/stack-test.sh (fixed in step 20c). |
 | V13.4.1 | No source control metadata in deployments | Met | .dockerignore excludes everything but listed sources; images copy only the venv, package and migrations (deploy/images/Dockerfile); nginx root is the built dist only. |
 | V13.4.2 | Debug modes disabled in production | Met | Environment defaults to prod (test_defaults_are_production_safe); docs only in dev; strict log mode off in prod; local decoder and plain-HTTP IdP refused in prod (worker/wiring.py, core/config.py). |
 | V13.4.3 | No directory listings | Met | nginx has no autoindex (off by default); try_files falls back to index.html and missing assets return 404 (smoke_web.py). |
@@ -466,7 +466,7 @@ The only self-contained tokens the app accepts are OIDC ID tokens. Sessions and 
 | ID | Status | Gap |
 |---|---|---|
 | V2.2.3 | Partial | Cross-field rules run, but only as warnings that the operator confirms (human decision 2026-11-28). Documents with failed rules still reach verified (ADR 0030; `test_cross_field_rules_end_as_warnings`). Hard rules from the bank are deferred to Phase 2. |
-| V2.4.1 | Partial | Present: per-principal and per-address rate limits, upload limits, pending-pages quota, page-size cap, 5 s query timeout (ADRs 0037, 0038). Gap: FastAPI parses JSON bodies before authentication runs, and nginx allows 500 MB on every /api/ route. Limits are also per node. |
+| V2.4.1 | Partial | Rate limits per principal and address, upload limits, pending-pages quota, page-size cap, 5 s query timeout (ADRs 0037, 0038); request bodies capped at 1 MB before anything parses them, in nginx and in the API (`test_large_bodies_are_refused_before_anything_parses_them`, deploy/images/smoke_web.py; fixed in step 20c). Gap: rate limits are per node (shared store at Tier M). |
 | V3.4.1 | Partial | `max-age=31536000` is sent for SPA and /api/ (`deploy/web/security-headers.conf`, `deploy/web/nginx.conf`). Missing: includeSubDomains (L2), and HSTS on `/healthz`, `/readyz` and `/nginx-health`. |
 | V3.4.3 | Partial | The SPA policy has `script-src 'self'`, `object-src 'none'` and `base-uri 'none'`, and is checked by `frontend/src/security/csp.test.ts` and `deploy/images/smoke_web.py`. The API policy, including the HTML callback page, lacks base-uri 'none' and an explicit object-src. nginx-generated errors carry no CSP. |
 | V3.4.4 | Partial | Sent by the SPA locations and the API middleware (test `test_health_is_public_and_carries_security_headers`). Missing on `/nginx-health` and on errors nginx generates in `/api/` (413, 502, 504), which get only HSTS. |
@@ -476,7 +476,6 @@ The only self-contained tokens the app accepts are OIDC ID tokens. Sessions and 
 | V5.4.3 | Not met | No antivirus scanning anywhere. Mitigation only: originals are never served back; users get freshly re-encoded PNG pixels from the sandboxed decoder (ADR 0022). |
 | V6.1.1 | Partial | ADR 0026 documents per-address limits on sign-in routes; ADR 0038 documents 256-bit API tokens. Missing: a document stating what the IdP must do (brute force, lockout without abuse); failed bearer-token attempts are not rate limited. |
 | V6.1.3 | Partial | Session sign-in (ADR 0026), API client tokens (ADR 0038, one credential per request), public probes and sign-in routes (ADR 0037) are documented, but in separate ADRs; no single inventory with strength per pathway, including the installer CLI. |
-| V6.8.4 | Partial | acr or amr checked on every sign-in; sensitive actions need fresh auth_time with max_age (test_reauthentication_needs_a_fresh_sign_in). Gap: an initial sign-in without auth_time is treated as authenticated now, instead of as stale. |
 | V7.1.2 | Not met | Nothing documents it. Code allows unlimited parallel sessions per user across browsers. A new sign-in replaces only the same browser's session (api/auth.py callback). |
 | V7.1.3 | Partial | ADR 0026 documents the IdP, prompt=login with max_age re-auth, and the IdP end-session URL on logout. It does not say how IdP SSO lifetime relates to app sessions, or what happens when the IdP session or account ends. |
 | V7.2.4 | Partial | Sign-in creates a new session and revokes the browser's previous one (test_signing_in_again_replaces_the_browsers_old_session). Re-authentication keeps the same session secret and only updates auth_time; test_reauthentication_refreshes_auth_time asserts this. |
@@ -485,19 +484,16 @@ The only self-contained tokens the app accepts are OIDC ID tokens. Sessions and 
 | V7.4.5 | Not met | No admin route or ocricr-admin command revokes sessions (backend/src/ocricr/admin/cli.py, api routes). Only the user's own logout and the timeouts end sessions. |
 | V7.5.2 | Not met | GET /auth/session shows only the current session. There is no list of a user's sessions and no way to revoke others. |
 | V7.6.1 | Partial | App lifetimes are enforced and tested. A normal sign-in sends no max_age, so after the 10 h limit the IdP's SSO session may sign the user in silently. The bank IdP must cap SSO lifetime (dev realm.json uses 900 s / 36000 s). |
-| V8.2.2 | Partial | Holder checks on tasks and crops (test_skip_and_wrong_crop, test_an_adjudicator_gets_document_mode_for_their_task), pull per client (test_a_client_sees_only_its_own_deliveries). Gap: batch routes check tenant only; any uploader can read, add files to or submit another's batch. |
 | V11.1.1 | Partial | ADRs 0009, 0021, 0032 and 0038 document the key hierarchy, sources, DEK and KEK rotation and single pickup of secrets. There is no policy aligned with NIST SP 800-57 covering cryptoperiods, compromise, destruction or backup; the rotation runbook is deferred to Phase 3. |
 | V11.1.2 | Not met | No inventory document exists. The facts are spread across ADRs, code and deploy/compose/init_secrets.py, with no single list of keys, permitted uses or certificates. |
 | V11.2.2 | Partial | Versioned formats (OCV1, OCE1 magic, webhook v1=), DEK rotation, KEK ring and the KeyEncryptionKey plugin exist. Algorithms are fixed in code, and there is no re-wrap or re-encrypt tool (ADR 0021: Phase 3). |
 | V11.2.3 | Partial | AES-256-GCM, HMAC-SHA256 with 256-bit keys and ECDSA P-256 internal certificates meet it. ID-token RSA keys from the IdP are not size-checked, so 2048-bit RSA (112-bit) is accepted. TLS defaults allow 112-bit too. |
 | V11.3.2 | Partial | Data at rest uses AES-256-GCM only, and the nginx listener allows only GCM and ChaCha20 suites (deploy/web/nginx.conf). Uvicorn, PostgreSQL and outbound client TLS keep library default cipher lists, which allow TLS 1.2 CBC suites. |
 | V12.1.2 | Partial | nginx edge limits to ECDHE AEAD suites. PostgreSQL keeps its default ssl_ciphers (includes MEDIUM, 3DES) and the API's uvicorn TLS uses Python defaults (CBC-SHA256 suites); TLS 1.3 is negotiated in practice. |
-| V12.3.1 | Partial | DB TLS required and refused off in prod (core/db.py, test_tls_cannot_be_disabled_in_production); S3, IdP, webhooks HTTPS only. Gaps: API serves plain HTTP when api.tls_cert_file is unset, even in prod; metrics endpoints are plain HTTP. |
 | V12.3.3 | Partial | nginx to API is verified TLS in compose.yaml and api-tls.conf. Code still allows plain HTTP for the API with no production refusal (api/main.py, ApiSettings), and Prometheus endpoints (9464, 9465) are plain HTTP on loopback. |
 | V13.1.1 | Partial | Flows in docs/plans/phase-1.md 4.1 and docs/security/threat-model.md 1; webhook URLs limited by installation allowlist (ADR 0032). No single inventory with ports and protocols (metrics, S3, log stream, OTLP, shares). |
 | V13.2.1 | Partial | Separate DB login roles with SCRAM over TLS (init-roles.sh, pg_hba.conf). But DB auth uses static passwords, api and worker share one login, and the decoder socket relies on volume access only. |
 | V13.3.1 | Partial | File-mounted secrets read by core/secrets.py (ADR 0009); gitleaks over full history in CI; .dockerignore allowlist. No vault or KMS provider implemented yet, rotation runbook is Phase 3. |
-| V13.3.2 | Partial | Each container gets listed secrets only (compose.yaml). But api and worker are given db_migrator_password (schema owner) although only ocricr-admin and migrations use it. |
 | V14.1.1 | Partial | PiiClass per field (core/schemas/formdef.py, ADR 0006); assets table in threat-model.md 2. Missing: one inventory covering all sensitive data (session secrets, API tokens, webhook secrets, file names) and regulatory mapping (Phase 3). |
 | V14.1.2 | Partial | Encryption (ADR 0021), masking by class (ADR 0027, core/masking.py), logging (ADR 0012) documented. Retention per class not defined (T53 planned), nor access controls for logs. |
 | V14.2.4 | Partial | Envelope encryption (ADR 0021, test_crypto.py), masking and audited reveal (test_document_mode.py), safe logging (test_pii_canary.py). Retention and verifiable purge are not implemented (Phase 3). |

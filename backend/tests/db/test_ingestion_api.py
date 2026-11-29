@@ -312,8 +312,9 @@ def test_upload_rate_limit_per_principal(
     batch = operator.post("/api/v1/batches", json={}).json()
     url = f"/api/v1/batches/{batch['id']}/files"
     assert [operator.post(url, content=PDF).status_code for _ in range(3)] == [201, 201, 429]
-    colleague = env.as_(env.bob, Role.OPERATOR)
-    assert colleague.post(url, content=PDF).status_code == 201
+    colleague = env.as_(env.bob, Role.OPERATOR)  # their own limit, in their own batch
+    theirs = colleague.post("/api/v1/batches", json={}).json()
+    assert colleague.post(f"/api/v1/batches/{theirs['id']}/files", content=PDF).status_code == 201
 
 
 def test_roles_without_upload_permission_are_refused(env: Env) -> None:
@@ -382,3 +383,25 @@ def test_another_tenant_sees_and_decides_nothing(
         assert (response.status_code, response.json()["code"]) == (404, "not_found"), path
     detail = env.as_(env.alice, Role.OPERATOR).get(f"/api/v1/batches/{batch['id']}").json()
     assert (detail["status"], detail["uploads"]) == ("open", [])
+
+
+def test_a_batch_belongs_to_its_creator(env: Env) -> None:
+    """ASVS V8.2.2 (internal review, finding 1): another uploader of the same tenant, person or API
+    client, finds nobody else's batch: not to read, not to add a file, not to submit."""
+    alice = env.as_(env.alice, Role.OPERATOR)
+    batch = alice.post("/api/v1/batches", json={}).json()["id"]
+    assert alice.post(f"/api/v1/batches/{batch}/files", content=PDF).status_code == 201
+    _, token = env.new_client()
+    for request in (
+        lambda: env.as_(env.bob, Role.OPERATOR).get(f"/api/v1/batches/{batch}"),
+        lambda: env.as_(env.bob, Role.OPERATOR).post(f"/api/v1/batches/{batch}/files", content=PDF),
+        lambda: env.as_(env.bob, Role.OPERATOR).post(f"/api/v1/batches/{batch}/submit"),
+        lambda: env.machine(token, "GET", f"/api/v1/batches/{batch}"),
+        lambda: env.machine(token, "POST", f"/api/v1/batches/{batch}/files", content=PDF),
+        lambda: env.machine(token, "POST", f"/api/v1/batches/{batch}/submit"),
+    ):
+        refused = request()
+        assert (refused.status_code, refused.json()["code"]) == (404, "not_found")
+    mine = env.as_(env.alice, Role.OPERATOR)
+    assert len(mine.get(f"/api/v1/batches/{batch}").json()["uploads"]) == 1  # nothing added
+    assert mine.post(f"/api/v1/batches/{batch}/submit").json()["status"] == "submitted"

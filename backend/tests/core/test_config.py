@@ -47,3 +47,31 @@ def test_settings_are_immutable() -> None:
     settings = load_settings()
     with pytest.raises(ValidationError):
         settings.environment = Environment.DEV  # type: ignore[misc]
+
+
+@pytest.mark.parametrize(
+    ("address", "tls", "ok"),
+    [
+        ("127.0.0.1", False, True),  # behind nginx on the same host
+        ("::1", False, True),
+        ("localhost", False, True),
+        ("0.0.0.0", False, False),  # noqa: S104 - the refusal under test (Tier S's address)
+        ("10.1.2.3", False, False),
+        ("0.0.0.0", True, True),  # noqa: S104
+    ],
+)
+def test_production_refuses_plain_http_off_loopback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: object, address: str, tls: bool, ok: bool
+) -> None:
+    """ASVS V12.3.1 (internal review, finding 6)."""
+    monkeypatch.setenv("OCRICR_API__ADDRESS", address)
+    if tls:
+        monkeypatch.setenv("OCRICR_API__TLS_CERT_FILE", "/run/secrets/api.crt")
+        monkeypatch.setenv("OCRICR_API__TLS_KEY_FILE", "/run/secrets/api.key")
+    if ok:
+        assert load_settings().api.address == address
+    else:
+        with pytest.raises(ValidationError, match="plain HTTP"):
+            load_settings()
+    monkeypatch.setenv("OCRICR_ENVIRONMENT", "dev")
+    assert load_settings().api.address == address  # development may do as it likes

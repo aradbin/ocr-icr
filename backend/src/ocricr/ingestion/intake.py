@@ -82,6 +82,12 @@ class BatchStatus(StrEnum):
     SUBMITTED = "submitted"
 
 
+def _owned(owner: EntityId | None) -> tuple[Any, ...]:
+    """The extra condition that limits a batch to its creator (people and API clients see only
+    their own batches; the system channels pass no owner)."""
+    return () if owner is None else (ingestion_batches.c.created_by == str(owner),)
+
+
 @dataclass(frozen=True, slots=True)
 class BatchView:
     batch_id: BatchId
@@ -215,38 +221,44 @@ class Intake:
         tenant: TenantId,
         batch_id: BatchId,
         on_submitted: Callable[[Connection], None] | None = None,
+        *,
+        owner: EntityId | None = None,
     ) -> BatchView:
         """Close the batch: every file of it has been sent. ``on_submitted`` runs in the same
-        transaction (for the audit event)."""
+        transaction (for the audit event). With ``owner``, only that creator's batch is found."""
         with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
             row = conn.execute(
                 update(ingestion_batches)
                 .where(
                     ingestion_batches.c.id == batch_id,
                     ingestion_batches.c.status == BatchStatus.OPEN.value,
+                    *_owned(owner),
                 )
                 .values(status=BatchStatus.SUBMITTED.value, submitted_at=self.clock.now())
                 .returning(ingestion_batches)
             ).one_or_none()
             if row is None:
-                self._batch_row(conn, batch_id)  # not found, or:
+                self._batch_row(conn, batch_id, owner)  # not found, or:
                 raise BatchClosedError("batch already submitted")
             if on_submitted is not None:
                 on_submitted(conn)
         return _batch_view(row)
 
     @staticmethod
-    def _batch_row(conn: Connection, batch_id: BatchId) -> Any:
+    def _batch_row(conn: Connection, batch_id: BatchId, owner: EntityId | None = None) -> Any:
         row = conn.execute(
-            select(ingestion_batches).where(ingestion_batches.c.id == batch_id)
+            select(ingestion_batches).where(ingestion_batches.c.id == batch_id, *_owned(owner))
         ).one_or_none()
         if row is None:
             raise BatchNotFoundError("batch not found")
         return row
 
-    def batch(self, tenant: TenantId, batch_id: BatchId) -> tuple[BatchView, list[UploadView]]:
+    def batch(
+        self, tenant: TenantId, batch_id: BatchId, *, owner: EntityId | None = None
+    ) -> tuple[BatchView, list[UploadView]]:
+        """With ``owner``, another creator's batch is not found (ASVS V8.2.2)."""
         with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
-            row = self._batch_row(conn, batch_id)
+            row = self._batch_row(conn, batch_id, owner)
             uploads = conn.execute(
                 select(ingestion_uploads)
                 .where(ingestion_uploads.c.batch_id == batch_id)
@@ -276,12 +288,14 @@ class Intake:
         original_name: str | None = None,
         on_received: Callable[[Connection, UploadId], None] | None = None,
         source_ref: str | None = None,
+        owner: EntityId | None = None,
     ) -> UploadId:
         """Store one file and queue its intake. Too-large files are rejected while streaming.
-        Raises ``BatchNotFoundError`` or ``BatchClosedError`` before reading anything.
-        ``on_received`` runs in the transaction that records the upload (for the audit event)."""
+        Raises ``BatchNotFoundError`` (also for another creator's batch, with ``owner``) or
+        ``BatchClosedError`` before reading anything. ``on_received`` runs in the transaction
+        that records the upload (for the audit event)."""
         with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
-            if self._batch_row(conn, batch_id).status != BatchStatus.OPEN.value:
+            if self._batch_row(conn, batch_id, owner).status != BatchStatus.OPEN.value:
                 raise BatchClosedError("batch already submitted")
         upload_id = UploadId.new(self.clock)
         key = original_key(upload_id)

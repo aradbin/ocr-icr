@@ -63,7 +63,7 @@ services:
   worker:
     environment:
       <<: *s3-settings
-    secrets: [db_app_password, db_migrator_password, kek, ca.crt, s3_access_key, s3_secret_key]
+    secrets: [db_app_password, kek, ca.crt, s3_access_key, s3_secret_key]
     depends_on:
       s3-bucket: {condition: service_completed_successfully}
 
@@ -71,7 +71,7 @@ services:
     environment:
       <<: *s3-settings
     secrets:
-      [db_app_password, db_migrator_password, kek, ca.crt, api.crt, api.key, oidc_client_secret,
+      [db_app_password, kek, ca.crt, api.crt, api.key, oidc_client_secret,
        s3_access_key, s3_secret_key]
     depends_on:
       s3-bucket: {condition: service_completed_successfully}

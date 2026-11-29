@@ -8,11 +8,12 @@ request ID and headers would be lost.
 
 from __future__ import annotations
 
+import re
 import time
 from typing import Final
 
 from prometheus_client import CollectorRegistry, Histogram
-from starlette.datastructures import MutableHeaders
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ocricr.api.problems import problem_response
@@ -106,3 +107,58 @@ class RequestContext:
                     status=status,
                     duration_ms=round(seconds * 1000, 1),
                 )
+
+
+BODY_LIMIT: Final = 1024 * 1024
+"""Largest request body of any route but the two that stream files (ASVS V2.4.1, review finding
+4). FastAPI reads and parses a JSON body before the route's authentication dependency runs, so
+without this an unauthenticated client could make the API hold a large body."""
+OWN_LIMITS: Final = (
+    re.compile(r"^/api/v1/batches/[^/]+/files$"),  # streamed, capped by the intake limits
+    re.compile(r"^/api/v1/forms$"),  # read raw, capped at MAX_BUNDLE_BYTES
+)
+
+
+class BodyLimit:
+    """Buffers at most ``limit`` bytes of a request body before the app sees any of it; a larger
+    body, declared or streamed, is refused with 413 ``content_too_large``."""
+
+    def __init__(self, app: ASGIApp, limit: int = BODY_LIMIT) -> None:
+        self.app, self.limit = app, limit
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        path = scope.get("path", "")
+        if scope["type"] != "http" or any(p.match(path) for p in OWN_LIMITS):
+            await self.app(scope, receive, send)
+            return
+        declared = Headers(scope=scope).get("content-length")
+        if declared is not None and declared.isdigit() and int(declared) > self.limit:
+            await self._refuse(scope, receive, send)
+            return
+        chunks: list[bytes] = []
+        size, more = 0, True
+        while more:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            size += len(chunk)
+            if size > self.limit:
+                await self._refuse(scope, receive, send)
+                return
+            chunks.append(chunk)
+            more = message.get("more_body", False)
+        body, replayed = b"".join(chunks), False
+
+        async def replay() -> Message:
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay, send)
+
+    @staticmethod
+    async def _refuse(scope: Scope, receive: Receive, send: Send) -> None:
+        await problem_response(413, "content_too_large")(scope, receive, send)

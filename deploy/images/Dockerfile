@@ -159,6 +159,7 @@ COPY --from=frontend /src/frontend/dist /srv/www
 COPY deploy/web/nginx.conf /etc/nginx/nginx.conf
 COPY deploy/web/security-headers.conf /etc/nginx/security-headers.conf
 COPY deploy/web/api-tls.conf /etc/nginx/api-tls.conf
+COPY deploy/web/api-proxy.conf /etc/nginx/api-proxy.conf
 USER 65532:65532
 EXPOSE 8443
 ENTRYPOINT ["/usr/sbin/nginx"]

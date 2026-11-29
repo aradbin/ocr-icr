@@ -63,6 +63,12 @@ for service in postgres decoder worker api web; do
   [[ "$(docker inspect --format '{{json .HostConfig.CapAdd}}' "${id}")" == null ]] \
     || fail "${service}: capabilities added"
 done
+# The schema owner's password is only where the schema changes (ASVS V13.3.2).
+for service in api worker; do
+  has="$("${compose[@]}" exec -T "${service}" /opt/venv/bin/python -c \
+    'import os; print(os.path.exists("/run/secrets/db_migrator_password"), bool([k for k in os.environ if "MIGRATION" in k]))')"
+  [[ "${has}" == "False False" ]] || fail "${service} holds the migration login: ${has}"
+done
 published="$(docker ps --filter "label=com.docker.compose.project=ocricr" --format '{{.Names}} {{.Ports}}' | grep -- '->' || true)"
 [[ "$(echo "${published}" | wc -l)" == 1 && "${published}" == *web* ]] || fail "published ports: ${published}"
 

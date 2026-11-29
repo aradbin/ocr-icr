@@ -7,6 +7,7 @@ Settings come from the environment only: no ``.env`` file is read implicitly.
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from enum import StrEnum
 from pathlib import Path
@@ -268,6 +269,19 @@ class Settings(BaseSettings):
     """Unset: no sign-in (protected routes answer 401). Required for a usable installation."""
 
     @model_validator(mode="after")
+    def _production_api_tls(self) -> Self:
+        """Production serves the API over plain HTTP only on loopback, behind a proxy on the same
+        host; on any other address it needs its TLS certificate (ASVS V12.3.1, review finding 6)."""
+        api = self.api
+        plain = api.tls_cert_file is None
+        if self.environment is Environment.PROD and plain and not _loopback(api.address):
+            raise ValueError(
+                "production refuses plain HTTP on a non-loopback address: "
+                "set api.tls_cert_file and api.tls_key_file"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _production_sign_in(self) -> Self:
         if self.environment is Environment.PROD and self.oidc is not None:
             oidc = self.oidc
@@ -287,6 +301,15 @@ class Settings(BaseSettings):
         if self.logging.strict is not None:
             return self.logging.strict
         return self.environment is not Environment.PROD
+
+
+def _loopback(address: str) -> bool:
+    if address == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(address).is_loopback
+    except ValueError:
+        return False
 
 
 def load_settings() -> Settings:
