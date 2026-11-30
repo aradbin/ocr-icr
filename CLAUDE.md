@@ -6,10 +6,13 @@ agencies. Scanned paper forms → validated structured data, with human verifica
 - **Strategic plan (source of truth):** `docs/BUILD_PLAN.md`. Section 2 lists fixed decisions: do not reopen
   them without human approval.
 - **Current phase:** Phase 1 (human-first capture loop). Plan: `docs/plans/phase-1.md`, status
-  **approved 2026-11-24**; **Phase 1a (synthetic data, cloud sessions) complete (steps 1–20, 2026-11-29)**;
-  Phase 1b (bank staging, real forms, steps 21–23) waits on the pilot bank. Phase 0 (`docs/plans/phase-0.md`): 0a complete, 0b waits
-  on the pilot bank; it closes in parallel with 1b. Do not write product code for a phase before its plan
-  is approved. Update this line when the phase or plan status changes.
+  **approved 2026-11-24**; **Phase 1a (synthetic data, cloud sessions) complete (steps 1–20, 2026-11-29)**.
+  **Strategy changed 2026-11-30 (BUILD_PLAN v3, ADR 0042): no pilot bank before an RFP.** Phase 0b
+  (`docs/plans/phase-0.md` steps 14–17) and Phase 1b (steps 21–23) now run on our own handwriting
+  collection (`docs/data/handwriting-collection.md`), reference server and hired operators. The revised
+  steps, the protocol, the consent form and `docs/security/data-handling.md` §12 are **drafts awaiting
+  approval**. Collected data is handled like real data and stays out of cloud sessions (BUILD_PLAN §11 question 9). Do not write product
+  code for a phase before its plan is approved. Update this line when the phase or plan status changes.
 
 ## Hard rules (never break these)
 

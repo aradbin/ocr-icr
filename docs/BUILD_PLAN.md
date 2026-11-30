@@ -1,9 +1,11 @@
-# OCR/ICR Document Capture Platform — High-Level Build Plan (v2)
+# OCR/ICR Document Capture Platform — High-Level Build Plan (v3)
 
 > **Audience:** the coding agent (and engineers) building this product.
 > **Nature of this document:** strategic and phase-level. Section 2 lists **decisions already made** — do not reopen them without human approval. Everything else (low-level design, library versions, model choices) is the agent's job to research and plan, following the rules in Section 1.
 
 **v2 changes:** added fixed decisions (Section 2), non-goals, a dedicated security section with per-phase gates (Section 5), performance budgets and optimization rules (Section 6), document/field lifecycle, capture standard, release and support policy, and agent workflow rules. Phases reordered so the bank pilot comes before the automated learning loop. MinIO and Redis removed from the stack due to maintenance/licensing changes.
+
+**v3 changes (2026-11-30, ADR 0042):** no pilot bank before an RFP. Banks buy through an RFP once a product is proven, so the product becomes market- and production-ready on **data and infrastructure we control**: our own handwriting collection on public blank bank forms, our own reference server, our own hired operators. Phase 0 and Phase 1 exits are measured there (§7). Phase 3 splits into **3a market readiness** and **3b first customer go-live**. Fast onboarding of a new form moves forward from Phase 5, and the Bangla UI from Phase 6, into 3a. New §0.2.
 
 ---
 
@@ -11,8 +13,8 @@
 
 - **What we are building:** an on-premise OCR (printed text) + ICR (handwritten text) data-capture platform that turns scanned paper forms into validated, structured data, with a human verification loop.
 - **Customers:** Bangladeshi banks first, then Bangladeshi government agencies.
-- **First use case (MVP):** one bank's **account opening form (AOF)**, **English only**, scanned on flatbed/ADF scanners.
-- **MVP = Phases 0–3** (ends with a live pilot at one bank).
+- **First use case (MVP):** Bangladeshi banks' **account opening forms (AOF)**, **English only**, scanned on flatbed/ADF scanners. We start from the public blank forms of several banks and the BFIU uniform account opening form, if the current BFIU circular confirms it (§0.2).
+- **MVP = Phases 0–3** (ends market-ready in 3a, then live at the first customer in 3b).
 - **Planned growth directions:** more forms per bank → more banks → KYC/identity documents and other bank forms → **Bangla (printed, then handwritten)** → government documents with variable layouts and large back-file digitization.
 - **Design goal:** start small, but every early decision must keep all those directions open. New document types and languages are *added*, not *re-architected*.
 
@@ -23,7 +25,18 @@
 - Bangla recognition (Bangla fields are detected and routed to humans).
 - Variable-layout or unstructured documents.
 - Cloud/SaaS hosting.
-- A no-code form designer (an internal tool for engineers is enough for the pilot).
+- A no-code form designer (an internal tool for engineers is enough for the MVP; Phase 3a makes onboarding a new form fast enough for a proof of concept).
+
+### 0.2 Go-to-market assumption (v3)
+- **No bank shares customer forms before it has seen the product work.** A bank publishes an RFP, evaluates bidders, often with a demonstration or proof of concept (PoC) on its own forms, and awards a contract. We must be ready for that before any bank engages.
+- **Evidence therefore comes from what we control:**
+  - a **handwriting collection** (`docs/data/handwriting-collection.md`): consenting, paid volunteers hand-fill public blank bank forms with fictional identities, scanned under bank-like conditions;
+  - our **reference server** to the Tier S spec;
+  - **hired operators** using the product;
+  - an **independent penetration test** and the Bangladesh Bank ICT Guideline mapping.
+- **Honesty rule:** every accuracy, automation or handling-time figure says which data it was measured on. Figures from collected data are never presented as a bank's production results.
+- **The PoC is the first contact with a bank's real forms.** It runs on the bank's premises, on our server or theirs, and their data never leaves the building (rule 6). The product must onboard an unseen form and show results within days.
+- **Alongside:** smaller institutions (non-bank financial institutions, microfinance institutions, insurers) as possible first customers and references; partners such as system integrators or scanner vendors already selling to banks.
 
 ---
 
@@ -81,16 +94,16 @@ These are product and architecture decisions, not research questions. They exist
 - **Document states:** `received → preprocessed → classified → extracted → in_review → verified → exported` plus `rejected` (unreadable/unsupported, with reason) and `failed` (system error, retryable). Every transition is logged.
 - **Field states:** `extracted → auto_accepted | needs_review → reviewed (| double_reviewed) → final`. Every final value records who or what produced it.
 
-### 2.6 Provisional quality targets (to be confirmed with the pilot bank)
+### 2.6 Provisional quality targets (measured on our collected golden set; confirmed with the first customer)
 | Target | Provisional value |
 |---|---|
 | Accuracy of auto-accepted **critical** fields (NID, account type, mobile, DOB, nominee details, amounts) | ≥ 99.5% |
 | Accuracy of auto-accepted non-critical fields | ≥ 98% |
 | Final accuracy after human review | ≥ 99.9% |
-| Field automation rate at pilot go-live | ≥ 50% (grows with the learning loop) |
-| Operator handling time | at least 40% lower than the bank's current manual baseline |
+| Field automation rate at first go-live | ≥ 50% (grows with the learning loop) |
+| Operator handling time | at least 40% lower than the manual baseline: our own timed manual keying of collected forms until a customer measures theirs |
 
-For reference, the market leader Hyperscience claims over 80% automation at over 98% accuracy on day one. We should not promise that at the pilot.
+For reference, the market leader Hyperscience claims over 80% automation at over 98% accuracy on day one. We should not promise that in an RFP or a PoC.
 
 ### 2.7 Release and support policy
 - Semantic versioning for the platform, Form Definitions, models and the API.
@@ -204,7 +217,8 @@ Strike-throughs and overwritten characters; writing outside boxes; ticks vs cros
 | 0 | Threat model (STRIDE) written; CI security scans blocking; secrets management in place; data-handling procedure approved |
 | 1 | AuthN/AuthZ, audit log, file-safety checks and encryption implemented and tested; internal security review |
 | 2 | Model artifact signing and verification; PII-free logging verified by automated tests |
-| 3 | **Third-party penetration test** and remediation; BB ICT Guideline control mapping complete; DR and backup encryption tested; bank security sign-off |
+| 3a | **Third-party penetration test** and remediation; BB ICT Guideline control mapping complete; DR and backup encryption tested; security documentation pack ready for a bank's review |
+| 3b | Bank security sign-off at the first customer |
 | 4 | Training-data lineage, consent flags and deletion workflow verified |
 | 5–7 | Threat model updated for each new document type, deployment tier and model type |
 
@@ -214,7 +228,7 @@ Strike-throughs and overwritten characters; writing outside boxes; ticks vs cros
 
 Optimization is not a later phase: **budgets are set and measured from Phase 1**, and tuning happens whenever a budget is missed. Don't optimize without measurements.
 
-### 6.1 Provisional performance budgets (Tier S reference hardware, confirmed in Phase 0)
+### 6.1 Provisional performance budgets (Tier S reference hardware: our own server to a typical bank spec, measured in Phase 0; checked again on the first customer's hardware)
 | Budget | Provisional target |
 |---|---|
 | Machine processing time per AOF (all pages, excluding human review) | p95 ≤ 30 s |
@@ -246,12 +260,12 @@ Each phase lists goal, scope, exit criteria and research. Timelines are omitted;
 - Repository structure following the module boundaries in 2.1; CI/CD with quality, security and license gates; SBOM; secret management.
 - Threat model; data-handling procedure for sample forms; anonymization/synthetic-replacement pipeline.
 - Labeling workflow: field-level transcription inside the controlled environment, with double annotation on a subset to measure label quality.
-- **Golden test set:** frozen, versioned real (anonymized) AOFs with ground truth, **split by writer/branch, not randomly**.
+- **Golden test set:** frozen, versioned, hand-filled AOFs with ground truth, **split by writer, not randomly**. v3: built from our own handwriting collection (§0.2) on public blank bank forms, in our own controlled environment. A customer's real forms form a separate, customer-specific golden set later.
 - **Evaluation harness:** one command reporting the metrics in Section 8 plus performance numbers.
 - Synthetic data generator skeleton (values rendered into blank forms with scan degradations).
-- Reference hardware defined with the bank; performance budgets confirmed.
+- Reference hardware: v3: our own server to the Tier S spec; performance budgets confirmed on it.
 
-**Exit criteria:** CI green with blocking security and license scans; golden set and labeling guide in place; baseline evaluation report; Phase 0 security gate passed; Phase 1 plan approved.
+**Exit criteria:** CI green with blocking security and license scans; golden set (from the collection) and labeling guide in place; baseline evaluation report on collected data; Phase 0 security gate passed; Phase 1 plan approved.
 
 **Agent research:** labeling tools; synthetic handwriting generation; anonymization; dataset licenses; maintained S3-compatible storage options and queue options (ADRs).
 
@@ -271,10 +285,10 @@ Each phase lists goal, scope, exit criteria and research. Timelines are omitted;
 - **Verification UI:** field crop beside input, keyboard-first, queues, per-field and per-document views, supervisor reassignment, i18n-ready strings.
 - Export: JSON/CSV + REST/webhook.
 - AuthN/AuthZ, maker-checker for config changes, tamper-evident audit log, encryption.
-- First Form Definition for the pilot AOF via an internal (engineer-facing) tool.
+- First Form Definitions (v3: the demo AOF and at least two public bank AOFs) via an internal (engineer-facing) tool.
 - Performance instrumentation per stage.
 
-**Exit criteria:** pilot operators process real forms end to end in staging; alignment success rate and handling time measured against the bank's manual baseline; Phase 1 security gate passed; performance budgets met.
+**Exit criteria (v3):** our hired operators process collected forms end to end on our reference server; alignment success rate and handling time measured, the latter against the same operators' timed manual keying; Phase 1 security gate passed; performance budgets met on the reference server.
 
 **Agent research:** robust registration for scanned forms; image quality assessment; verification UI ergonomics; form redesign recommendations for the bank.
 
@@ -282,7 +296,7 @@ Each phase lists goal, scope, exit criteria and research. Timelines are omitted;
 
 ### Phase 2 — Automation: recognition, validation, calibrated routing
 
-**Goal:** meet the provisional (then agreed) accuracy targets with the highest automation rate possible on the pilot AOF.
+**Goal:** meet the provisional (then agreed) accuracy targets with the highest automation rate possible on the supported AOFs, including one held out of training.
 
 **Scope**
 - Recognizers behind the plugin interface: checkbox/radio state; character-box fields (digits, uppercase); free handwritten English lines; printed English; **script/emptiness detector** (Bangla routed to humans).
@@ -293,28 +307,47 @@ Each phase lists goal, scope, exit criteria and research. Timelines are omitted;
 - Pre-filled values in the verification UI.
 - Signed model artifacts; model optimization for CPU within performance budgets.
 
-**Exit criteria:** on the golden set and in a shadow run on live data, critical fields meet their accuracy targets; automation, calibration error and handling time reported; no critical field auto-accepted without passing validators; Phase 2 security gate passed.
+**Exit criteria (v3):** on the collected golden set, critical fields meet their accuracy targets, including on at least one **form layout held out of training** (a PoC is always a new form); automation, calibration error and handling time reported; no critical field auto-accepted without passing validators; Phase 2 security gate passed. The shadow run on live data moves to 3b.
 
 **Agent research:** current open models for handwritten English line recognition and printed OCR suitable for CPU (as of mid-2026, the PP-OCRv6 family and TrOCR-style models are starting candidates; benchmark them against newer options); boxed-handprint character classifiers; calibration for sequence recognizers; selective prediction methods.
 
 ---
 
-### Phase 3 — Pilot readiness and go-live (end of MVP)
+### Phase 3 — Market readiness (3a) and first customer go-live (3b) (end of MVP)
 
-**Goal:** a deployable, supportable, security-approved product live at the first bank.
+**Goal:** a deployable, supportable product ready for an RFP and a PoC (3a), then live at the first customer (3b).
 
-**Scope**
-- Integration adapter for the pilot bank's core banking / onboarding system.
+**Scope 3a (no bank needed)**
+- **Generic integration:** the `Exporter` adapters (file drop, REST, webhook, pull API) plus a database-staging adapter and a documented adapter interface for core banking / onboarding systems.
+- **Identity providers banks commonly run**, tested against our installation: at least Microsoft AD FS and Entra ID over OIDC, besides Keycloak.
 - Minimal admin console: users/roles (via IdP), routing policies, accuracy targets, retention rules, all behind maker-checker.
 - Reporting: throughput, automation, accuracy (machine and per operator), backlog, SLA.
-- Tier S/M deployment: HA where the bank requires it, encrypted backups, disaster recovery with agreed RPO/RTO (provisional: RPO ≤ 15 min, RTO ≤ 4 h).
+- Tier S/M deployment: HA, encrypted backups, disaster recovery with provisional RPO ≤ 15 min, RTO ≤ 4 h, tested on our own servers.
 - Offline installer, upgrade and rollback tooling; basic offline license key and page-volume metering.
-- Penetration test and remediation; BB ICT Guideline control mapping; security documentation for the bank's review.
+- **Fast onboarding of a new form** (moved forward from Phase 5): from a blank form to a published Form Definition within an agreed time, at least by an engineer with the internal tool.
+- **Bangla UI translation** (moved forward from Phase 6).
+- **PoC kit:** a portable install on our server, a runbook for running the PoC on a bank's premises, and a report template showing per-field results on the bank's forms with no data leaving the site.
+- **RFP response pack:** security documentation, BB ICT Guideline control mapping, third-party penetration test report and remediation, architecture, compliance statements, and results on collected data, labelled as such (§0.2).
 - Operator, admin, integration and installation documentation; support runbooks; diagnostic bundle.
 
-**Exit criteria:** pilot running in the bank's environment; bank security sign-off; DR test documented; upgrade and rollback tested; quality targets met on live traffic.
+**Exit criteria 3a:**
+- installed from the offline bundle on a clean reference server;
+- DR test documented;
+- upgrade and rollback tested;
+- penetration test findings remediated;
+- **PoC rehearsal:** a public bank form never used before is onboarded within the agreed time, and per-field results are reported on collected forms of it;
+- RFP pack complete.
 
-**Agent research:** HA patterns for the chosen stack on bank infrastructure; core banking integration options common in Bangladesh; bank security review checklists.
+**Scope 3b (after contract award)**
+- The customer's core banking adapter.
+- The customer's IdP.
+- A customer golden set from their real forms, inside their environment.
+- A shadow run on live traffic.
+- Their volumes and hardware.
+
+**Exit criteria 3b:** running in the customer's environment; customer security sign-off; quality targets met on live traffic.
+
+**Agent research:** HA patterns for the chosen stack on bank infrastructure; core banking systems and integration methods common in Bangladesh; bank RFP and security review checklists; how Bangladeshi bank tenders run technical evaluation and PoCs.
 
 ---
 
@@ -341,7 +374,7 @@ Each phase lists goal, scope, exit criteria and research. Timelines are omitted;
 **Goal:** expand coverage without re-architecture.
 
 **Scope**
-- **No-code Form Definition designer** (draw regions, set types/rules, test on samples, version, publish with maker-checker).
+- **No-code Form Definition designer** (draw regions, set types/rules, test on samples, version, publish with maker-checker). Fast engineer onboarding comes first, in 3a.
 - Document classifier for mixed batches; multi-page assembly rules.
 - More fixed forms (other banks' AOFs, KYC updates, loan applications).
 - **Semi-structured / variable-layout documents** (e.g. NID card images, utility bills, trade licences) via layout-aware/neural extraction plugins.
@@ -363,7 +396,8 @@ Each phase lists goal, scope, exit criteria and research. Timelines are omitted;
 - **6b Handwritten Bangla:** constrained fields first (digits, boxed characters, dates), then free handwriting.
 - Metrics on **grapheme clusters**, not code points.
 - Bangla lexicons/master data (districts, upazilas, names); bilingual name matching (English name on form vs Bangla name on NID).
-- Bangla UI translation, Bangla input for operators.
+- Bangla input for operators (the Bangla UI translation moves to 3a). Bank RFPs already ask for Bangla and English OCR, so printed Bangla may move earlier too: decided per RFP evidence.
+- The handwriting collection (§0.2) gathers Bangla fields from the start, for 6a and 6b.
 
 **Data strategy (agent to confirm licenses):** the ICT Division-associated gold-standard Bangla OCR corpus (reported 4M+ annotated images), academic datasets (BanglaLekha, Bengali.AI and newer 2025–26 sets), synthetic rendering with OFL Bangla fonts, and production corrections from earlier phases.
 
@@ -428,7 +462,7 @@ Always report **per field type and per critical field**, never only averages.
 
 ## 10. Cross-cutting quality practices
 
-- **Testing:** unit tests per stage; golden-image regression tests for preprocessing and alignment; property-based tests for validators/normalizers; plugin contract tests; end-to-end tests on sample batches; load and soak tests before the pilot; security tests (authorization, file fuzzing of the intake path).
+- **Testing:** unit tests per stage; golden-image regression tests for preprocessing and alignment; property-based tests for validators/normalizers; plugin contract tests; end-to-end tests on sample batches; load and soak tests before a PoC or go-live; security tests (authorization, file fuzzing of the intake path).
 - **No silent failures:** every page leaves the pipeline as a result or a routed exception with a reason.
 - **Documentation:** ADRs, phase plans, OpenAPI reference, operator/admin/install guides, security docs, runbooks.
 - **Privacy by design:** synthetic fixtures only; production data never leaves the customer environment.
@@ -437,14 +471,16 @@ Always report **per field type and per critical field**, never only averages.
 
 ## 11. Open questions for the human
 
-1. Pilot bank, AOF version(s), number of sample forms, data-sharing terms (Phase 0).
-2. Confirm provisional quality targets (2.6) and the critical-field list (Phase 2).
-3. Can the bank add QR codes or redesign the form (Phase 1)?
-4. Reference hardware, OS, container platform, storage and IdP available at the bank (Phase 0).
-5. Core banking system and integration method (Phase 3).
-6. Operator team size, daily and peak volumes, RPO/RTO requirements (Phase 0, used for budgets).
-7. Commercial model (per page, per seat, license) to shape metering (Phase 3).
-8. **Where model training runs** (Phase 0 decision, affects Phases 2 and 4): training needs GPUs, but real bank data can't leave the bank. Options: (a) a GPU training server inside the bank, (b) training in your own secured lab on anonymized/synthetic data only, (c) a mix, with base models trained in your lab and fine-tuned inside the bank. The agent must not assume an answer.
+1. ~~Pilot bank, AOF version(s), number of sample forms, data-sharing terms (Phase 0).~~ v3: replaced by the handwriting collection (§0.2, ADR 0042). Open: **budget, who runs it, consent terms after legal review, and which public bank forms to start with.**
+2. Confirm provisional quality targets (2.6) and the critical-field list (Phase 2). v3: provisional on collected data; the first customer confirms them in 3b.
+3. Can the bank add QR codes or redesign the form (Phase 1)? v3: asked of the first customer; `docs/bank/form-recommendations.md` goes into the RFP pack.
+4. Reference hardware, OS, container platform, storage and IdP available at the bank (Phase 0). v3: our reference server (approved 2026-11-30); the customer's in 3b.
+5. Core banking system and integration method (Phase 3b).
+6. Operator team size, daily and peak volumes, RPO/RTO requirements. v3: assumed for 3a (provisional RPO/RTO in Phase 3), confirmed by the first customer.
+7. Commercial model (per page, per seat, license) to shape metering (Phase 3a).
+8. **Where model training runs** (affects Phases 2 and 4): training needs GPUs, but real bank data can't leave the bank. Options: (a) a GPU training server inside the bank, (b) training in your own secured lab on collected/synthetic data only, (c) a mix, with base models trained in your lab and fine-tuned inside the bank. v3: collected data makes (b) workable for base models, within the volunteers' consent. The decision for bank data is still open. The agent must not assume an answer.
+9. **May collected data ever enter cloud sessions?** Recommended: no; only aggregate reports and synthetic-replacement derivatives leave the controlled environment (`docs/security/data-handling.md` §12).
+10. **Target customers for 3a:** which banks' public forms to support first, and whether to approach smaller institutions or partners alongside (§0.2).
 
 ---
 
