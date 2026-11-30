@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Status** | **Approved v1.0** by the human on 2026-11-24 with the recommended defaults below. Items marked **[TO FILL]** need names or details from the pilot bank before any real form is received. |
+| **Status** | **Approved v1.0** by the human on 2026-11-24 with the recommended defaults below. Items marked **[TO FILL]** need names or details from the bank before any real bank form is received. **Draft amendment v1.1 (2026-11-30, for review):** §12 covers our own handwriting collection (ADR 0042). |
 | **Date** | 2026-11-24 |
-| **Applies to** | Every real document and every value, crop, label, model or file derived from one: sample forms from the pilot bank, the golden set, and production data during the pilot. |
+| **Applies to** | Every real document and every value, crop, label, model or file derived from one: sample forms from a bank, the golden set, production data at a customer, and (v1.1, §12) forms hand-filled in our own handwriting collection. |
 | **Does not apply to** | Synthetic data (`tools/synthgen`), which may be used anywhere. |
 
 Items marked **[TO FILL]** must be filled in before any real form is received. This procedure
@@ -138,7 +138,24 @@ Everyone with access reads this procedure and the labeling guide, completes a sh
 custodian, and signs an acknowledgement before access is granted. The briefing is repeated whenever
 this procedure changes.
 
-## 12. Approval
+## 12. Own handwriting collection (draft amendment v1.1)
+
+Forms hand-filled by volunteers under `docs/data/handwriting-collection.md` carry fictional values,
+but the handwriting is the volunteer's personal data. They are handled under this procedure like
+real forms, with these differences:
+
+| Topic | Rule for collected data |
+|---|---|
+| **Data owner** | Our company, as controller. The volunteers are the data subjects; their consent (`docs/data/collection-consent.md`) is the legal basis, subject to legal review. |
+| **Receiving data (§4)** | No data-sharing agreement. Paper bundles go from the session to the controlled environment in sealed, numbered boxes. The custodian logs each box (date, session, number of bundles, who carried it) and scans only inside the environment. |
+| **Pseudonymization (§5)** | Writers are known only by an opaque writer ID in every tool, dataset and report. Names, phone numbers, payment details and signed consent forms are kept in a separate register by the custodian and never joined to the samples. There is no mapping to hand over. |
+| **What may leave (§7)** | Same as for bank data: aggregate reports, manifests and approved synthetic-replacement derivatives. Scans, crops, labels and values stay inside, and never enter cloud sessions (recommended; final decision in BUILD_PLAN §11 question 9). |
+| **Models (§7)** | Models trained on collected data may ship to customers, within the consent. This is unlike models trained on bank data, which stay inside the bank. |
+| **Retention (§8)** | As stated in the consent. Paper originals are destroyed after scanning and checking, with a destruction record. |
+| **Data subject requests (§9)** | The custodian handles them from the separate register. Withdrawal removes the writer's items from unfrozen data within the time stated in the consent, and produces a new version of any frozen golden set. Models already trained are not retrained, as the consent says. |
+| **Incidents (§10)** | Reported to the custodian at once; the affected volunteers and, where the Ordinance requires, the authority are informed as counsel advises. |
+
+## 13. Approval
 
 | Role | Name | Decision | Date |
 |---|---|---|---|
