@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Status** | **Approved v1.0** by the human on 2026-11-24 with the recommended defaults below. Items marked **[TO FILL]** need names or details from the pilot bank before any real form is received. |
+| **Status** | **Approved v1.0** by the human on 2026-11-24 with the recommended defaults below. Items marked **[TO FILL]** need names or details from the bank before any real bank form is received. **Draft amendment v1.1 (2026-11-30, for review):** §12 covers our own handwriting collection (ADR 0042). |
 | **Date** | 2026-11-24 |
-| **Applies to** | Every real document and every value, crop, label, model or file derived from one: sample forms from the pilot bank, the golden set, and production data during the pilot. |
+| **Applies to** | Every real document and every value, crop, label, model or file derived from one: sample forms from a bank, the golden set, production data at a customer, and (v1.1, §12) forms hand-filled in our own handwriting collection. |
 | **Does not apply to** | Synthetic data (`tools/synthgen`), which may be used anywhere. |
 
 Items marked **[TO FILL]** must be filled in before any real form is received. This procedure
@@ -19,7 +19,8 @@ Bank guidelines) must be confirmed by the bank and our counsel; this document is
 2. **Minimum data:** use only the forms, pages and fields a task needs. Annotators see field crops,
    not whole documents.
 3. **Purpose limitation:** data is used only for the purposes in the data-sharing agreement
-   (building, evaluating and, if agreed, training the platform for that bank).
+   (building, evaluating and, if agreed, training the platform for that bank), or, for our own
+   collection, in the volunteers' consent (§12).
 4. **Everything is logged:** who received, accessed, labeled, copied or deleted what, and when.
 5. **Synthetic first:** anything that can be done with synthetic data is done with synthetic data.
 
@@ -138,7 +139,26 @@ Everyone with access reads this procedure and the labeling guide, completes a sh
 custodian, and signs an acknowledgement before access is granted. The briefing is repeated whenever
 this procedure changes.
 
-## 12. Approval
+## 12. Own handwriting collection (draft amendment v1.1)
+
+Forms hand-filled by volunteers under `docs/data/handwriting-collection.md` carry fictional values,
+but the handwriting is the volunteer's personal data. They are handled under this procedure like
+real forms, with these differences:
+
+| Topic | Rule for collected data |
+|---|---|
+| **Data owner** | Our company, as controller. The volunteers are the data subjects; their consent (`docs/data/collection-consent.md`) is the legal basis, subject to legal review. |
+| **Purpose limitation (§1)** | The purposes are those in the consent, in place of a data-sharing agreement. |
+| **Roles (§2)** | Session staff (ours or a contracted firm's) and the hired operators are named individually and sign the confidentiality agreement, like annotators. |
+| **Receiving data (§4)** | No data-sharing agreement. Paper bundles go from the session to the controlled environment in sealed, numbered boxes. The custodian logs each box (date, session, number of bundles, who carried it) and scans only inside the environment. |
+| **Pseudonymization (§5)** | Writers are known only by an opaque writer ID in every tool, dataset and report. Names, phone numbers, payment details and signed consent forms (which record the writer ID) are kept in a separate register by the custodian. That register is the only link between a person and their samples, so the data is pseudonymous, not anonymous. The custodian uses it only for payment and the writer's own requests, and never joins it to the samples in any tool, dataset or report. |
+| **What may leave (§7)** | Aggregate reports and manifests, as for bank data. Synthetic-replacement derivatives only of forms on the demo AOF: a derivative keeps the form and scan background, so derivatives of public bank forms stay inside, like the forms themselves and their Form Definitions (ADR 0042 decision 3). Scans, crops, labels and values stay inside, and never enter cloud sessions (recommended; final decision in BUILD_PLAN §11 question 9). |
+| **Models (§7)** | Models trained on collected data may ship to customers, within the consent. This is unlike models trained on bank data, which stay inside the bank. |
+| **Retention (§8)** | As stated in the consent. Paper originals are destroyed after scanning and checking, with a destruction record. |
+| **Data subject requests (§9)** | The custodian handles them from the separate register. Withdrawal removes the writer's items from unfrozen data within the time stated in the consent, and produces a new version of any frozen golden set. Models already trained are not retrained, as the consent says. |
+| **Incidents (§10)** | Reported to the custodian at once; the affected volunteers and, where the Ordinance requires, the authority are informed as counsel advises. |
+
+## 13. Approval
 
 | Role | Name | Decision | Date |
 |---|---|---|---|

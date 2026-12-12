@@ -304,3 +304,16 @@ Used only for rendering synthetic forms (dev scope).
 ## Models and datasets
 
 None yet.
+
+## Source documents (not in the repository)
+
+Third-party forms used as templates for Form Definitions and for printing blanks in our handwriting
+collection (`docs/data/handwriting-collection.md` §3). None is committed or enters a cloud session.
+The custodian's forms register, inside the controlled environment, records each form's URL, download
+date and the terms of use shown on the publisher's site.
+
+| Source | Terms | Use | Status |
+|---|---|---|---|
+| Public blank account opening and KYC forms from banks' websites | Published by each bank, which keeps its copyright; no licence granted. Terms per form in the forms register. | Form Definitions and printed blanks in the controlled environment; private demonstrations. Not in published material without the bank's permission. | approved 2026-11-30 (ADR 0042 decision 3) |
+| BFIU uniform account opening / KYC profile form (if the current circular confirms it) | Regulatory form issued by BFIU; terms to be checked against the official circular | As above | pending (circular not yet checked) |
+| Our handwriting collection (dataset) | Volunteers' consent (`docs/data/collection-consent.md`); not a licence | Golden sets, training and evaluation, within the consent | pending (consent under legal review) |
