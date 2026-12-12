@@ -64,9 +64,9 @@ Options 4 and 5 complement option 3; they don't replace it.
   system lists OCR extraction with Bangla and English support
   (https://www.meghnabank.com.bd/public/images/392538_RFP%20Notice%20of%20NID%20Varification%20System.docx,
   accessed 2026-11-30).
-- **There are incumbents.** Bangladesh Bank awarded a contract in 2019 for improving the ICT
-  Division's Bangla OCR and integrating handwriting recognition, to a joint venture of REVE Systems
-  and Apurba Technologies (https://www.bppa.gov.bd/contract-award-details/contract-awards-11524.html,
+- **There are incumbents.** The Bangladesh Computer Council awarded a contract in December 2019 for
+  further improving the Bangla OCR developed by the ICT Division and integrating handwriting
+  recognition, to a joint venture of REVE Systems and Apurba Technologies (https://www.bppa.gov.bd/contract-award-details/contract-awards-11524.html,
   accessed 2026-11-30).
 - **Our tooling already fits option 3.** `synthgen` generates fictional values and the ground truth
   for them. The dataset manifest has a writer `group_key`, and the validator refuses a group that
@@ -110,8 +110,11 @@ Phase 6 into 3a.
   and real attachments are only approximated. Expect lower automation on a bank's unseen form in a
   proof of concept than on forms we trained on. The quality targets in BUILD_PLAN §2.6 stay
   provisional until a first customer confirms them.
-- Phase 2 must show that recognizers generalize to **form layouts held out of training**. A proof of
-  concept is a new form.
+- Phase 2 must show that recognizers generalize to **form layouts held out of training and
+  calibration**. A proof of concept is a new form. A second form is kept back, unused, for the Phase 3a
+  PoC rehearsal, because each form can be new only once (`handwriting-collection.md` §3).
+- Form Definitions of public bank forms carry template images, so they and any synthetic-replacement
+  derivatives of collected forms on them stay in the controlled environment (decision 3).
 - The volunteers' handwriting is personal data under the Personal Data Protection Ordinance 2025. We
   become its controller. The data-handling procedure gains §12, the consent form needs legal review
   and a Bangla version, and the threat model gains the collection data as an asset before the first

@@ -28,7 +28,9 @@ forms: invent a different one for each made-up person.
 - a few facts about you, in ranges: age band, gender, education level, region where you went to
   school, which hand you write with;
 - your name, phone number and payment details, only so we can pay you and handle any later request
-  from you. These are kept separately and are never linked to your forms in our systems.
+  from you. These are kept separately, with this consent form, which records your writer ID. Your
+  forms are labelled only with that ID. Only our data custodian can match the ID to you, and does so
+  only to pay you or to act on your own request.
 
 **Why.** Your handwriting helps us:
 - test how accurately our software reads handwriting;
@@ -36,10 +38,14 @@ forms: invent a different one for each made-up person.
 - measure how quickly operators can check forms;
 - show results to potential customers as summary figures, such as accuracy percentages.
 
-**Who sees your forms.** Only named members of our staff and annotators bound by confidentiality,
-inside a secured room in Bangladesh whose computers have no internet connection. Your forms are
-**never** sold, published, or given to customers or anyone outside the company. Customers see only
-summary figures.
+**Who sees your forms.** Only named people bound by a confidentiality agreement:
+- the session staff, who may work for [our company / a research firm we contract], at the session;
+- our staff who carry the sealed forms, scan them and manage the data;
+- annotators who check what was written, and data-entry operators who test our software on the forms.
+
+After the session, your forms are scanned and used only inside a secured room in Bangladesh whose
+computers cannot send data to the internet. Your forms are **never** sold, published, or given to
+customers or anyone else. Customers see only summary figures.
 
 **Models.** The recognition models trained partly on your handwriting become part of our software,
 which is installed at customers' sites. The models do not contain your forms, but they have learned

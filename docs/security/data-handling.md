@@ -19,7 +19,8 @@ Bank guidelines) must be confirmed by the bank and our counsel; this document is
 2. **Minimum data:** use only the forms, pages and fields a task needs. Annotators see field crops,
    not whole documents.
 3. **Purpose limitation:** data is used only for the purposes in the data-sharing agreement
-   (building, evaluating and, if agreed, training the platform for that bank).
+   (building, evaluating and, if agreed, training the platform for that bank), or, for our own
+   collection, in the volunteers' consent (§12).
 4. **Everything is logged:** who received, accessed, labeled, copied or deleted what, and when.
 5. **Synthetic first:** anything that can be done with synthetic data is done with synthetic data.
 
@@ -147,9 +148,11 @@ real forms, with these differences:
 | Topic | Rule for collected data |
 |---|---|
 | **Data owner** | Our company, as controller. The volunteers are the data subjects; their consent (`docs/data/collection-consent.md`) is the legal basis, subject to legal review. |
+| **Purpose limitation (§1)** | The purposes are those in the consent, in place of a data-sharing agreement. |
+| **Roles (§2)** | Session staff (ours or a contracted firm's) and the hired operators are named individually and sign the confidentiality agreement, like annotators. |
 | **Receiving data (§4)** | No data-sharing agreement. Paper bundles go from the session to the controlled environment in sealed, numbered boxes. The custodian logs each box (date, session, number of bundles, who carried it) and scans only inside the environment. |
-| **Pseudonymization (§5)** | Writers are known only by an opaque writer ID in every tool, dataset and report. Names, phone numbers, payment details and signed consent forms are kept in a separate register by the custodian and never joined to the samples. There is no mapping to hand over. |
-| **What may leave (§7)** | Same as for bank data: aggregate reports, manifests and approved synthetic-replacement derivatives. Scans, crops, labels and values stay inside, and never enter cloud sessions (recommended; final decision in BUILD_PLAN §11 question 9). |
+| **Pseudonymization (§5)** | Writers are known only by an opaque writer ID in every tool, dataset and report. Names, phone numbers, payment details and signed consent forms (which record the writer ID) are kept in a separate register by the custodian. That register is the only link between a person and their samples, so the data is pseudonymous, not anonymous. The custodian uses it only for payment and the writer's own requests, and never joins it to the samples in any tool, dataset or report. |
+| **What may leave (§7)** | Aggregate reports and manifests, as for bank data. Synthetic-replacement derivatives only of forms on the demo AOF: a derivative keeps the form and scan background, so derivatives of public bank forms stay inside, like the forms themselves and their Form Definitions (ADR 0042 decision 3). Scans, crops, labels and values stay inside, and never enter cloud sessions (recommended; final decision in BUILD_PLAN §11 question 9). |
 | **Models (§7)** | Models trained on collected data may ship to customers, within the consent. This is unlike models trained on bank data, which stay inside the bank. |
 | **Retention (§8)** | As stated in the consent. Paper originals are destroyed after scanning and checking, with a destruction record. |
 | **Data subject requests (§9)** | The custodian handles them from the separate register. Withdrawal removes the writer's items from unfrozen data within the time stated in the consent, and produces a new version of any frozen golden set. Models already trained are not retrained, as the consent says. |

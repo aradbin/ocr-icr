@@ -296,7 +296,7 @@ Each phase lists goal, scope, exit criteria and research. Timelines are omitted;
 
 ### Phase 2 — Automation: recognition, validation, calibrated routing
 
-**Goal:** meet the provisional (then agreed) accuracy targets with the highest automation rate possible on the supported AOFs, including one held out of training.
+**Goal:** meet the provisional (then agreed) accuracy targets with the highest automation rate possible on the supported AOFs, including one held out of training and calibration.
 
 **Scope**
 - Recognizers behind the plugin interface: checkbox/radio state; character-box fields (digits, uppercase); free handwritten English lines; printed English; **script/emptiness detector** (Bangla routed to humans).
@@ -307,7 +307,7 @@ Each phase lists goal, scope, exit criteria and research. Timelines are omitted;
 - Pre-filled values in the verification UI.
 - Signed model artifacts; model optimization for CPU within performance budgets.
 
-**Exit criteria (v3):** on the collected golden set, critical fields meet their accuracy targets, including on at least one **form layout held out of training** (a PoC is always a new form); automation, calibration error and handling time reported; no critical field auto-accepted without passing validators; Phase 2 security gate passed. The shadow run on live data moves to 3b.
+**Exit criteria (v3):** on the collected golden set, critical fields meet their accuracy targets, including on at least one **form layout held out of training and calibration** (a PoC is always a new form); automation, calibration error and handling time reported; no critical field auto-accepted without passing validators; Phase 2 security gate passed. The shadow run on live data moves to 3b.
 
 **Agent research:** current open models for handwritten English line recognition and printed OCR suitable for CPU (as of mid-2026, the PP-OCRv6 family and TrOCR-style models are starting candidates; benchmark them against newer options); boxed-handprint character classifiers; calibration for sequence recognizers; selective prediction methods.
 
@@ -335,7 +335,7 @@ Each phase lists goal, scope, exit criteria and research. Timelines are omitted;
 - DR test documented;
 - upgrade and rollback tested;
 - penetration test findings remediated;
-- **PoC rehearsal:** a public bank form never used before is onboarded within the agreed time, and per-field results are reported on collected forms of it;
+- **PoC rehearsal:** a public bank form kept back for it (not the Phase 2 held-out form; no Form Definition, training or evaluation before) is onboarded within the agreed time, and per-field results are reported on collected forms of it;
 - RFP pack complete.
 
 **Scope 3b (after contract award)**

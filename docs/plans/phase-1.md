@@ -802,8 +802,8 @@ which validates the quality gate itself.
   §10). A customer's own baseline replaces it in Phase 3b. The method is written down before the
   measurement, so both sides are compared on the same field set.
 
-The BUILD_PLAN target (at least 40% lower) is a pilot target; Phase 1's exit criterion is that both
-numbers are measured and compared.
+The BUILD_PLAN target (at least 40% lower) is a target for the first customer's go-live (v3: Phase
+3b); Phase 1's exit criterion is that both numbers are measured and compared.
 
 ---
 
@@ -873,7 +873,8 @@ at the bank with its IdP; the pilot Form Definition; pilot operators on real for
     The tests against the IdPs banks commonly run (AD FS, Entra ID) move to Phase 3a.
 22. **Form Definitions** for the demo AOF and at least two public bank AOFs
     (`docs/data/handwriting-collection.md` §3), made with the engineer tool, checked on collected
-    scans, and published through maker-checker. Time from blank form to published definition is
+    scans, and published through maker-checker. The bank forms' definitions carry template images,
+    so they are made and kept only in the controlled environment, never in the repository. Time from blank form to published definition is
     recorded per form: it is the first measurement for Phase 3a's fast onboarding.
 23. **Operators process collected forms end to end:**
     - our hired operators (`handwriting-collection.md` §10);

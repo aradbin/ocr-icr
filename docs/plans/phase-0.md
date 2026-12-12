@@ -278,7 +278,8 @@ Whether pseudonymization (1) is acceptable for the golden set, and who may acces
 - **Proposed Tier S reference spec, to confirm with the bank:** a single Intel Xeon server (so the
   OpenVINO execution provider is usable), 16–32 cores, 64 GB RAM, SSD storage, no GPU, Linux. The real
   budgets in §6.1 of the build plan are confirmed against the bank's actual hardware and volumes (§2
-  item 8).
+  item 8). **v3 (2026-11-30, ADR 0042):** we buy our own server to this spec and confirm the budgets
+  on it (step 17); a customer's hardware is checked in Phase 3b.
 - CI regression checks compare against a stored baseline. Absolute numbers from shared CI runners or
   cloud sessions are not treated as product performance.
 
@@ -368,7 +369,8 @@ stored baselines and the CI regression check. Budgets are confirmed against the 
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Bank data access arrives late | 0b (golden set, real baseline) slips; Phase 0 exit criteria can't be met | Finish 0a fully on synthetic data; keep 0b scripted so it runs quickly once access arrives |
+| Bank data access arrives late (v3: replaced by the risk below) | 0b (golden set, real baseline) slips; Phase 0 exit criteria can't be met | Finish 0a fully on synthetic data; keep 0b scripted so it runs quickly once access arrives |
+| Handwriting collection slips or yields too few writers (v3) | 0b slips; golden v1 too small | Protocol trial first (wave 0); recruitment through several venues; `handwriting-collection.md` §11 decisions settled early |
 | Golden set too small to prove 99.5% | Phase 2 can't show targets are met, only point estimates | Size it from the statistics in §11 now; pool by field type where justified |
 | Synthetic data is unrealistic | Models and thresholds tuned on it fail on real scans | Never claim accuracy on synthetic data; use synthetic replacement on real backgrounds; compare distributions with real data in 0b |
 | Noisy CI runners make the 10% performance gate flaky | False failures or missed regressions | Relative comparisons on the same runner, repeated runs, and a self-hosted runner later if needed |
