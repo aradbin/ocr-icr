@@ -9,7 +9,7 @@ dependencies = ["ocricr", "synthgen", "evalharness"]
 perfbench = "perfbench.cli:main"
 
 [build-system]
-requires = ["hatchling>=1.27"]
+requires = ["hatchling>=1.33.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]

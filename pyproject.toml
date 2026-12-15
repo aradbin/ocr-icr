@@ -13,17 +13,17 @@ dev = [
   "perfbench",
   "labeling",
   "anonymize",
-  "ruff>=0.17.6,<0.18",
+  "ruff>=0.17.7,<0.18",
   "mypy>=2.4.1,<2.5",
   "pytest>=9.2.0,<10",
   "pytest-cov>=7.1.0,<8",
   "import-linter>=2.17,<3",
   "pre-commit>=4.7.0,<5",
-  "hypothesis>=6.170.17,<7",
-  "types-pyyaml>=6.0.12.20261122",
-  "pypdf>=7.1.1,<8",
+  "hypothesis>=6.173.2,<7",
+  "types-pyyaml>=6.0.12.20261206",
+  "pypdf>=7.3.1,<8",
   "atheris>=3.1.0,<4",
-  "httpx2>=2.16.2,<3",
+  "httpx2>=2.18.1,<3",
 ]
 
 [tool.uv]
