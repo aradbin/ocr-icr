@@ -16,4 +16,5 @@ environment) waits on the pilot bank.
 - [Phase 0 plan](docs/plans/phase-0.md): low-level plan for Phase 0 (approved).
 - [Phase 1 plan](docs/plans/phase-1.md): human-first capture loop (approved, 1a complete).
 - [Demo release plan](docs/plans/demo.md): automatic reading with human checking and a demo kit (current work).
+- [Setting up a new form](docs/form-setup-guide.md): from a customer's blank form to a published Form Definition.
 - [CLAUDE.md](CLAUDE.md): operating rules for coding agents working in this repository.

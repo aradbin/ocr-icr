@@ -1,0 +1,128 @@
+# What a field usually is, by the words in its printed label. Configuration, not code: add a
+# preset when a new kind of form needs one. The first preset whose `match` fits the label and whose
+# `kinds` include the box found is proposed; the engineer confirms or changes it in fields.csv.
+#
+# Critical presets follow BUILD_PLAN §2.6 (NID, account type, mobile, date of birth, nominee
+# details, amounts) and are keyed twice. Everything else is reviewed by one person: nothing here
+# is ever accepted automatically. Unknown fields are treated as personal data.
+#
+# match: regular expressions, case-insensitive, searched in the label
+# kinds: char_boxes, text_line, checkbox, radio, date, signature, photo
+presets:
+  signature: {kinds: [signature], match: [signat, "\\bseal\\b"], pii: biometric}
+  photo: {kinds: [photo], match: [photo], pii: biometric}
+  account_type:
+    kinds: [radio, checkbox]
+    match: ["account type", "type of account", "nature of account"]
+    critical: true
+    pii: financial
+  date_of_birth:
+    kinds: [date]
+    match: ["birth", "\\bdob\\b"]
+    critical: true
+    pii: personal
+    validators: [{name: valid_date}, {name: not_in_future}]
+  nominee_date:
+    kinds: [date]
+    match: [nominee]
+    critical: true
+    pii: personal
+    validators: [{name: valid_date}]
+  date: {kinds: [date], match: [], pii: personal, validators: [{name: valid_date}]}
+  nid:
+    kinds: [char_boxes, text_line]
+    match: ["\\bnid\\b", "national id", "smart card"]
+    charset: digits
+    critical: true
+    pii: government_id
+    normalizers: [{name: digits_only}]
+    validators: [{name: nid_format, params: {lengths: [10, 13, 17]}}]
+  government_id:
+    kinds: [char_boxes, text_line]
+    match: [passport, "birth reg", "birth certificate", "driving lic", "\\be?-?tin\\b", "photo id"]
+    charset: latin_upper_digits
+    pii: government_id
+    normalizers: [{name: collapse_whitespace}, {name: uppercase}]
+  mobile:
+    kinds: [char_boxes, text_line]
+    match: [mobile, "cell (no|phone)"]
+    charset: digits
+    critical: true
+    pii: contact
+    normalizers: [{name: digits_only}]
+    validators: [{name: bd_mobile_format}]
+  phone:
+    kinds: [char_boxes, text_line]
+    match: [phone, telephone, "\\bfax\\b"]
+    charset: digits
+    pii: contact
+    normalizers: [{name: digits_only}]
+  email:
+    kinds: [char_boxes, text_line]
+    match: ["e-?mail"]
+    charset: latin_text
+    pii: contact
+    normalizers: [{name: lowercase}, {name: strip_spaces}]
+    validators: [{name: email_format}]
+  nominee_share:
+    kinds: [char_boxes, text_line]
+    match: ["share.*%", "% *of share", "percentage"]
+    charset: digits
+    critical: true
+    pii: financial
+    normalizers: [{name: digits_only}]
+    validators: [{name: integer_range, params: {min: 1, max: 100}}]
+  nominee:
+    kinds: [char_boxes, text_line, checkbox, radio]
+    match: [nominee]
+    charset: latin_text
+    critical: true
+    pii: personal
+    normalizers: [{name: collapse_whitespace}, {name: uppercase}]
+  amount_in_words:
+    kinds: [text_line]
+    match: ["in words"]
+    charset: latin_text
+    critical: true
+    pii: financial
+    normalizers: [{name: collapse_whitespace}, {name: uppercase}]
+  amount:
+    kinds: [char_boxes, text_line]
+    match: [amount, "initial deposit", "(monthly|payable) instal", "in figures?"]
+    charset: digits
+    critical: true
+    pii: financial
+    normalizers: [{name: digits_only}]
+    validators: [{name: positive_amount}]
+  income:
+    kinds: [char_boxes, text_line]
+    match: [income, salary, turnover]
+    charset: digits
+    pii: financial
+    normalizers: [{name: digits_only}]
+  account_number:
+    kinds: [char_boxes, text_line]
+    match: ["account (no|num)", "a/c\\.? (no|num)", "customer id", "\\bcif\\b"]
+    charset: digits
+    pii: financial
+    normalizers: [{name: digits_only}]
+  title_or_name:
+    kinds: [char_boxes, text_line]
+    match: [name, "title of account", father, mother, spouse]
+    charset: latin_text
+    pii: personal
+    normalizers: [{name: collapse_whitespace}, {name: uppercase}]
+  text:
+    kinds: [char_boxes, text_line]
+    match: []
+    charset: latin_text
+    pii: personal
+    normalizers: [{name: collapse_whitespace}, {name: uppercase}]
+  tick: {kinds: [checkbox, radio], match: [], pii: personal}
+
+# Labels of tick boxes that stand side by side and exclude each other: proposed as one question.
+option_sets:
+  - ["yes", "no"]
+  - [male, female, third gender, other, others]
+  - [single, married, divorced, widow, widowed]
+  - [resident, non resident, non-resident]
