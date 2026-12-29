@@ -139,6 +139,20 @@ def test_bitonal_pdf_scan_is_recognized() -> None:
     assert page.source_bits == 1  # QA rejects bitonal scans (BUILD_PLAN 2.4)
 
 
+@pytest.mark.parametrize("nested", [False, True])
+def test_a_small_bitonal_image_does_not_make_a_drawn_page_a_scan(nested: bool) -> None:
+    """A form filled in on a computer, with a pasted signature: nothing on it was scanned."""
+    (page,) = run(samples.pdf_drawn_with_bitonal_image(120, 35, nested=nested))
+    assert (page.source_bits, page.dpi_x) == (8, 300)
+    assert page.width == pytest.approx(595 / 72 * 300, abs=1)
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_a_page_sized_bitonal_image_is_a_scan_even_with_drawings(nested: bool) -> None:
+    (page,) = run(samples.pdf_drawn_with_bitonal_image(595, 842, nested=nested))
+    assert page.source_bits == 1
+
+
 def test_pdf_built_from_strips_renders_both() -> None:
     (page,) = run(samples.pdf_strips())
     array = pixels(page)

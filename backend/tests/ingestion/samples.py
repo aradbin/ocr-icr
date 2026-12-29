@@ -127,6 +127,35 @@ def pdf_with(
     return raw_pdf(objects)
 
 
+def pdf_drawn_with_bitonal_image(width: int, height: int, *, nested: bool = False) -> bytes:
+    """An A4 page with a drawn line and a 1-bit image of ``width`` x ``height`` points, as a pasted
+    signature (small) or a scan with a text layer (page-sized). ``nested``: placed by a scaled form
+    XObject, as flattening a signature does."""
+    place = b"%d 0 0 %d 0 0 cm" % (width, height)
+    draw = b"q /Fm0 Do Q" if nested else b"q " + place + b" /Im0 Do Q"
+    image = stream(
+        b"/Type /XObject /Subtype /Image /Width 104 /Height 30 /BitsPerComponent 1"
+        b" /ColorSpace /DeviceGray",
+        b"\xaa" * (13 * 30),
+    )
+    form = stream(
+        b"/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Matrix [%d 0 0 %d 0 0]"
+        b" /Resources << /XObject << /Im0 5 0 R >> >>" % (width, height),
+        b"q 1 0 0 1 0 0 cm /Im0 Do Q",
+    )
+    return raw_pdf(
+        [
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R"
+            b" /Resources << /XObject << /Im0 5 0 R /Fm0 6 0 R >> >> >>",
+            stream(b"", b"50 700 m 500 700 l S " + draw),
+            image,
+            form,
+        ]
+    )
+
+
 def pdf_strips() -> bytes:
     """A page built from two image strips (some scanners do this)."""
     top = np.asarray(form_image("L", (600, 388)))

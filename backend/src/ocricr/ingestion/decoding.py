@@ -34,6 +34,8 @@ from ocricr.ingestion.sniff import FileKind
 
 PDF_DEFAULT_DPI: Final = 300.0
 PDF_DPI_RANGE: Final = (72.0, 600.0)
+SCAN_COVERAGE: Final = 0.5
+"""Share of a PDF page its images cover, below which a page with text or drawings is no scan."""
 _PILLOW_FORMATS: Final = {FileKind.PNG: "PNG", FileKind.JPEG: "JPEG", FileKind.TIFF: "TIFF"}
 _BITS: Final = {"1": 1, "L": 8, "P": 8, "RGB": 8, "RGBA": 8, "LA": 8, "CMYK": 8, "YCbCr": 8}
 
@@ -164,20 +166,37 @@ def _decode_image(data: bytes, kind: FileKind, limits: IntakeLimits) -> Iterator
 # ---------------------------------------------------------------- PDF (PDFium)
 
 
-def _largest_image(page: object) -> tuple[float, int]:
-    """(dpi, bits per pixel) of the largest image on the page, so scans render at their own
-    resolution and bitonal scans are recognized. Defaults to 300 DPI and 8 bits."""
+def _scan_quality(page: object) -> tuple[float, int]:
+    """(dpi, bits per pixel) of the page's scan: its largest image, so scans render at their own
+    resolution and bitonal scans are recognized.
+
+    A page made on a computer is not a scan, whatever small pictures (a logo, a pasted signature)
+    it carries: it has text or drawings, and images on less than ``SCAN_COVERAGE`` of it. Such a
+    page, or one without images, renders at 300 DPI and counts as 8 bits."""
+    import pypdfium2 as pdfium
     import pypdfium2.raw as pdfium_c
 
+    width_pt, height_pt = page.get_size()  # type: ignore[attr-defined]
     best_area, best_dpi, best_bits = 0, PDF_DEFAULT_DPI, 8
-    objects = page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE,), max_depth=3)  # type: ignore[attr-defined]
-    for obj in objects:
+    covered, drawn = 0.0, False
+    placed = [pdfium.PdfMatrix()]  # by nesting level: from a form XObject's space to the page
+    for obj in page.get_objects(max_depth=3):  # type: ignore[attr-defined]
+        if obj.type == pdfium_c.FPDF_PAGEOBJ_FORM:
+            placed[obj.level + 1 :] = [obj.get_matrix().multiply(placed[obj.level])]
+            continue
+        if obj.type != pdfium_c.FPDF_PAGEOBJ_IMAGE:
+            drawn = True
+            continue
+        left, bottom, right, top = placed[obj.level].on_rect(*obj.get_bounds())
+        covered += abs(right - left) * abs(top - bottom)
         meta = obj.get_metadata()
         area = int(meta.width) * int(meta.height)
         dpi = max(float(meta.horizontal_dpi), float(meta.vertical_dpi))
         if area > best_area and dpi > 0:
             best_area, best_dpi = area, dpi
             best_bits = 1 if int(meta.bits_per_pixel) == 1 else 8
+    if drawn and covered < SCAN_COVERAGE * width_pt * height_pt:
+        return PDF_DEFAULT_DPI, 8
     low, high = PDF_DPI_RANGE
     return min(max(best_dpi, low), high), best_bits
 
@@ -210,7 +229,7 @@ def _render_pdf(data: bytes, limits: IntakeLimits) -> Iterator[DecodedPage]:
             page = pdf[index]
             try:
                 width_pt, height_pt = page.get_size()
-                dpi, bits = _largest_image(page)
+                dpi, bits = _scan_quality(page)
                 scale = dpi / 72.0
                 width, height = round(width_pt * scale), round(height_pt * scale)
                 if width <= 0 or height <= 0:

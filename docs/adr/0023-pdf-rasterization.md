@@ -48,6 +48,9 @@ Speed: 20–40 ms per page for PDFium and 8–30 ms for pypdf, both negligible.
 - Each page renders at the resolution of its largest image (72–600 DPI; 300 if it has no image), so a
   scan keeps its own pixels.
 - The bit depth of that image marks bitonal scans for QA.
+- A page with text or drawings whose images cover less than half of it is not a scan (added
+  2026-12-29): it renders at 300 DPI and counts as 8 bits. Before, one pasted 1-bit signature made a
+  form filled in on a computer count as a black-and-white scan, drawn at the signature's resolution.
 - Forms are never initialized (`may_draw_forms=False`). Annotations are drawn, matching what a person
   sees in a viewer or on paper.
 - No action, link, JavaScript or external reference is ever executed or fetched. The tests check this
