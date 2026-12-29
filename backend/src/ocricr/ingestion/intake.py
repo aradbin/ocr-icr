@@ -25,7 +25,7 @@ from enum import StrEnum
 from typing import Any, Final
 
 from prometheus_client import CollectorRegistry, Gauge
-from sqlalchemy import Connection, Engine, func, insert, select, update
+from sqlalchemy import Connection, Engine, Select, func, insert, select, update
 
 from ocricr.core.clock import Clock
 from ocricr.core.crypto import ValueCipher
@@ -425,6 +425,13 @@ class Intake:
             )
         ).scalar_one()
         return count
+
+    @staticmethod
+    def owned_uploads(owner: EntityId) -> Select[tuple[UploadId]]:
+        """Selects the uploads of one person's (or API client's) own batches, to limit another
+        list to them. Run it in a tenant transaction."""
+        u, b = ingestion_uploads, ingestion_batches
+        return select(u.c.id).join(b, b.c.id == u.c.batch_id).where(*_owned(owner))
 
     def by_source_ref(self, tenant: TenantId, source_ref: str) -> UploadView | None:
         """The upload a watched-folder file became, if it was received (ADR 0039)."""

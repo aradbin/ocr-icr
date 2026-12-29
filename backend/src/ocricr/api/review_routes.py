@@ -358,6 +358,8 @@ class DocumentPageOut(BaseModel):
 
 class DocumentOut(BaseModel):
     id: str
+    number: int
+    """What people call the form (ADR 0047)."""
     form_id: str
     form_version: str
     state: str
@@ -371,6 +373,7 @@ class DocumentOut(BaseModel):
 def document_out(detail: DocumentDetail) -> DocumentOut:
     return DocumentOut(
         id=str(detail.document_id),
+        number=detail.number,
         form_id=detail.form_id,
         form_version=detail.form_version,
         state=detail.state,

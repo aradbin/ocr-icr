@@ -1,5 +1,6 @@
 import {
   FileOutputIcon,
+  FilesIcon,
   HistoryIcon,
   LayoutDashboardIcon,
   ListChecksIcon,
@@ -42,6 +43,13 @@ export const NAV: readonly NavItem[] = [
     about: "home.upload",
     icon: UploadIcon,
     anyOf: ["batch.upload"],
+  },
+  {
+    to: "/forms",
+    label: "nav.forms",
+    about: "home.forms",
+    icon: FilesIcon,
+    anyOf: ["batch.upload", "queue.manage"],
   },
   {
     to: "/supervision",

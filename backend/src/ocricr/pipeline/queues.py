@@ -16,7 +16,18 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import Connection, and_, any_, func, literal, or_, select, text
+from sqlalchemy import (
+    ColumnElement,
+    Connection,
+    Select,
+    and_,
+    any_,
+    func,
+    literal,
+    or_,
+    select,
+    text,
+)
 
 from ocricr.core.db import keyset_after
 from ocricr.core.ids import DocumentId, PageId, UploadId
@@ -134,6 +145,83 @@ def document_counts(conn: Connection) -> list[StateCount]:
         StateCount(DocumentState(r[0]), SafeStr(r[1]) if r[1] else None, int(r[2]), r[3])
         for r in rows
     ]
+
+
+@dataclass(frozen=True, slots=True)
+class ListedDocument:
+    document_id: DocumentId
+    number: int
+    state: DocumentState
+    reason: SafeStr | None
+    form_id: SafeStr | None
+    form_version: SafeStr | None
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentFilter:
+    """Which documents to list: those in ``states``, those the pipeline ``stopped``, or those
+    whose ID ``among`` selects (another module's view of them). With none of them: every one."""
+
+    states: Collection[DocumentState] = ()
+    stopped: bool = False
+    among: Select[tuple[DocumentId]] | None = None
+    uploads: Select[tuple[UploadId]] | None = None
+    """Only documents made from these uploads, whatever else is asked."""
+    number: int | None = None
+
+    def conditions(self) -> list[ColumnElement[bool]]:
+        anyone: list[ColumnElement[bool]] = []
+        if self.states:
+            anyone.append(_D.c.state.in_([s.value for s in self.states]))
+        if self.stopped:
+            anyone.append(_STOPPED)
+        if self.among is not None:
+            anyone.append(_D.c.id.in_(self.among))
+        found = [or_(*anyone)] if anyone else []
+        if self.uploads is not None:
+            p = pipeline_pages
+            found.append(
+                _D.c.id.in_(select(p.c.document_id).where(p.c.upload_id.in_(self.uploads)))
+            )
+        if self.number is not None:
+            found.append(_D.c.number == self.number)
+        return found
+
+    def ids(self) -> Select[tuple[DocumentId]]:
+        """Selects these documents, to limit another module's query to them."""
+        return select(_D.c.id).where(*self.conditions())
+
+
+def list_documents(
+    conn: Connection, which: DocumentFilter, after: int | None, limit: int
+) -> list[ListedDocument]:
+    """Documents, newest (highest number) first; ``after`` is the last number already listed."""
+    query = select(_D).where(*which.conditions())
+    if after is not None:
+        query = query.where(_D.c.number < after)
+    rows = conn.execute(query.order_by(_D.c.number.desc()).limit(limit)).all()
+    return [
+        ListedDocument(
+            r.id,
+            r.number,
+            DocumentState(r.state),
+            None if r.reason is None else SafeStr(r.reason),
+            None if r.form_id is None else SafeStr(r.form_id),
+            None if r.form_version is None else SafeStr(r.form_version),
+            r.created_at,
+            r.updated_at,
+        )
+        for r in rows
+    ]
+
+
+def count_documents(conn: Connection, which: DocumentFilter) -> int:
+    count: int = conn.execute(
+        select(func.count()).select_from(_D).where(*which.conditions())
+    ).scalar_one()
+    return count
 
 
 def waiting_pages(

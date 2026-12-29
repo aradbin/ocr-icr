@@ -10,6 +10,7 @@ const CODES = {
   mark: (code: string) => `mark.${code}`,
   delivery: (code: string) => `delivery.status.${code}`,
   change: (code: string) => `change.status.${code}`,
+  stage: (code: string) => `stage.${code}`,
 } as const;
 
 /** A constant code from the server, translated; unknown codes are shown as they are (codes are
@@ -30,6 +31,11 @@ export function Code({
 type Tone = NonNullable<VariantProps<typeof badgeVariants>["variant"]>;
 
 const TONES: Readonly<Record<string, Tone>> = {
+  first_check: "blue",
+  second_check: "violet",
+  settle: "amber",
+  stopped: "red",
+  finished: "green",
   in_review: "blue",
   needs_review: "blue",
   extracted: "blue",

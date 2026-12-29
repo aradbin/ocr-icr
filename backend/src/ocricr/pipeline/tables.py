@@ -41,11 +41,21 @@ pipeline_documents = Table(
     Column("reason", String(128)),
     Column("form_id", String(64)),
     Column("form_version", String(32)),
+    Column("number", BigInteger, nullable=False),  # what people call it: 1, 2, ... per tenant
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     CheckConstraint(f"state IN ({_STATES})", name="state"),
+    UniqueConstraint("tenant_id", "number"),
     Index("ix_pipeline_documents_tenant_state", "tenant_id", "state", "updated_at"),
     comment="Documents and their lifecycle state (BUILD_PLAN 2.5). No personal data.",
+)
+
+pipeline_document_numbers = Table(
+    "pipeline_document_numbers",
+    metadata,
+    Column("tenant_id", TypedId(TenantId), primary_key=True),
+    Column("last", BigInteger, nullable=False),
+    comment="The last document number given out per tenant (ADR 0047).",
 )
 
 pipeline_document_events = Table(

@@ -38,7 +38,13 @@ from ocricr.core.storage import ObjectStore
 from ocricr.export.api import BulkExportChange, PullService, Results
 from ocricr.ingestion.api import Intake
 from ocricr.pipeline.api import DocumentLifecycle, PageRegistry
-from ocricr.review.api import Definitions, DocumentViews, ReviewService, Supervision
+from ocricr.review.api import (
+    Definitions,
+    DocumentViews,
+    Following,
+    ReviewService,
+    Supervision,
+)
 
 API_PREFIX: Final = "/api/v1"
 API_VERSION: Final = "0.1.0"
@@ -145,6 +151,7 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
         else None
     )
     app.state.review = app.state.supervision = app.state.documents = app.state.pull = None
+    app.state.following = None
     if engine is not None and config.store is not None and config.cipher is not None:
         definitions = config.definitions or RegistryDefinitions(engine, FormRegistry(config.store))
         lifecycle = DocumentLifecycle(PostgresJobQueue(engine, config.clock), config.clock)
@@ -174,6 +181,7 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
             lifecycle,
             PageRegistry(config.clock),
         )
+        app.state.following = Following(engine, definitions)
         app.state.supervision = Supervision(
             engine,
             config.clock,
@@ -210,6 +218,7 @@ def routers() -> Sequence[APIRouter]:
         auth,
         batch_routes,
         change_routes,
+        document_routes,
         export_routes,
         review_routes,
         supervision_routes,
@@ -220,6 +229,7 @@ def routers() -> Sequence[APIRouter]:
         audit_routes.router,
         change_routes.router,
         batch_routes.router,
+        document_routes.router,
         export_routes.router,
         review_routes.router,
         supervision_routes.router,

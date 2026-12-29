@@ -31,7 +31,12 @@ test("the switch changes every string, the page language and title, and is remem
   expect(document.documentElement.lang).toBe("en");
   await menu("Language", "বাংলা", "menuitemradio");
   const nav = screen.getByRole("navigation", { name: "প্রধান মেনু" });
-  expect([...nav.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["হোম", "যাচাই", "আপলোড"]);
+  expect([...nav.querySelectorAll("a")].map((a) => a.textContent)).toEqual([
+    "হোম",
+    "যাচাই",
+    "আপলোড",
+    "ফর্ম",
+  ]);
   expect(document.documentElement.lang).toBe("bn");
   expect(document.title).toBe("OCR/ICR তথ্য সংগ্রহ");
   expect({ ...window.localStorage }).toEqual({ [LOCALE_KEY]: "bn" }); // a language code only

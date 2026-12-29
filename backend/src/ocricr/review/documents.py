@@ -62,6 +62,7 @@ class PageView:
 @dataclass(frozen=True, slots=True)
 class DocumentDetail:
     document_id: DocumentId
+    number: int
     form_id: str
     form_version: str
     state: str
@@ -247,6 +248,7 @@ class DocumentViews:
         ]
         return DocumentDetail(
             document_id,
+            document.number,
             definition.form_id,
             definition.version,
             document.state.value,

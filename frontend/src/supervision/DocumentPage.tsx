@@ -96,7 +96,11 @@ export function DocumentPage() {
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-heading text-base font-medium">
-              <Text id="document.title" />
+              {doc.data ? (
+                <Text id="document.number" values={{ number: String(doc.data.number) }} />
+              ) : (
+                <Text id="document.title" />
+              )}
             </h1>
             {doc.data ? (
               <>

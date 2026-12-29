@@ -34,7 +34,7 @@ describe("signing in", () => {
     show({ "GET /api/v1/auth/session": { status: 200, body: session() } });
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const items = [...nav.querySelectorAll("a")].map((a) => a.textContent);
-    expect(items).toEqual(["Home", "Check", "Upload"]);
+    expect(items).toEqual(["Home", "Check", "Upload", "Forms"]);
     await userEvent.click(screen.getByRole("button", { name: "Your account" }));
     expect(await screen.findByText("Role: Operator")).toBeTruthy();
   });
