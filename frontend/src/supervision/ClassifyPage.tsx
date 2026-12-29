@@ -1,9 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useParams } from "react-router";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Field, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import type { Schemas } from "../api/client";
 import { useApi } from "../api/context";
-import { ErrorPanel } from "../app/pages";
+import { ErrorPanel, Loading } from "../app/pages";
+import { Choose, Notice } from "../app/parts";
 import { messageId } from "../i18n/messages";
 import { Text, useText } from "../i18n/Text";
 import { usePageImage } from "./pageImage";
@@ -57,110 +61,114 @@ export function ClassifyPage() {
   }
 
   return (
-    <section className="classify">
-      <h1>
-        <Text id="classify.title" />
-      </h1>
-      <p className="muted">
-        <code>{pageId}</code>
-      </p>
-      <div className="split">
-        <div>
-          {error !== null ? <ErrorPanel error={error} /> : null}
-          {url !== null ? (
-            <img className="page" src={url} alt={text("classify.pageAlt")} />
-          ) : error === null ? (
-            <Text id="app.loading" />
-          ) : null}
-        </div>
+    <div className="flex flex-1 flex-col lg:grid lg:h-[calc(100svh-3rem)] lg:flex-none lg:grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="relative bg-muted/60 p-4 lg:overflow-y-auto">
+        {error !== null ? <ErrorPanel error={error} /> : null}
+        {url !== null ? (
+          <img
+            className="mx-auto block w-full max-w-3xl rounded-sm bg-white shadow-sm ring-1 ring-foreground/10"
+            src={url}
+            alt={text("classify.pageAlt")}
+          />
+        ) : error === null ? (
+          <Loading />
+        ) : null}
+      </div>
+      <div className="relative flex flex-col gap-4 border-t p-4 lg:overflow-y-auto lg:border-t-0 lg:border-l">
+        <h1 className="font-heading text-base font-medium">
+          <Text id="classify.title" />
+        </h1>
         {classify.isSuccess ? (
-          <div role="status" className="notice">
-            <p>
+          <>
+            <Notice kind="status">
               <Text id={classify.data ? "classify.done.assembled" : "classify.done.waiting"} />
-            </p>
-            <Link to="/supervision">
+            </Notice>
+            <Link className={buttonVariants({ className: "w-fit" })} to="/supervision">
               <Text id="classify.back" />
             </Link>
-          </div>
+          </>
         ) : (
-          <form className="card" onSubmit={submit}>
-            <fieldset className="choices">
-              <legend className="field-label">
+          <form className="flex flex-col gap-4" onSubmit={submit}>
+            <FieldSet>
+              <FieldLegend variant="label" id="classify-kind">
                 <Text id="classify.kind" />
-              </legend>
-              {KINDS.map((k) => (
-                <label key={k}>
-                  <input
-                    type="radio"
-                    name="kind"
-                    value={k}
-                    checked={kind === k}
-                    onChange={() => setKind(k)}
-                  />{" "}
-                  <Text id={messageId(`classify.kind.${k}`, "code.unknown")} values={{ code: k }} />
-                </label>
-              ))}
-            </fieldset>
+              </FieldLegend>
+              <RadioGroup
+                aria-labelledby="classify-kind"
+                value={kind}
+                onValueChange={(next) => setKind(next as Kind)}
+              >
+                {KINDS.map((k) => (
+                  <Field key={k} orientation="horizontal">
+                    <RadioGroupItem id={`kind-${k}`} value={k} />
+                    <FieldLabel htmlFor={`kind-${k}`} className="font-normal">
+                      <Text
+                        id={messageId(`classify.kind.${k}`, "code.unknown")}
+                        values={{ code: k }}
+                      />
+                    </FieldLabel>
+                  </Field>
+                ))}
+              </RadioGroup>
+            </FieldSet>
             {kind === "form_page" ? (
               <>
-                <label className="field-label" htmlFor="classify-form">
-                  <Text id="classify.form" />
-                </label>
-                <select
-                  id="classify-form"
-                  value={form}
-                  required
-                  onChange={(event) => {
-                    setForm(event.target.value);
-                    setNumber(1);
-                  }}
-                >
-                  <option value="">—</option>
-                  {(forms.data ?? []).map((f) => (
-                    <option key={`${f.form_id}@${f.version}`} value={`${f.form_id}@${f.version}`}>
-                      {text("classify.formOption", { title: f.title, version: f.version })}
-                    </option>
-                  ))}
-                </select>
-                <label className="field-label" htmlFor="classify-page">
-                  <Text id="classify.formPage" />
-                </label>
-                <select
-                  id="classify-page"
-                  value={number}
-                  disabled={chosen === null}
-                  onChange={(event) => setNumber(Number(event.target.value))}
-                >
-                  {(chosen?.pages ?? []).map((p) => (
-                    <option key={p.number} value={p.number}>
-                      {text("document.page", { number: p.number })}
-                    </option>
-                  ))}
-                </select>
+                <Field>
+                  <FieldLabel htmlFor="classify-form">
+                    <Text id="classify.form" />
+                  </FieldLabel>
+                  <Choose
+                    id="classify-form"
+                    value={form}
+                    placeholder={text("classify.form.choose")}
+                    choices={(forms.data ?? []).map((f) => ({
+                      value: `${f.form_id}@${f.version}`,
+                      label: text("classify.formOption", { title: f.title, version: f.version }),
+                    }))}
+                    onChange={(next) => {
+                      setForm(next);
+                      setNumber(1);
+                    }}
+                  />
+                </Field>
+                <Field data-disabled={chosen === null}>
+                  <FieldLabel htmlFor="classify-page">
+                    <Text id="classify.formPage" />
+                  </FieldLabel>
+                  <Choose
+                    id="classify-page"
+                    value={chosen === null ? "" : String(number)}
+                    disabled={chosen === null}
+                    choices={(chosen?.pages ?? []).map((p) => ({
+                      value: String(p.number),
+                      label: text("document.page", { number: p.number }),
+                    }))}
+                    onChange={(next) => setNumber(Number(next))}
+                  />
+                </Field>
               </>
             ) : null}
             {classify.isError ? (
-              <p className="notice" role="alert">
+              <Notice>
                 <Text
                   id={messageId(`classify.error.${codeOf(classify.error)}`, "classify.error.other")}
                 />
-              </p>
+              </Notice>
             ) : null}
-            <div className="actions">
-              <button
+            <div className="flex gap-2">
+              <Button
                 type="submit"
-                className="button"
                 disabled={classify.isPending || (kind === "form_page" && chosen === null)}
               >
                 <Text id="classify.submit" />
-              </button>
-              <Link className="button quiet" to="/supervision">
+              </Button>
+              <Link className={buttonVariants({ variant: "outline" })} to="/supervision">
                 <Text id="align.cancel" />
               </Link>
             </div>
           </form>
         )}
       </div>
-    </section>
+    </div>
   );
 }

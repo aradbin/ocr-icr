@@ -5,6 +5,7 @@ import { describe, expect, test } from "vitest";
 import type { Schemas } from "../api/client";
 import { makeQueryClient, Providers } from "../app/App";
 import { ROUTES } from "../app/routes";
+import { pick } from "../test/actions";
 import { fakeApi, session } from "../test/fakeApi";
 
 const DOC = "doc_0190f3a0c0de7000800000000000d0c1";
@@ -75,22 +76,23 @@ function overviewReplies(over: Replies = {}): Replies {
 describe("supervision", () => {
   test("the overview counts what is waiting, with reasons translated", async () => {
     show(overviewReplies(), "/supervision");
-    const table = (await screen.findByRole("heading", { name: "What is waiting" }))
+    const list = (await screen.findByRole("heading", { name: "What is waiting" }))
       .nextElementSibling as HTMLElement;
-    await within(table).findByText("Keying: waiting");
-    const rows = within(table)
-      .getAllByRole("row")
-      .slice(1)
-      .map((r) => [...r.querySelectorAll("td")].slice(0, 2).map((c) => c.textContent));
-    expect(rows).toEqual([
-      ["Keying: waiting", "12"],
-      ["Adjudication: being worked on", "1"],
-      ["A required field is illegible", "2"],
-      ["Failed · A page failed", "1"],
-      ["Pages waiting for classification", "3"],
-      ["Refused uploads", "0"],
-      ["Refused pages", "1"],
+    const cards = within(list)
+      .getAllByRole("listitem")
+      .map((c) => [...c.querySelectorAll("h3, .tabular-nums")].map((e) => e.textContent));
+    expect(cards).toEqual([
+      ["Stopped", "3"],
+      ["To check", "12"],
+      ["To settle", "1"],
+      ["Pages to identify", "3"],
     ]);
+    expect(within(list).getByText("1 being worked on")).toBeTruthy();
+    // each queue says how many wait in it, and why
+    expect(screen.getByText(/A required field is illegible:/).textContent).toMatch(/: 2$/);
+    expect(screen.getByRole("tab", { name: /Refused pages/ }).textContent).toBe("Refused pages1");
+    await userEvent.click(screen.getByRole("tab", { name: /Stopped documents/ }));
+    expect((await screen.findByText(/Failed · A page failed/)).textContent).toMatch(/: 1$/);
   });
 
   test("pages refused by QA have their own queue, with the reason translated", async () => {
@@ -108,7 +110,7 @@ describe("supervision", () => {
       }),
       "/supervision",
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Refused pages" }));
+    await userEvent.click(await screen.findByRole("tab", { name: /Refused pages/ }));
     expect(await screen.findByText(PAGE)).toBeTruthy();
     expect(screen.queryByRole("link", { name: PAGE })).toBeNull();
     expect(
@@ -151,10 +153,9 @@ describe("supervision", () => {
       .filter((c) => c.path === "/api/v1/supervision/exceptions")
       .map((c) => c.path);
     expect(queries).toHaveLength(2);
-    await userEvent.click(screen.getByRole("button", { name: "Stopped documents" }));
-    expect(
-      screen.getByRole("button", { name: "Stopped documents" }).getAttribute("aria-pressed"),
-    ).toBe("true");
+    const stopped = screen.getByRole("tab", { name: /Stopped documents/ });
+    await userEvent.click(stopped);
+    expect(stopped.getAttribute("aria-selected")).toBe("true");
   });
 
   test("a supervisor takes back a leased field", async () => {
@@ -181,7 +182,7 @@ describe("supervision", () => {
   test("parts show only with their permission", async () => {
     const viewer = session({ roles: ["supervisor"], permissions: ["exception.handle"] });
     const api = show(overviewReplies(), "/supervision", viewer);
-    await screen.findByRole("heading", { name: "Exceptions" });
+    await screen.findByRole("heading", { name: "Needs your decision" });
     expect(screen.queryByRole("heading", { name: "What is waiting" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Fields being worked on" })).toBeNull();
     expect(api.calls.some((c) => c.path === "/api/v1/supervision/overview")).toBe(false);
@@ -334,12 +335,12 @@ describe("document mode", () => {
     );
     expect(await screen.findByRole("button", { name: "Key the field again" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Accept the mark" })).toBeTruthy();
-    const reject = screen.getByRole("button", { name: "Reject" });
-    expect((reject as HTMLButtonElement).disabled).toBe(true); // a reason first
-    await userEvent.selectOptions(screen.getByLabelText("Reject because"), "incomplete");
-    await userEvent.click(reject);
-    expect(await screen.findByRole("button", { name: "Reject: are you sure?" })).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Reject: are you sure?" }));
+    await userEvent.click(screen.getByRole("button", { name: "Reject" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Reject this document?" });
+    const reject = () => within(dialog).getByRole("button", { name: "Reject" });
+    expect((reject() as HTMLButtonElement).disabled).toBe(true); // a reason first
+    await pick("Reject because", "The document is incomplete");
+    await userEvent.click(reject());
     await waitFor(() =>
       expect(api.calls.find((c) => c.path.endsWith("/decision"))?.body).toEqual({
         decision: "reject",
@@ -365,9 +366,11 @@ describe("document mode", () => {
     );
     await screen.findByText(/A field was cropped wrongly/);
     expect(screen.queryByRole("button", { name: "Key the field again" })).toBeNull();
-    await userEvent.selectOptions(screen.getByLabelText("Reject because"), "duplicate");
     await userEvent.click(screen.getByRole("button", { name: "Reject" }));
-    await userEvent.click(screen.getByRole("button", { name: "Reject: are you sure?" }));
+    await pick("Reject because", "It is a duplicate");
+    await userEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Reject" }),
+    );
     expect(
       await screen.findByText("This document is no longer waiting for a decision."),
     ).toBeTruthy();
@@ -393,7 +396,7 @@ describe("document mode", () => {
     );
     await userEvent.click(await screen.findByRole("button", { name: "Retry processing" }));
     expect((await screen.findByText(/The document is now/)).textContent).toContain("Classified");
-    await userEvent.selectOptions(screen.getByLabelText("Priority (9 goes first)"), "9");
+    await pick("Priority (9 goes first)", "9");
     await userEvent.click(screen.getByRole("button", { name: "Set priority" }));
     expect(await screen.findByText("4 fields moved.")).toBeTruthy();
     expect(api.calls.find((c) => c.path.endsWith("/priority"))?.body).toEqual({ priority: 9 });
@@ -477,11 +480,8 @@ describe("classification", () => {
     ).toBeTruthy();
     const submit = screen.getByRole("button", { name: "Classify" });
     expect((submit as HTMLButtonElement).disabled).toBe(true); // a form first
-    await userEvent.selectOptions(
-      await screen.findByLabelText("Form"),
-      "demo_bank.aof_individual@1.0.0",
-    );
-    await userEvent.selectOptions(screen.getByLabelText("Page of the form"), "2");
+    await pick("Form", "Account opening (version 1.0.0)");
+    await pick("Page of the form", "Page 2");
     await userEvent.click(submit);
     expect(
       await screen.findByText("Classified. The upload is being put together into documents."),
@@ -505,7 +505,7 @@ describe("classification", () => {
       }),
       `/supervision/pages/${PAGE}/classify`,
     );
-    await userEvent.click(await screen.findByLabelText("A blank page"));
+    await userEvent.click(await screen.findByRole("radio", { name: "A blank page" }));
     expect(screen.queryByLabelText("Form")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Classify" }));
     expect(

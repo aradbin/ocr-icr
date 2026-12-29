@@ -1,15 +1,35 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { EyeIcon, EyeOffIcon, FileTextIcon, ScanSearchIcon } from "lucide-react";
+import { Fragment, useState } from "react";
 import { useOutletContext, useParams } from "react-router";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/empty";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Schemas } from "../api/client";
 import { useApi } from "../api/context";
+import { Choose, Notice } from "../app/parts";
 import { can, type Session } from "../auth/session";
 import { Deliveries } from "../exports/Deliveries";
 import { useLabel } from "../i18n/locale";
 import { messageId } from "../i18n/messages";
 import { Text, useText } from "../i18n/Text";
 import { AlignEditor } from "./AlignEditor";
-import { Code } from "./codes";
+import { Code, StatusBadge } from "./codes";
+import { FieldValue } from "./FieldValue";
 import { regionPoints } from "./homography";
 import { PageSvg, usePageImage } from "./pageImage";
 import { CONTENT_QUERY, codeOf, dataOf } from "./query";
@@ -17,7 +37,6 @@ import { CONTENT_QUERY, codeOf, dataOf } from "./query";
 type Doc = Schemas["DocumentOut"];
 type DocField = Schemas["DocumentFieldOut"];
 type PageOut = Schemas["ocricr__api__supervision_routes__DocumentPageOut"];
-type Decision = Schemas["DecisionIn"]["decision"];
 type RejectReason = NonNullable<Schemas["DecisionIn"]["reason"]>;
 
 const REQUIRED_MARKED = new Set(["required_field_illegible", "required_field_empty"]);
@@ -28,6 +47,7 @@ const REJECT_REASONS: readonly RejectReason[] = [
   "duplicate",
   "other",
 ];
+const PRIORITIES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 const SETTLED = new Set(["verified", "exported", "rejected"]);
 
 /**
@@ -69,123 +89,157 @@ export function DocumentPage() {
   const alignable = (p: PageOut) =>
     p.status === "alignment_failed" || doc.data?.reason === "wrong_crop";
 
+  const failed = doc.isError ? codeOf(doc.error) : null;
   return (
-    <section className="document">
-      <h1>
-        <Text id="document.title" />
-      </h1>
-      <p className="muted">
-        <code>{documentId}</code>
-        {doc.data ? (
-          <>
-            {" · "}
-            <Code prefix="status" code={doc.data.state} />
-            {doc.data.review_status && doc.data.review_status !== doc.data.state ? (
+    <div className="flex flex-1 flex-col lg:grid lg:h-[calc(100svh-3rem)] lg:flex-none lg:grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(24rem,32rem)]">
+      <div className="relative flex flex-col gap-4 p-4 lg:order-last lg:overflow-y-auto lg:border-l">
+        <div className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-heading text-base font-medium">
+              <Text id="document.title" />
+            </h1>
+            {doc.data ? (
               <>
-                {" · "}
-                <Code prefix="status" code={doc.data.review_status} />
-              </>
-            ) : null}
-            {doc.data.reason ? (
-              <>
-                {" · "}
-                <Code prefix="reason" code={doc.data.reason} />
-              </>
-            ) : null}
-          </>
-        ) : null}
-      </p>
-      {doc.isError ? (
-        <p className="notice" role="alert">
-          <Text id={messageId(`document.error.${codeOf(doc.error)}`, "document.error.other")} />
-        </p>
-      ) : null}
-      {can(session, "exception.handle") ? (
-        <Decisions documentId={documentId} doc={doc.data} />
-      ) : null}
-      {can(session, "queue.manage") && !SETTLED.has(doc.data?.state ?? "") ? (
-        <Priority documentId={documentId} />
-      ) : null}
-      {can(session, "exception.handle") ? <Deliveries documentId={documentId} /> : null}
-      {doc.data ? (
-        <Fields
-          doc={doc.data}
-          canShowPage={pages.isSuccess}
-          onShow={(field) => setShown({ page: field.page, field })}
-        />
-      ) : doc.isPending && doc.fetchStatus !== "idle" ? (
-        <Text id="app.loading" />
-      ) : null}
-      {pages.data && pages.data.length > 0 ? (
-        <div className="tabs">
-          {pages.data.map((p) => (
-            <span key={p.id} className="tabs">
-              <button
-                type="button"
-                className="button quiet"
-                aria-pressed={p.form_page === shown?.page && !aligning}
-                onClick={() => {
-                  setAligning(false);
-                  setShown({ page: p.form_page ?? 0, field: null });
-                }}
-              >
-                <Text id="document.page" values={{ number: p.form_page ?? 0 }} />
-                {p.status === "alignment_failed" ? (
-                  <>
-                    {" · "}
-                    <Text id="reason.alignment_failed" />
-                  </>
+                <StatusBadge prefix="status" code={doc.data.state} />
+                {doc.data.review_status && doc.data.review_status !== doc.data.state ? (
+                  <StatusBadge prefix="status" code={doc.data.review_status} />
                 ) : null}
-              </button>
-              {alignable(p) ? (
-                <button
-                  type="button"
-                  className="button quiet"
-                  aria-pressed={p.form_page === shown?.page && aligning}
+              </>
+            ) : null}
+          </div>
+          {doc.data?.reason ? (
+            <p className="text-sm">
+              <Code prefix="reason" code={doc.data.reason} />
+            </p>
+          ) : null}
+          <code className="text-xs break-all text-muted-foreground">{documentId}</code>
+        </div>
+        {failed !== null ? (
+          <Notice>
+            <Text id={messageId(`document.error.${failed}`, "document.error.other")} />
+          </Notice>
+        ) : null}
+        {can(session, "exception.handle") ? (
+          <Decisions documentId={documentId} doc={doc.data} />
+        ) : null}
+        <Tabs defaultValue="values">
+          <TabsList>
+            <TabsTrigger value="values">
+              <Text id="document.values" />
+            </TabsTrigger>
+            {can(session, "exception.handle") ? (
+              <TabsTrigger value="deliveries">
+                <Text id="deliveries.title" />
+              </TabsTrigger>
+            ) : null}
+          </TabsList>
+          <TabsContent value="values" className="flex flex-col gap-3">
+            {doc.data ? (
+              <Fields
+                doc={doc.data}
+                canShowPage={pages.isSuccess}
+                chosen={shown?.field?.name ?? null}
+                onShow={(field) => {
+                  setAligning(false);
+                  setShown({ page: field.page, field });
+                }}
+              />
+            ) : doc.isPending && doc.fetchStatus !== "idle" ? (
+              <Skeleton className="h-40 w-full" />
+            ) : null}
+            {can(session, "queue.manage") && !SETTLED.has(doc.data?.state ?? "") ? (
+              <Priority documentId={documentId} />
+            ) : null}
+          </TabsContent>
+          <TabsContent value="deliveries">
+            <Deliveries documentId={documentId} />
+          </TabsContent>
+        </Tabs>
+      </div>
+      <div className="relative flex min-w-0 flex-col gap-3 bg-muted/60 p-4 lg:overflow-y-auto">
+        {pages.data && pages.data.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {pages.data.map((p) => (
+              <Fragment key={p.id}>
+                <Button
+                  variant={p.form_page === shown?.page && !aligning ? "secondary" : "outline"}
+                  size="sm"
+                  aria-pressed={p.form_page === shown?.page && !aligning}
                   onClick={() => {
-                    setAligned(null);
-                    setAligning(true);
+                    setAligning(false);
                     setShown({ page: p.form_page ?? 0, field: null });
                   }}
                 >
-                  <Text id="document.align" values={{ number: p.form_page ?? 0 }} />
-                </button>
-              ) : null}
-            </span>
-          ))}
-        </div>
-      ) : null}
-      {aligned !== null ? (
-        <p role="status" className="notice">
-          <Text id="align.done" values={{ cropping: aligned }} />
-        </p>
-      ) : null}
-      {page !== null ? (
-        <PageArea
-          key={page.id}
-          page={page}
-          field={shown?.field ?? null}
-          aligning={aligning}
-          onAligned={(cropping) => {
-            setAligning(false);
-            setAligned(cropping ? "yes" : "no");
-            setShown(null);
-            void queries.invalidateQueries({ queryKey: ["supervision"] });
-          }}
-          onCancel={() => setAligning(false)}
-        />
-      ) : null}
-    </section>
+                  <Text id="document.page" values={{ number: p.form_page ?? 0 }} />
+                  {p.status === "alignment_failed" ? (
+                    <Badge variant="red">
+                      <Text id="reason.alignment_failed" />
+                    </Badge>
+                  ) : null}
+                </Button>
+                {alignable(p) ? (
+                  <Button
+                    variant={p.form_page === shown?.page && aligning ? "secondary" : "outline"}
+                    size="sm"
+                    aria-pressed={p.form_page === shown?.page && aligning}
+                    onClick={() => {
+                      setAligned(null);
+                      setAligning(true);
+                      setShown({ page: p.form_page ?? 0, field: null });
+                    }}
+                  >
+                    <Text id="document.align" values={{ number: p.form_page ?? 0 }} />
+                  </Button>
+                ) : null}
+              </Fragment>
+            ))}
+          </div>
+        ) : null}
+        {aligned !== null ? (
+          <Notice kind="status">
+            <Text id="align.done" values={{ cropping: aligned }} />
+          </Notice>
+        ) : null}
+        {page !== null ? (
+          <PageArea
+            key={page.id}
+            page={page}
+            field={shown?.field ?? null}
+            aligning={aligning}
+            onAligned={(cropping) => {
+              setAligning(false);
+              setAligned(cropping ? "yes" : "no");
+              setShown(null);
+              void queries.invalidateQueries({ queryKey: ["supervision"] });
+            }}
+            onCancel={() => setAligning(false)}
+          />
+        ) : pages.data && pages.data.length > 0 ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <FileTextIcon />
+              </EmptyMedia>
+              <EmptyDescription>
+                <Text id="document.choosePage" />
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
 function Fields({
   doc,
   canShowPage,
+  chosen,
   onShow,
 }: {
   doc: Doc;
   canShowPage: boolean;
+  chosen: string | null;
   onShow: (field: DocField) => void;
 }) {
   const api = useApi();
@@ -209,113 +263,67 @@ function Fields({
   return (
     <>
       {reveal.isError ? (
-        <p className="notice" role="alert">
+        <Notice>
           <Text id={messageId(`document.error.${codeOf(reveal.error)}`, "document.error.other")} />
-        </p>
+        </Notice>
       ) : null}
-      <table className="files">
-        <thead>
-          <tr>
-            <th>
-              <Text id="document.field" />
-            </th>
-            <th>
-              <Text id="document.value" />
-            </th>
-            <th>
-              <Text id="document.state" />
-            </th>
-            <th>
-              <span className="sr-only">
-                <Text id="document.actions" />
-              </span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {doc.fields.map((field) => {
-            const open = Object.hasOwn(revealed, field.name);
-            return (
-              <tr key={field.name}>
-                <td>
-                  {labelOf(field)}
+      <ul className="divide-y rounded-lg border">
+        {doc.fields.map((field) => {
+          const open = Object.hasOwn(revealed, field.name);
+          const label = labelOf(field);
+          return (
+            <li
+              key={field.name}
+              className="flex items-center gap-2 px-3 py-2 aria-current:bg-amber-50 dark:aria-current:bg-amber-950"
+              aria-current={field.name === chosen ? "true" : undefined}
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-muted-foreground">
+                  {label}
                   {field.required ? (
-                    <span className="muted">
+                    <>
                       {" "}
                       (<Text id="review.required" />)
-                    </span>
+                    </>
                   ) : null}
-                </td>
-                <td>
-                  <Value field={field} revealed={open ? revealed[field.name] : undefined} />
-                </td>
-                <td>
-                  <Code prefix="fieldState" code={field.state} />
-                  {field.warnings.map((w) => (
-                    <span key={w} className="muted">
-                      {" · "}
-                      <Text id={messageId(`review.warning.${w}`, "review.warning.other")} />
-                    </span>
-                  ))}
-                </td>
-                <td className="row-actions">
-                  {field.masked && field.value !== null ? (
-                    open ? (
-                      <button
-                        type="button"
-                        className="button quiet"
-                        onClick={() => hide(field.name)}
-                      >
-                        <Text id="document.hide" values={{ label: labelOf(field) }} />
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="button quiet"
-                        disabled={reveal.isPending}
-                        onClick={() => reveal.mutate(field.name)}
-                      >
-                        <Text id="document.reveal" values={{ label: labelOf(field) }} />
-                      </button>
-                    )
-                  ) : null}
-                  {canShowPage ? (
-                    <button type="button" className="button quiet" onClick={() => onShow(field)}>
-                      <Text id="document.showOnPage" values={{ label: labelOf(field) }} />
-                    </button>
-                  ) : null}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                </p>
+                <p className="break-words">
+                  <FieldValue field={field} revealed={open ? revealed[field.name] : undefined} />
+                </p>
+                {field.warnings.map((w) => (
+                  <p key={w} className="text-xs text-amber-700 dark:text-amber-300">
+                    <Text id={messageId(`review.warning.${w}`, "review.warning.other")} />
+                  </p>
+                ))}
+              </div>
+              <StatusBadge prefix="fieldState" code={field.state} />
+              {field.masked && field.value !== null ? (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={reveal.isPending}
+                  onClick={() => (open ? hide(field.name) : reveal.mutate(field.name))}
+                >
+                  {open ? <EyeOffIcon /> : <EyeIcon />}
+                  <span className="sr-only">
+                    <Text id={open ? "document.hide" : "document.reveal"} values={{ label }} />
+                  </span>
+                </Button>
+              ) : null}
+              {canShowPage ? (
+                <Button variant="ghost" size="icon-sm" onClick={() => onShow(field)}>
+                  <ScanSearchIcon />
+                  <span className="sr-only">
+                    <Text id="document.showOnPage" values={{ label }} />
+                  </span>
+                </Button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
     </>
   );
-}
-
-function Value({
-  field,
-  revealed,
-}: {
-  field: DocField;
-  revealed: string | boolean | null | undefined;
-}) {
-  if (field.mark !== null) {
-    return <Code prefix="mark" code={field.mark} />;
-  }
-  const value = revealed !== undefined ? revealed : field.value;
-  if (value === null) {
-    return (
-      <span className="muted">
-        <Text id="document.notFinal" />
-      </span>
-    );
-  }
-  if (typeof value === "boolean") {
-    return <Text id={value ? "review.flag.ticked" : "review.flag.notTicked"} />;
-  }
-  return <span className={revealed !== undefined ? "value revealed" : "value"}>{value}</span>;
 }
 
 /** The page image (one audited view) with the chosen field's region drawn on it, or the
@@ -348,7 +356,7 @@ function PageArea({
   const region =
     field !== null && page.homography !== null ? regionPoints(page.homography, field.region) : null;
   return (
-    <figure className="page-view">
+    <figure className="flex flex-col gap-2">
       <PageSvg
         url={url}
         error={error}
@@ -359,7 +367,7 @@ function PageArea({
         {region !== null ? <polygon className="region" points={region} /> : null}
       </PageSvg>
       {field !== null ? (
-        <figcaption className="muted">
+        <figcaption className="text-center text-xs text-muted-foreground">
           {region !== null ? (
             <Text id="document.regionShown" values={{ label: labelOf(field) }} />
           ) : (
@@ -376,17 +384,15 @@ function Decisions({ documentId, doc }: { documentId: string; doc: Doc | undefin
   const text = useText();
   const queries = useQueryClient();
   const [reason, setReason] = useState<RejectReason | "">("");
-  const [confirming, setConfirming] = useState(false);
   const decide = useMutation({
-    mutationFn: async (decision: Decision) =>
+    mutationFn: async (body: Schemas["DecisionIn"]) =>
       dataOf(
         await api.POST("/api/v1/supervision/documents/{document_id}/decision", {
           params: { path: { document_id: documentId } },
-          body: decision === "reject" && reason !== "" ? { decision, reason } : { decision },
+          body,
         }),
       ).status,
     onSettled: () => {
-      setConfirming(false);
       void queries.invalidateQueries({ queryKey: ["supervision"] });
     },
   });
@@ -407,81 +413,101 @@ function Decisions({ documentId, doc }: { documentId: string; doc: Doc | undefin
   const result = decide.data ?? retry.data;
   const problem = decide.error ?? retry.error;
   return (
-    <section className="card decisions" aria-labelledby="decisions-title">
-      <h2 id="decisions-title">
-        <Text id="decision.title" />
-      </h2>
-      {result !== undefined ? (
-        <p role="status">
-          <Text id="decision.done" /> <Code prefix="status" code={result} />
-        </p>
-      ) : null}
-      {problem ? (
-        <p className="notice" role="alert">
-          <Text id={messageId(`supervision.error.${codeOf(problem)}`, "supervision.error.other")} />
-        </p>
-      ) : null}
-      <div className="actions">
-        {marked ? (
-          <>
-            <button
-              type="button"
-              className="button"
-              disabled={decide.isPending}
-              onClick={() => decide.mutate("rekey")}
-            >
-              <Text id="decision.rekey" />
-            </button>
-            <button
-              type="button"
-              className="button quiet"
-              disabled={decide.isPending}
-              onClick={() => decide.mutate("accept")}
-            >
-              <Text id="decision.accept" />
-            </button>
-          </>
+    <Card size="sm">
+      <CardHeader>
+        <h2>
+          <CardTitle>
+            <Text id="decision.title" />
+          </CardTitle>
+        </h2>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {result !== undefined ? (
+          <Notice kind="status">
+            <Text id="decision.done" /> <Code prefix="status" code={result} />
+          </Notice>
         ) : null}
-        {failed ? (
-          <button
-            type="button"
-            className="button"
-            disabled={retry.isPending}
-            onClick={() => retry.mutate()}
-          >
-            <Text id="decision.retry" />
-          </button>
+        {problem ? (
+          <Notice>
+            <Text
+              id={messageId(`supervision.error.${codeOf(problem)}`, "supervision.error.other")}
+            />
+          </Notice>
         ) : null}
-      </div>
-      <div className="actions">
-        <label className="field-label" htmlFor="reject-reason">
-          <Text id="decision.rejectReason" />
-        </label>
-        <select
-          id="reject-reason"
-          value={reason}
-          onChange={(event) => {
-            setReason(event.target.value as RejectReason | "");
-            setConfirming(false);
-          }}
-        >
-          <option value="">—</option>
-          {REJECT_REASONS.map((r) => (
-            <option key={r} value={r}>
-              {text(messageId(`rejectReason.${r}`, "code.unknown"), { code: r })}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className="button danger"
-          disabled={reason === "" || decide.isPending}
-          onClick={() => (confirming ? decide.mutate("reject") : setConfirming(true))}
-        >
-          <Text id={confirming ? "decision.rejectConfirm" : "decision.reject"} />
-        </button>
-      </div>
-    </section>
+        <div className="flex flex-wrap gap-2">
+          {marked ? (
+            <>
+              <Button
+                disabled={decide.isPending}
+                onClick={() => decide.mutate({ decision: "rekey" })}
+              >
+                <Text id="decision.rekey" />
+              </Button>
+              <Button
+                variant="outline"
+                disabled={decide.isPending}
+                onClick={() => decide.mutate({ decision: "accept" })}
+              >
+                <Text id="decision.accept" />
+              </Button>
+            </>
+          ) : null}
+          {failed ? (
+            <Button disabled={retry.isPending} onClick={() => retry.mutate()}>
+              <Text id="decision.retry" />
+            </Button>
+          ) : null}
+          <AlertDialog onOpenChange={(opening) => opening && setReason("")}>
+            <AlertDialogTrigger
+              render={<Button variant="destructive" disabled={decide.isPending} />}
+            >
+              <Text id="decision.reject" />
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  <Text id="decision.rejectConfirm" />
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  <Text id="decision.rejectAbout" />
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <Field>
+                <FieldLabel htmlFor="reject-reason">
+                  <Text id="decision.rejectReason" />
+                </FieldLabel>
+                <Choose
+                  id="reject-reason"
+                  value={reason}
+                  placeholder={text("decision.rejectChoose")}
+                  choices={REJECT_REASONS.map((r) => ({
+                    value: r,
+                    label: text(messageId(`rejectReason.${r}`, "code.unknown"), { code: r }),
+                  }))}
+                  onChange={(next) => setReason(next as RejectReason | "")}
+                />
+              </Field>
+              <AlertDialogFooter>
+                <AlertDialogCancel>
+                  <Text id="align.cancel" />
+                </AlertDialogCancel>
+                <AlertDialogCancel
+                  variant="destructive"
+                  disabled={reason === ""}
+                  onClick={() => {
+                    if (reason !== "") {
+                      decide.mutate({ decision: "reject", reason });
+                    }
+                  }}
+                >
+                  <Text id="decision.reject" />
+                </AlertDialogCancel>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -498,41 +524,42 @@ function Priority({ documentId }: { documentId: string }) {
       ).tasks,
   });
   return (
-    <div className="actions">
-      <label className="field-label" htmlFor="priority">
-        <Text id="priority.label" />
-      </label>
-      <select
-        id="priority"
-        value={priority}
-        onChange={(event) => setPriority(Number(event.target.value))}
-      >
-        {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
-          <option key={n} value={n}>
-            {n}
-          </option>
-        ))}
-      </select>
-      <button
-        type="button"
-        className="button quiet"
-        disabled={set.isPending}
-        onClick={() => set.mutate()}
-      >
-        <Text id="priority.set" />
-      </button>
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        set.mutate();
+      }}
+    >
+      <Field>
+        <FieldLabel htmlFor="priority">
+          <Text id="priority.label" />
+        </FieldLabel>
+        <div className="flex gap-2">
+          <Choose
+            id="priority"
+            className="w-20"
+            value={String(priority)}
+            choices={PRIORITIES.map((n) => ({ value: String(n), label: String(n) }))}
+            onChange={(next) => setPriority(Number(next))}
+          />
+          <Button type="submit" variant="outline" disabled={set.isPending}>
+            <Text id="priority.set" />
+          </Button>
+        </div>
+      </Field>
       {set.isSuccess ? (
-        <span role="status">
+        <Notice kind="status">
           <Text id="priority.done" values={{ tasks: set.data }} />
-        </span>
+        </Notice>
       ) : null}
       {set.isError ? (
-        <span role="alert">
+        <Notice>
           <Text
             id={messageId(`supervision.error.${codeOf(set.error)}`, "supervision.error.other")}
           />
-        </span>
+        </Notice>
       ) : null}
-    </div>
+    </form>
   );
 }

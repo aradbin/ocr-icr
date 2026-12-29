@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorPanel } from "../app/pages";
-import { Text } from "../i18n/Text";
 import { CONTENT_QUERY, dataOf } from "./query";
 
 /** An openapi-fetch result read as a blob. */
@@ -62,12 +62,12 @@ export function PageSvg({
     return <ErrorPanel error={error} />;
   }
   if (url === null) {
-    return <Text id="app.loading" />;
+    return <Skeleton className="mx-auto aspect-[210/297] w-full max-w-3xl" />;
   }
   return (
     <svg
       ref={svgRef}
-      className="page"
+      className="mx-auto block h-auto w-full max-w-3xl rounded-sm bg-white shadow-sm ring-1 ring-foreground/10"
       viewBox={`0 0 ${width} ${height}`}
       role="img"
       aria-label={label}

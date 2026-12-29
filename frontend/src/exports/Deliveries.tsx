@@ -1,8 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { useApi } from "../api/context";
+import { Notice, When } from "../app/parts";
 import { messageId } from "../i18n/messages";
 import { Text } from "../i18n/Text";
-import { Code } from "../supervision/codes";
+import { StatusBadge } from "../supervision/codes";
 import { codeOf, dataOf } from "../supervision/query";
 
 /** A document's delivery receipts (ADR 0032): where it went, the SHA-256 of what was sent, the
@@ -19,59 +28,59 @@ export function Deliveries({ documentId }: { documentId: string }) {
       ),
   });
   return (
-    <section className="card" aria-labelledby="deliveries-title">
-      <h2 id="deliveries-title">
+    <section className="flex flex-col gap-3" aria-labelledby="deliveries-title">
+      <h2 id="deliveries-title" className="text-sm font-medium">
         <Text id="deliveries.title" />
       </h2>
       {receipts.isError ? (
-        <p className="notice" role="alert">
+        <Notice>
           <Text
             id={messageId(`deliveries.error.${codeOf(receipts.error)}`, "deliveries.error.other")}
           />
-        </p>
+        </Notice>
       ) : null}
       {receipts.data && receipts.data.length === 0 ? (
-        <p className="muted">
+        <p className="text-sm text-muted-foreground">
           <Text id="deliveries.none" />
         </p>
       ) : null}
       {receipts.data && receipts.data.length > 0 ? (
-        <table className="files">
-          <thead>
-            <tr>
-              <th>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>
                 <Text id="deliveries.destination" />
-              </th>
-              <th>
+              </TableHead>
+              <TableHead>
                 <Text id="deliveries.status" />
-              </th>
-              <th>
+              </TableHead>
+              <TableHead>
                 <Text id="deliveries.target" />
-              </th>
-              <th>
+              </TableHead>
+              <TableHead>
                 <Text id="deliveries.sha256" />
-              </th>
-              <th>
+              </TableHead>
+              <TableHead>
                 <Text id="deliveries.when" />
-              </th>
-            </tr>
-          </thead>
-          <tbody>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {receipts.data.map((d) => (
-              <tr key={d.id}>
-                <td>
+              <TableRow key={d.id}>
+                <TableCell>
                   <code>{d.destination_id}</code>
                   {d.generation.startsWith("bulk:") ? (
-                    <span className="muted">
+                    <span className="text-muted-foreground">
                       {" · "}
                       <Text id="deliveries.bulk" />
                     </span>
                   ) : null}
-                </td>
-                <td>
-                  <Code prefix="delivery" code={d.status} />
+                </TableCell>
+                <TableCell>
+                  <StatusBadge prefix="delivery" code={d.status} />
                   {d.reason ? (
-                    <span className="muted">
+                    <span className="text-muted-foreground">
                       {" · "}
                       <Text
                         id={messageId(`delivery.reason.${d.reason}`, "delivery.reason.other")}
@@ -80,27 +89,29 @@ export function Deliveries({ documentId }: { documentId: string }) {
                     </span>
                   ) : null}
                   {d.response_status !== null ? (
-                    <span className="muted">
+                    <span className="text-muted-foreground">
                       {" · "}
                       <Text id="deliveries.http" values={{ status: d.response_status }} />
                     </span>
                   ) : null}
-                  <span className="muted">
+                  <span className="text-muted-foreground">
                     {" · "}
                     <Text id="deliveries.attempts" values={{ count: d.attempts }} />
                   </span>
-                </td>
-                <td>{d.target ? <code>{d.target}</code> : null}</td>
-                <td>
+                </TableCell>
+                <TableCell>{d.target ? <code>{d.target}</code> : null}</TableCell>
+                <TableCell>
                   {d.payload_sha256 ? (
                     <code title={d.payload_sha256}>{d.payload_sha256.slice(0, 12)}</code>
                   ) : null}
-                </td>
-                <td>{d.delivered_at ?? d.updated_at}</td>
-              </tr>
+                </TableCell>
+                <TableCell>
+                  <When at={d.delivered_at ?? d.updated_at} />
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       ) : null}
     </section>
   );

@@ -1,6 +1,11 @@
 import type { Ref } from "react";
+import { Field, FieldLabel, FieldTitle } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Kbd } from "@/components/ui/kbd";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Textarea } from "@/components/ui/textarea";
 import { useLabel } from "../i18n/locale";
-import { Text, useText } from "../i18n/Text";
+import { useText } from "../i18n/Text";
 import { accept, dateMask, type Rules, type Value } from "./input";
 
 interface Props {
@@ -9,10 +14,13 @@ interface Props {
   label: string;
   value: Value;
   onChange: (value: Value) => void;
-  inputRef?: Ref<HTMLInputElement>;
+  inputRef?: Ref<HTMLInputElement & HTMLTextAreaElement>;
 }
 
 const PRESENCE = new Set(["signature", "photo"]);
+/** Longer values (addresses) wrap instead of running out of the box. */
+const ONE_LINE = 40;
+const LARGE = "text-lg tracking-wide tabular-nums md:text-lg";
 
 /** The value input, constrained by the field's keying rules. */
 export function FieldInput({ rules, fieldType, label, value, onChange, inputRef }: Props) {
@@ -20,65 +28,96 @@ export function FieldInput({ rules, fieldType, label, value, onChange, inputRef 
   const labelOf = useLabel();
   if (rules.kind === "choice") {
     return (
-      <fieldset className="choices">
-        <legend className="sr-only">{label}</legend>
-        {rules.options.map((option, index) => (
-          <label key={option.value} className="choice">
-            <input
-              type="radio"
-              name="choice"
-              checked={value === option.value}
-              onChange={() => onChange(option.value)}
-            />
-            <kbd>{index + 1}</kbd> {labelOf(option)}
-          </label>
-        ))}
-      </fieldset>
+      <Options
+        label={label}
+        value={typeof value === "string" ? value : null}
+        options={rules.options.map((option, index) => ({
+          value: option.value,
+          label: labelOf(option),
+          key: String(index + 1),
+        }))}
+        onChange={onChange}
+      />
     );
   }
   if (rules.kind === "flag") {
     const presence = PRESENCE.has(fieldType);
     return (
-      <fieldset className="choices">
-        <legend className="sr-only">{label}</legend>
-        <label className="choice">
-          <input
-            type="radio"
-            name="flag"
-            checked={value === true}
-            onChange={() => onChange(true)}
-          />
-          <kbd>Y</kbd> <Text id={presence ? "review.flag.present" : "review.flag.ticked"} />
-        </label>
-        <label className="choice">
-          <input
-            type="radio"
-            name="flag"
-            checked={value === false}
-            onChange={() => onChange(false)}
-          />
-          <kbd>N</kbd> <Text id={presence ? "review.flag.absent" : "review.flag.notTicked"} />
-        </label>
-      </fieldset>
+      <Options
+        label={label}
+        value={typeof value === "boolean" ? (value ? "yes" : "no") : null}
+        options={[
+          {
+            value: "yes",
+            label: text(presence ? "review.flag.present" : "review.flag.ticked"),
+            key: "Y",
+          },
+          {
+            value: "no",
+            label: text(presence ? "review.flag.absent" : "review.flag.notTicked"),
+            key: "N",
+          },
+        ]}
+        onChange={(next) => onChange(next === "yes")}
+      />
     );
   }
   const date = rules.kind === "date";
+  const shared = {
+    ref: inputRef,
+    "aria-label": label,
+    autoComplete: "off",
+    spellCheck: false,
+    value: typeof value === "string" ? value : "",
+    onChange: (event: { target: { value: string } }) => {
+      const typed = event.target.value.replace(/\s*[\r\n]+\s*/g, " "); // pasted lines
+      const next = date ? dateMask(typed) : accept(rules, typed);
+      if (next !== null) {
+        onChange(next === "" ? null : next);
+      }
+    },
+  };
+  if (!date && (rules.max_length ?? 0) > ONE_LINE) {
+    return <Textarea {...shared} rows={2} className={LARGE} />;
+  }
   return (
-    <input
-      ref={inputRef}
-      className="field-input"
-      aria-label={label}
-      autoComplete="off"
-      spellCheck={false}
+    <Input
+      {...shared}
+      className={`h-11 ${LARGE}`}
       inputMode={date || rules.pattern === "^[0-9]*$" ? "numeric" : "text"}
       placeholder={date ? text("review.date.hint") : undefined}
-      value={typeof value === "string" ? value : ""}
-      onChange={(event) => {
-        const next = date ? dateMask(event.target.value) : accept(rules, event.target.value);
-        if (next !== null) {
-          onChange(next === "" ? null : next);
-        }
-      }}
     />
+  );
+}
+
+/** One of a few, each a card with its key. */
+function Options({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string | null;
+  options: { value: string; label: string; key: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <RadioGroup
+      aria-label={label}
+      value={value}
+      onValueChange={(next) => onChange(next as string)}
+      className="sm:grid-cols-2"
+    >
+      {options.map((option) => (
+        <FieldLabel key={option.value}>
+          <Field orientation="horizontal">
+            <RadioGroupItem value={option.value} aria-label={option.label} />
+            <FieldTitle className="flex-1">{option.label}</FieldTitle>
+            <Kbd>{option.key}</Kbd>
+          </Field>
+        </FieldLabel>
+      ))}
+    </RadioGroup>
   );
 }

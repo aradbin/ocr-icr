@@ -1,12 +1,21 @@
+import { LanguagesIcon } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { IntlProvider } from "react-intl";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { CATALOGS, DEFAULT_LOCALE, type Locale } from "./messages";
 import { Text } from "./Text";
 
-/** The only thing the app keeps in browser storage: a language code, never content (V14.3.3). */
+/** Kept in browser storage with the theme: a language code, never content (V14.3.3). */
 export const LOCALE_KEY = "ocricr.locale";
 
-const OTHER: Readonly<Record<Locale, Locale>> = { en: "bn", bn: "en" };
+const LOCALES: readonly Locale[] = ["en", "bn"];
 
 function remembered(): Locale {
   try {
@@ -56,13 +65,26 @@ export function useLabel(): (of: { label: string; label_bn: string | null }) => 
   return (of) => (locale === "bn" ? of.label_bn : null) ?? of.label;
 }
 
-/** Switches to the other language, named in that language. */
-export function LanguageSwitch({ className = "button quiet" }: { className?: string }) {
+/** The languages, each named in itself. */
+export function LanguageSwitch() {
   const { locale, choose } = useContext(LocaleContext);
-  const other = OTHER[locale];
   return (
-    <button type="button" className={className} lang={other} onClick={() => choose(other)}>
-      <Text id="language.switch" />
-    </button>
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" />}>
+        <LanguagesIcon />
+        <span className="sr-only">
+          <Text id="language.menu" />
+        </span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-36">
+        <DropdownMenuRadioGroup value={locale} onValueChange={(next) => choose(next as Locale)}>
+          {LOCALES.map((code) => (
+            <DropdownMenuRadioItem key={code} value={code} lang={code} closeOnClick>
+              <Text id={`language.${code}`} />
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

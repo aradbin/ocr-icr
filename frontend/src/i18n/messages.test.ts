@@ -71,7 +71,7 @@ test("translations show the same values and cover the same cases as English", ()
 
 test("every Bangla message is in Bangla", () => {
   const wordless = new Set([
-    "language.switch", // names English
+    "language.en", // each language is named in itself
     "code.unknown",
     "delivery.reason.other",
     "deliveries.http",

@@ -8,3 +8,6 @@ strictDepBuilds: true
 saveExact: true
 # Optional peers (e.g. jsdom for Vitest) are not installed unless listed (ADR 0031).
 autoInstallPeers: false
+# graceful-fs 4.2.12 moved to BlueOak-1.0.0, which is not on the allowlist; 4.2.11 is ISC (ADR 0046).
+overrides:
+  graceful-fs: 4.2.11

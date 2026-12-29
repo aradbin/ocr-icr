@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Schemas } from "../api/client";
@@ -152,7 +152,7 @@ describe("field mode", () => {
     show(api);
     const input = await screen.findByLabelText<HTMLInputElement>("Date of birth");
     expect(input.value).toBe("05/03/1990");
-    expect(screen.getByRole("note").textContent).toContain("Read by machine");
+    expect(screen.getByRole("note").textContent).toContain("Compare it with the picture");
     expect(posts(api)).toHaveLength(0); // nothing is sent before a person confirms
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(posts(api)).toHaveLength(1));
@@ -201,9 +201,8 @@ describe("field mode", () => {
       () => OK,
     );
     show(api);
-    expect(
-      (await screen.findByRole<HTMLInputElement>("radio", { name: /Not ticked/ })).checked,
-    ).toBe(true);
+    const no = await screen.findByRole("radio", { name: "Not ticked" });
+    expect(no.getAttribute("aria-checked")).toBe("true");
     await userEvent.keyboard("y{Enter}");
     await waitFor(() => expect(posts(api)).toHaveLength(1));
     expect(bodyOf(posts(api)[0]).value).toBe(true);
@@ -279,9 +278,9 @@ describe("field mode", () => {
       () => OK,
     );
     show(api);
-    await screen.findByRole("group", { name: "Gender" });
+    await screen.findByRole("radiogroup", { name: "Gender" });
     await userEvent.keyboard("2{Enter}");
-    await screen.findByRole("group", { name: "SMS alerts" });
+    await screen.findByRole("radiogroup", { name: "SMS alerts" });
     expect(screen.getByText("Ticked")).toBeTruthy();
     await userEvent.keyboard("n{Enter}");
     await waitFor(() => expect(posts(api)).toHaveLength(2));
@@ -302,7 +301,7 @@ describe("field mode", () => {
       options,
     };
     show(backend([detail("tsk_1", { label: "Gender", label_bn: "লিঙ্গ", rules })], () => OK));
-    const group = await screen.findByRole("group", { name: "লিঙ্গ" });
+    const group = await screen.findByRole("radiogroup", { name: "লিঙ্গ" });
     expect(within(group).getByRole("radio", { name: /পুরুষ/ })).toBeTruthy();
     expect(within(group).getByRole("radio", { name: /Female/ })).toBeTruthy();
     window.localStorage.clear();
@@ -347,36 +346,83 @@ describe("field mode", () => {
 });
 
 describe("adjudication", () => {
-  test("shows both keys and Alt+2 takes the second", async () => {
-    const api = backend(
-      [
-        detail("tsk_9", {
-          kind: "adjudicate",
-          label: "Date of birth",
-          rules: {
-            kind: "date",
-            pattern: "^[0-9/.\\- ]*$",
-            max_length: 10,
-            uppercase: false,
-            options: [],
-          },
-          keyed: [
-            { value: "05031990", mark: null },
-            { value: "05031991", mark: null },
-          ],
-        }),
-      ],
-      () => OK,
-    );
+  const birth = detail("tsk_9", {
+    kind: "adjudicate",
+    label: "Date of birth",
+    rules: {
+      kind: "date",
+      pattern: "^[0-9/.\\- ]*$",
+      max_length: 10,
+      uppercase: false,
+      options: [],
+    },
+    keyed: [
+      { value: "05031990", mark: null },
+      { value: "05031991", mark: null },
+    ],
+  });
+  const sent = (api: ReturnType<typeof fakeApi>) => posts(api, "/adjudications/tsk_9").map(bodyOf);
+
+  test("shows what both people typed, marks what differs, and Alt+2 takes the second", async () => {
+    const api = backend([birth], () => OK);
     show(api, "adjudicate");
-    expect(await screen.findByText("Key 1: 05031990")).toBeTruthy();
-    expect(screen.getByText("Key 2: 05031991")).toBeTruthy();
-    await act(async () => {
-      await userEvent.keyboard("{Alt>}2{/Alt}");
+    await screen.findByText("First person");
+    const typed = [...document.querySelectorAll("[data-keyed]")];
+    expect(typed.map((e) => e.textContent)).toEqual(["05/03/1990", "05/03/1991"]);
+    expect(typed.map((e) => e.querySelector("mark")?.textContent)).toEqual(["0", "1"]);
+    expect(screen.queryByRole("textbox")).toBeNull(); // only when neither is right
+    await userEvent.keyboard("{Alt>}2{/Alt}");
+    await waitFor(() => expect(sent(api)).toHaveLength(1));
+    expect(sent(api)[0]).toMatchObject({ value: "05/03/1991", mark: null });
+  });
+
+  test("a value with a warning is taken only when it is confirmed", async () => {
+    let calls = 0;
+    const api = backend([birth], () => {
+      calls += 1;
+      return calls > 1
+        ? OK
+        : {
+            status: 422,
+            body: {
+              code: "warnings_unconfirmed",
+              errors: [{ loc: ["body", "confirmed_warnings"], type: "not_in_future" }],
+            },
+          };
     });
-    expect((screen.getByLabelText("Date of birth") as HTMLInputElement).value).toBe("05/03/1991");
+    show(api, "adjudicate");
+    await userEvent.click(
+      (await screen.findAllByRole("button", { name: /Use this/ }))[0] as Element,
+    );
+    await screen.findByText("This date is in the future.");
     await userEvent.keyboard("{Enter}");
-    await waitFor(() => expect(posts(api, "/adjudications/tsk_9")).toHaveLength(1));
+    await waitFor(() => expect(sent(api)).toHaveLength(2));
+    expect(sent(api)[1]).toMatchObject({
+      value: "05/03/1990",
+      confirmed_warnings: ["not_in_future"],
+    });
+  });
+
+  test("a third value can be typed when neither is right", async () => {
+    const api = backend([birth], () => OK);
+    show(api, "adjudicate");
+    await userEvent.click(await screen.findByRole("button", { name: "Type it myself" }));
+    await userEvent.keyboard("06031990{Enter}");
+    await waitFor(() => expect(sent(api)).toHaveLength(1));
+    expect(sent(api)[0]).toMatchObject({ value: "06/03/1990", mark: null });
+  });
+
+  test("a mark is taken as the mark it is", async () => {
+    const keyed = [
+      { value: null, mark: "illegible" as const },
+      { value: "05031991", mark: null },
+    ];
+    const api = backend([{ ...birth, keyed }], () => OK);
+    show(api, "adjudicate");
+    await screen.findByText("First person");
+    await userEvent.keyboard("1");
+    await waitFor(() => expect(sent(api)).toHaveLength(1));
+    expect(sent(api)[0]).toMatchObject({ value: null, mark: "illegible" });
   });
 });
 
@@ -390,7 +436,7 @@ describe("undo", () => {
     show(api);
     await userEvent.type(await screen.findByLabelText("Applicant name"), "RAHIM{Enter}");
     await screen.findByLabelText("Father's name");
-    expect(screen.getByText(/Alt\+U: undo the last field/)).toBeTruthy();
+    expect(screen.getByText(/Previous value \(30 s\)/)).toBeTruthy();
     await userEvent.keyboard("{Alt>}u{/Alt}");
     expect(await screen.findByText(/Correcting the field you just submitted/)).toBeTruthy();
     await userEvent.type(screen.getByLabelText("Applicant name"), "KARIM{Enter}");
@@ -510,11 +556,11 @@ describe("adjudicator's document mode", () => {
       "GET /api/v1/review/tasks/tsk_9/page": { status: 200, bytes: PNG, contentType: "image/png" },
     });
     show(api, "adjudicate");
-    await screen.findByText("Key 1: 05031990");
-    expect(screen.getByText(/Alt\+D: the whole document/)).toBeTruthy();
+    await screen.findByText("First person");
+    expect(screen.getByRole("button", { name: "Whole form" })).toBeTruthy();
     await userEvent.keyboard("{Alt>}d{/Alt}");
     expect(await screen.findByText("••••••••••789")).toBeTruthy();
-    const current = screen.getByRole("row", { current: true });
+    const current = screen.getByRole("listitem", { current: true });
     expect(within(current).getByText("Date of birth")).toBeTruthy();
     const page = await screen.findByRole("img", { name: "Page 1 of the document, as scanned" });
     await waitFor(() => expect(page.querySelector("polygon")).toBeTruthy());
@@ -530,7 +576,7 @@ describe("adjudicator's document mode", () => {
     const api = backend([detail("tsk_1")], () => OK);
     show(api);
     await screen.findByLabelText("Applicant name");
-    expect(screen.queryByText(/Alt\+D/)).toBeNull();
+    expect(screen.queryByText("Whole form")).toBeNull();
     await userEvent.keyboard("{Alt>}d{/Alt}");
     expect(api.calls.some((c) => c.path.endsWith("/document"))).toBe(false);
   });

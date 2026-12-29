@@ -26,7 +26,7 @@ out. All of it runs on the bank's own server.
    - Take `live-4.tif` through every step to a finished result. This is your spare if something fails.
    - Upload `live-3.tif`. It is a poor scan that the system stops on purpose.
 5. Print pages 1 and 3 of `live-1.tif`, to hold up at the start (the others are blank backs and a dummy card copy), and `blank-form.pdf`.
-6. As `operator1` and `operator2`, open Review and check that no fields are waiting.
+6. As `operator1` and `operator2`, open Check and see that no fields are waiting.
 
 Sign in again shortly before you start. Home shows when each session ends.
 
@@ -53,7 +53,7 @@ about 10 seconds of "Every file is accounted for."
 
 ### 3. Check what the computer read (6 minutes, `operator1`)
 
-Open Review. Each screen shows the piece of the form and, under it, the value the computer read.
+Open Check. Each screen shows the piece of the form and, under it, the value the computer read.
 
 - **A right value:** press Enter. Do a few quickly, so that they see the pace.
 - **Monthly income:** the applicant crossed out the second digit and wrote a 1 above it. The computer read 125000.
@@ -67,13 +67,13 @@ Open Review. Each screen shows the piece of the form and, under it, the value th
   > "Important fields, such as the NID and mobile numbers, are entered by two people separately. One of them starts
   > from the computer's reading. The other sees only the form, so a wrong reading can't mislead both."
 
-- **Bangla:** press **বাংলা** at the top, do one field, and switch back.
+- **Bangla:** press the language icon at the top right, choose **বাংলা**, do one field, and switch back.
 
 Go on until no fields are waiting. The form has 34 fields.
 
 ### 4. The second person (3 minutes, `operator2`)
 
-Open Review. Only the 11 important fields are here. For the NID number, **type one digit wrong on purpose** and
+Open Check. Only the 11 important fields are here. For the NID number, **type one digit wrong on purpose** and
 tell them so.
 
 > "The second person can't see what the first one entered."
@@ -82,10 +82,10 @@ The system may ask you to confirm an unusual value. Press Enter again to keep it
 
 ### 5. The disagreement (2 minutes, `senior1`)
 
-Open Adjudication. The NID number is waiting, with both values under the picture.
+Open Settle. The NID number is waiting, with both values under the picture.
 
-Press **Alt+D** to show the whole form with the field outlined. Then press **Alt+1** or **Alt+2** for the right value,
-and Enter.
+Press **Alt+D** to show the whole form with the field outlined. The character that differs is marked.
+Then press **1** or **2** for the right value: it is saved at once.
 
 > "The two entries differed, so a third person decides. The mistake never reached your system."
 
@@ -100,7 +100,7 @@ number and the corrected income.
 
 ### 7. When something goes wrong (2 minutes, `supervisor1`)
 
-Supervision → Stopped documents. The poor scan is there with its reason, "A page could not be aligned".
+Overview → Stopped documents. The poor scan is there with its reason, "A page could not be aligned".
 
 > "The system does not guess and does not lose a form. If it can't handle one, it stops it, says why, and a
 > supervisor decides."
