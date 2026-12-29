@@ -14,10 +14,10 @@
 # HTTP(S)_PROXY build arguments are honoured as usual. Neither ends up in an image layer.
 
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.32-trixie-slim@sha256:2ca2efaa86a255e74efecce3e256f3d90891e4175a7f0bd83963cff6cd4c5e92
-ARG RUNTIME_IMAGE=gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2
+ARG RUNTIME_IMAGE=gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
 ARG PYTHON_VERSION=3.13.14
-ARG DEBIAN_IMAGE=mirror.gcr.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
-ARG NGINX_VERSION=1.26.3-3+deb13u11
+ARG DEBIAN_IMAGE=mirror.gcr.io/library/debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+ARG NGINX_VERSION=1.26.3-3+deb13u12
 
 # ---------------------------------------------------------------- Python, pruned
 FROM ${UV_IMAGE} AS python

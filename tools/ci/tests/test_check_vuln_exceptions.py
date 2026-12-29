@@ -1,7 +1,7 @@
 import datetime as dt
 from pathlib import Path
 
-from check_vuln_exceptions import IGNORE_FILES, main, problems
+from check_vuln_exceptions import IGNORE_FILES, main, osv_problems, problems
 
 TODAY = dt.date(2026, 11, 29)
 REASON = "gosu never runs here: the stack starts PostgreSQL as its own user"
@@ -83,3 +83,27 @@ def test_unreadable_files_fail(tmp_path: Path) -> None:
 
 def test_the_repository_exceptions_follow_the_rules() -> None:
     assert main(IGNORE_FILES) == 0
+
+
+def _osv(tmp_path: Path, body: str) -> Path:
+    path = tmp_path / "osv-scanner.toml"
+    path.write_text(body, encoding="utf-8")
+    return path
+
+
+def test_osv_exceptions_follow_the_same_rules(tmp_path: Path) -> None:
+    head = f'[[IgnoredVulns]]\nid = "GHSA-rr9w-vmjp-9cg9"\nreason = "{REASON}"\n'
+    assert osv_problems(_osv(tmp_path, head + "effectiveUntil = 2027-01-21\n"), TODAY) == []
+    for body, expected in (
+        (head, "expired_at"),
+        (head + "effectiveUntil = 2026-11-29\n", "expired on 2026-11-29"),
+        (head + "effectiveUntil = 2027-03-03\n", "more than 93 days"),
+        (head.replace(REASON, "ok") + "effectiveUntil = 2027-01-21\n", "statement"),
+        ('[[PackageOverrides]]\nname = "pillow"\nignore = true\n', "PackageOverrides"),
+        ("IgnoredVulns = [unclosed", "cannot read"),
+    ):
+        assert any(expected in p for p in osv_problems(_osv(tmp_path, body), TODAY))
+
+
+def test_a_missing_osv_file_means_no_exceptions(tmp_path: Path) -> None:
+    assert osv_problems(tmp_path / "osv-scanner.toml", TODAY) == []
