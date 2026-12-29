@@ -25,6 +25,7 @@ from ocricr.core.db import tenant_transaction
 from ocricr.core.ids import TenantId
 from ocricr.core.schemas.formdef import Criticality, FieldDef
 from ocricr.core.tenancy import tenant_scope
+from ocricr.pipeline.api import same_value
 from ocricr.review.definitions import Definitions
 from ocricr.review.tables import review_actions, review_documents, review_fields, review_tasks
 from ocricr.validation.api import KeyingError, normalize, prepare
@@ -46,6 +47,19 @@ def usable(field: FieldDef, value: str | bool | None) -> str | bool | None:
 def matches(field: FieldDef, reading: str | bool, normalized: str | bool | None) -> bool:
     """Whether a usable reading equals a normalized value; never equal to a mark (None)."""
     return normalized is not None and normalize(field, prepare(field, reading).base) == normalized
+
+
+def agrees(field: FieldDef, card_values: Iterable[str], normalized: str) -> bool:
+    """Whether a typed value is one of the ways a card states it, apart from case, spaces and
+    punctuation. A card value that the field can't hold at all is compared as it stands."""
+    for text in card_values:
+        try:
+            said = normalize(field, prepare(field, text).base)
+        except KeyingError:
+            said = text
+        if isinstance(said, str) and same_value(said, normalized):
+            return True
+    return False
 
 
 # ---------------------------------------------------------------- report

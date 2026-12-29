@@ -58,9 +58,16 @@ from ocricr.core.schemas.formdef import FieldDef, FormDefinition
 from ocricr.core.schemas.lifecycle import DocumentState, FieldState, check_field_transition
 from ocricr.core.storage import ObjectStore
 from ocricr.core.tenancy import tenant_scope
-from ocricr.pipeline.api import DocumentLifecycle, FieldCrops, export_job
+from ocricr.pipeline.api import (
+    CardState,
+    CardValues,
+    CardValueView,
+    DocumentLifecycle,
+    FieldCrops,
+    export_job,
+)
 from ocricr.review.definitions import Definitions
-from ocricr.review.proposals import PROPOSAL_SLOT, matches, usable
+from ocricr.review.proposals import PROPOSAL_SLOT, agrees, matches, usable
 from ocricr.review.tables import review_actions, review_documents, review_fields, review_tasks
 from ocricr.validation.api import (
     Context,
@@ -80,6 +87,9 @@ PREFETCH: Final = 3
 LEASE: Final = timedelta(minutes=10)
 UNDO: Final = timedelta(seconds=30)
 """An operator may correct their own submitted value this long after (plan §5.11)."""
+CARD_DIFFERS: Final = "card_differs"
+"""The value is not what the identity card behind the form says. A warning, not a refusal: the form
+is what people signed, and the card may be the wrong one."""
 KEYED: Final = ("key", "mark", "correct")
 AGREEMENT: Final = "agreement"
 """``produced_by`` of a value two blind keys agreed on (both keyers are in the actions)."""
@@ -111,6 +121,15 @@ class Keyed:
 
 
 @dataclass(frozen=True, slots=True)
+class CardNote:
+    state: CardState
+    offered: bool
+    """Whether ``proposal`` is the card's value rather than a reading of the handwriting."""
+    image: bool
+    """Whether there is a picture of that part of the card (``card_strip``)."""
+
+
+@dataclass(frozen=True, slots=True)
 class TaskDetail:
     task: TaskView
     form_id: str
@@ -121,6 +140,8 @@ class TaskDetail:
     """For adjudication: the two blind keys, in slot order. Empty for key tasks."""
     proposal: str | bool | None = None
     """The machine's reading, as written, for the holder to check. Only for key slot 1."""
+    card: CardNote | None = None
+    """What a card behind the form says about the field. Only for key slot 1."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,7 +185,7 @@ class ReviewService:
     ) -> None:
         self.engine, self.store, self.cipher, self.clock = engine, store, cipher, clock
         self.definitions, self.audit, self.lifecycle = definitions, audit, lifecycle
-        self.crops = FieldCrops(cipher)
+        self.crops, self.cards = FieldCrops(cipher), CardValues(cipher)
         self.prefetch, self.lease = prefetch, lease
 
     # ---------------------------------------------------------------- leasing
@@ -275,7 +296,7 @@ class ReviewService:
             row = self._held(conn, task_id, user, lock=False)
             definition = self._definition(tenant, conn, row.document_id)
             keyed: tuple[Keyed, ...] = ()
-            proposal = self._shown(conn, tenant, row, definition.field(row.field_name))
+            proposal, card = self._shown(conn, tenant, row, definition.field(row.field_name))
             if row.kind == "adjudicate":
                 keyed = tuple(self._keys(conn, tenant, row.document_id, row.field_name, row.round))
                 self.audit.append(
@@ -296,6 +317,7 @@ class ReviewService:
             keying_rules(field),
             keyed,
             proposal,
+            card,
         )
 
     def _reading(
@@ -307,18 +329,50 @@ class ReviewService:
 
     def _shown(
         self, conn: Connection, tenant: TenantId, task: Any, field: FieldDef
-    ) -> str | bool | None:
-        """The reading this task's holder sees: only the keyer of slot 1 sees one."""
+    ) -> tuple[str | bool | None, CardNote | None]:
+        """The reading this task's holder sees, and what a card says: only the keyer of slot 1
+        sees them. A card is printed, so its value goes before a reading of the handwriting."""
         if task.kind != "key" or task.slot != PROPOSAL_SLOT:
+            return None, None
+        card = self._card(conn, tenant, task.document_id, field)
+        value = None if card is None or not card.values else usable(field, card.values[0])
+        note = None
+        if card is not None:
+            note = CardNote(card.state, value is not None, card.crop_key is not None)
+        if value is None:
+            value = self._reading(conn, tenant, task.document_id, field)
+        return value, note
+
+    def _card(
+        self, conn: Connection, tenant: TenantId, document_id: DocumentId, field: FieldDef
+    ) -> CardValueView | None:
+        if not field.card_fields:
             return None
-        return self._reading(conn, tenant, task.document_id, field)
+        return self.cards.get(conn, tenant, document_id, field.name)
+
+    def _differs(
+        self,
+        conn: Connection,
+        tenant: TenantId,
+        document_id: DocumentId,
+        field: FieldDef,
+        normalized: str | bool | None,
+    ) -> tuple[str, ...]:
+        """The warning for a value that is not what the card says. A blind keyer learns that
+        there is a difference only after typing, and never what the card says."""
+        if not isinstance(normalized, str):
+            return ()
+        card = self._card(conn, tenant, document_id, field)
+        if card is None or not card.values or agrees(field, card.values, normalized):
+            return ()
+        return (CARD_DIFFERS,)
 
     def _used(
         self, conn: Connection, tenant: TenantId, task: Any, field: FieldDef, normalized: Any
     ) -> str | None:
         """What the person did with the reading they were shown; None if there was none.
         ``normalized`` is None for a mark."""
-        shown = self._shown(conn, tenant, task, field)
+        shown, _ = self._shown(conn, tenant, task, field)
         if shown is None:
             return None
         return "confirmed" if matches(field, shown, normalized) else "corrected"
@@ -347,6 +401,29 @@ class ReviewService:
                 ),
             )
         return self.store.get(tenant, crop.crop_key)
+
+    def card_strip(self, tenant: TenantId, user: UserId, task_id: TaskId) -> bytes:
+        """The part of the card that states the field's value (PNG); audited. Only for whoever
+        also sees its value: to a blind keyer it doesn't exist."""
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            row = self._held(conn, task_id, user, lock=False)
+            card = None
+            if row.kind == "key" and row.slot == PROPOSAL_SLOT:
+                field = self._definition(tenant, conn, row.document_id).field(row.field_name)
+                card = self._card(conn, tenant, row.document_id, field)
+            if card is None or card.crop_key is None:
+                raise ReviewError(404, "not_found")
+            self.audit.append(
+                conn,
+                AuditEvent(
+                    AuditType.CROP_VIEWED,
+                    ActorKind.USER,
+                    actor=user,
+                    targets={"task": task_id, "document": row.document_id},
+                    reason="identity_card",
+                ),
+            )
+        return self.store.get(tenant, card.crop_key)
 
     def _keys(
         self,
@@ -398,7 +475,9 @@ class ReviewService:
                 raise ReviewError(404, "not_found")
             definition = self._definition(tenant, conn, task.document_id)
             field = definition.field(task.field_name)
-            written, normalized, failed = self._check(field, submission, now.date())
+            written, normalized, failed = self._check(
+                conn, tenant, task.document_id, field, submission, now.date()
+            )
             used = self._used(conn, tenant, task, field, normalized)
             conn.execute(
                 insert(review_actions).values(
@@ -453,7 +532,13 @@ class ReviewService:
         return Outcome(state, status, failed)
 
     def _check(
-        self, field: FieldDef, submission: Submission, today: date
+        self,
+        conn: Connection,
+        tenant: TenantId,
+        document_id: DocumentId,
+        field: FieldDef,
+        submission: Submission,
+        today: date,
     ) -> tuple[str | bool | None, str | bool | None, tuple[str, ...]]:
         """(written, normalized, confirmed warnings); raises ``ReviewError`` with a code."""
         if submission.mark is not None:
@@ -470,6 +555,7 @@ class ReviewService:
         # Forms are dated in local time; a day of slack keeps "today" from looking like the future
         # anywhere east of UTC (warnings only).
         failed = warnings(field, normalized, Context(today=today + timedelta(days=1)))
+        failed += self._differs(conn, tenant, document_id, field, normalized)
         missing = tuple(w for w in failed if w not in submission.confirmed_warnings)
         if missing:
             raise ReviewError(422, "warnings_unconfirmed", missing)
@@ -655,7 +741,9 @@ class ReviewService:
             values["final_normalized"] = self.cipher.seal(
                 tenant, f"{context}:normalized", _seal_value(normalized)
             )
-            values["warnings"] = list(warnings(field, normalized, Context(today=today)))
+            failed = warnings(field, normalized, Context(today=today))
+            failed += self._differs(conn, tenant, task.document_id, field, normalized)
+            values["warnings"] = list(failed)
         else:  # a mark has no value (a correction may replace one)
             values |= {"final_written": None, "final_normalized": None, "warnings": []}
         conn.execute(
@@ -838,7 +926,9 @@ class ReviewService:
                 raise ReviewError(409, "too_late")
             definition = self._definition(tenant, conn, task.document_id)
             field = definition.field(task.field_name)
-            written, normalized, failed = self._check(field, submission, now.date())
+            written, normalized, failed = self._check(
+                conn, tenant, task.document_id, field, submission, now.date()
+            )
             single = field_row.keys_needed == 1
             if single and submission.mark is not None and field.required:
                 raise ReviewError(409, "correction_not_allowed")  # a supervisor matter now

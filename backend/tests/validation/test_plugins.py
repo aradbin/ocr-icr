@@ -14,6 +14,7 @@ from ocricr.validation.api import (
     Context,
     check_plugins,
     cross_field_warnings,
+    nid_forms,
     normalize,
     prepare,
     warnings,
@@ -89,10 +90,28 @@ def test_absent_values_are_not_validated() -> None:
             ("nominee_is_not_applicant",),
         ),
         ({"nid_number": "1990123456789", "nominee_nid_number": None}, ()),
+        ({"nid_number": "19901234567890123", "date_of_birth": "1990-03-05"}, ()),
+        (
+            {"nid_number": "19911234567890123", "date_of_birth": "1990-03-05"},
+            ("applicant_nid_has_birth_year",),
+        ),
     ],
 )
 def test_cross_field_rules(values: dict[str, str | None], failed: tuple[str, ...]) -> None:
     assert cross_field_warnings(FORM, values, TODAY) == failed
+
+
+def test_ways_to_write_an_old_nid_number() -> None:
+    assert nid_forms("1234567890123", "1990-03-05") == ("1234567890123", "19901234567890123")
+    assert nid_forms("19901234567890123", None) == ("19901234567890123", "1234567890123")
+    assert nid_forms("1234567890123", None) == ("1234567890123",)
+    assert nid_forms("1234567890", "1990-03-05") == ("1234567890",)
+
+
+@pytest.mark.parametrize("card", ["nid-smart", "nid-laminated"])
+def test_the_card_definitions_name_only_known_plugins(card: str) -> None:
+    folder = Path(__file__).resolve().parents[3] / "cards" / card
+    assert check_plugins(load_form_definition(folder / "form.yaml")) == []
 
 
 def test_the_demo_form_names_only_known_plugins() -> None:

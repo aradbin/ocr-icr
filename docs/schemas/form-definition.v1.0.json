@@ -313,6 +313,16 @@
           "default": null,
           "title": "Accuracy Target"
         },
+        "card_fields": {
+          "default": [],
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "type": "string"
+          },
+          "maxItems": 4,
+          "title": "Card Fields",
+          "type": "array"
+        },
         "charset": {
           "anyOf": [
             {

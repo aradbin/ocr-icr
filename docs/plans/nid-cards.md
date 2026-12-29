@@ -38,6 +38,10 @@ accessed 2026-12-29), not an official specification. Step 6 checks it on real ca
 5. **Check and show.** Number length, birth year in 17-digit numbers, valid date, print against barcode, and card
    against form. A person confirms each value beside the card image. Number and date of birth stay double-keyed,
    and the second person sees neither the reading nor a difference until they have typed.
+   *Result (2026-12-29):* fields of a form name the card fields that state the same value (`card_fields`). A form
+   may come with several people's cards: each is matched to its person by the handwriting, and an unclear match
+   offers nothing. On 21 synthetic pairs of cards all 126 values reached the right person, with 15% of the
+   handwriting's characters wrong.
 6. **Measure.** Per field, card type and scan quality on synthetic cards, then on real cards in the controlled
    environment with their owners' written consent. Only counts leave it.
 

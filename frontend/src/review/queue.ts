@@ -9,6 +9,15 @@ export interface Prepared {
   detail: Detail;
   /** An object URL of the crop, loaded ahead (CSP: img-src blob:). */
   cropUrl: string;
+  /** The same field on the identity card behind the form, if there is a picture of it. */
+  cardUrl: string | null;
+}
+
+function revoke(item: Prepared): void {
+  URL.revokeObjectURL(item.cropUrl);
+  if (item.cardUrl !== null) {
+    URL.revokeObjectURL(item.cardUrl);
+  }
 }
 
 /** An operator may correct their own submitted key this long after (plan §5.11). */
@@ -107,7 +116,18 @@ export class ReviewQueue {
     if (!(crop.data instanceof Blob)) {
       return null;
     }
-    return { task, detail: detail.data, cropUrl: URL.createObjectURL(crop.data) };
+    let cardUrl: string | null = null;
+    if (detail.data.card?.image) {
+      const card = await this.api.GET("/api/v1/review/tasks/{task_id}/card", {
+        ...path,
+        parseAs: "blob",
+      });
+      if (!(card.data instanceof Blob)) {
+        return null; // never the card's value without its picture
+      }
+      cardUrl = URL.createObjectURL(card.data);
+    }
+    return { task, detail: detail.data, cropUrl: URL.createObjectURL(crop.data), cardUrl };
   }
 
   /** The current task is finished (or lost): show the next, and top up behind it. A submitted
@@ -129,7 +149,7 @@ export class ReviewQueue {
   private drop(taskId: string): void {
     const gone = this.items.find((p) => p.task.id === taskId);
     if (gone) {
-      URL.revokeObjectURL(gone.cropUrl);
+      revoke(gone);
       this.items = this.items.filter((p) => p !== gone);
     }
   }
@@ -144,7 +164,7 @@ export class ReviewQueue {
 
   private forget(): void {
     if (this.recent !== null) {
-      URL.revokeObjectURL(this.recent.item.cropUrl);
+      revoke(this.recent.item);
       this.recent = null;
     }
   }
@@ -152,7 +172,7 @@ export class ReviewQueue {
   dispose(): void {
     this.forget();
     for (const item of this.items) {
-      URL.revokeObjectURL(item.cropUrl);
+      revoke(item);
     }
     this.items = [];
     this.listeners.clear();

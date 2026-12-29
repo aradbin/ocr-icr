@@ -30,13 +30,14 @@ from ocricr.core.ids import DocumentId, PageId, TenantId
 from ocricr.core.jobs import JobContext, PermanentJobError, RetryableJobError
 from ocricr.core.log import get_logger
 from ocricr.core.safe import SafeStr
-from ocricr.core.schemas.formdef import FieldDef, FieldType
+from ocricr.core.schemas.formdef import FieldDef, FieldType, FormDefinition
 from ocricr.core.schemas.lifecycle import DocumentState
 from ocricr.core.storage import ObjectExistsError, ObjectKey, ObjectStore
+from ocricr.pipeline.card_values import CardStage, store_cards
 from ocricr.pipeline.catalog import CatalogPageNotFoundError, FormCatalog, find_page
 from ocricr.pipeline.cropping import CROP_DPI, FieldCrop, crop_field
 from ocricr.pipeline.documents import DocumentLifecycle, TransactionalQueue
-from ocricr.pipeline.pages import PageRegistry, PageStatus, PageView
+from ocricr.pipeline.pages import PageRegistry, PageStatus, PageView, homography_tag
 from ocricr.pipeline.stages import CROP_JOB, review_job
 from ocricr.pipeline.tables import pipeline_documents, pipeline_field_crops
 from ocricr.recognition.api import Candidate, FieldImage, Recognition, Recognizers
@@ -53,12 +54,6 @@ def crop_key(document_id: DocumentId, field_name: str, alignment: str | None = N
     alignment carry that alignment's tag and never collide with earlier ones (ADR 0040)."""
     name = field_name if alignment is None else f"{field_name}-{alignment}"
     return ObjectKey.of("documents", document_id, "fields", f"{name}.png")
-
-
-def homography_tag(values: Sequence[float]) -> str:
-    """A short, stable digest of a homography (row-major)."""
-    text = ",".join(f"{v:.9g}" for v in values)
-    return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
 def alignment_tag(page: PageView) -> str | None:
@@ -131,7 +126,12 @@ class FieldCrops:
                 pipeline_field_crops.c.field_name == field_name,
             )
         ).scalar_one_or_none()
-        if sealed is None:
+        return self.opened(tenant, document_id, field_name, sealed)
+
+    def opened(
+        self, tenant: TenantId, document_id: DocumentId, field_name: str, sealed: object
+    ) -> tuple[Candidate, ...]:
+        if not isinstance(sealed, bytes):
             return ()
         plain = self.cipher.open(tenant, _candidates_context(document_id, field_name), sealed)
         return tuple(Candidate(c["value"], c["confidence"]) for c in json.loads(plain))
@@ -152,9 +152,11 @@ class CropHandler:
         catalog: FormCatalog,
         cipher: ValueCipher,
         recognizers: Recognizers,
+        cards: CardStage | None = None,
     ) -> None:
         self.engine, self.store, self.clock = engine, store, clock
         self.catalog, self.cipher, self.recognizers = catalog, cipher, recognizers
+        self.cards = cards
         self.pages = PageRegistry(clock)
         self.lifecycle = DocumentLifecycle(queue, clock)
 
@@ -200,6 +202,11 @@ class CropHandler:
                 raise PermanentJobError(SafeStr("page_not_registered"))
             rows += self._crop_page(ctx, document_id, form_key, page, fields)
 
+        card_rows: list[dict[str, object]] = []
+        if self.cards is not None and self.cards.wanted(form.definition, pages):
+            written = self._written(ctx.tenant, document_id, form.definition, rows)
+            card_rows = self.cards.read(ctx.tenant, document_id, form.definition, pages, written)
+
         outside = sum(1 for r in rows if r["outside_scan"])
         with tenant_transaction(self.engine) as conn:
             conn.execute(
@@ -215,6 +222,7 @@ class CropHandler:
                     .values(rows)
                     .on_conflict_do_nothing(index_elements=["document_id", "field_name"])
                 )
+            store_cards(conn, card_rows)
             self.lifecycle.record_stage_run(
                 conn,
                 document_id,
@@ -235,6 +243,30 @@ class CropHandler:
                 next_jobs=[review_job(ctx.tenant, document_id, self._generation(pages))],
             )
         log.info("document.cropped", document_id=document_id, fields=len(rows), outside=outside)
+
+    def _written(
+        self,
+        tenant: TenantId,
+        document_id: DocumentId,
+        form: FormDefinition,
+        rows: Sequence[dict[str, object]],
+    ) -> dict[str, str]:
+        """What the machine read of the handwriting in the fields a card may state. Fields read
+        by an earlier attempt (before a manual alignment) come from the database."""
+        fresh = {r["field_name"]: r["candidates"] for r in rows}
+        crops = FieldCrops(self.cipher)
+        written = {}
+        with tenant_transaction(self.engine) as conn:
+            for f in form.fields:
+                if not f.card_fields:
+                    continue
+                if f.name in fresh:
+                    found = crops.opened(tenant, document_id, f.name, fresh[f.name])
+                else:
+                    found = crops.candidates(conn, tenant, document_id, f.name)
+                if found and isinstance(found[0].value, str):
+                    written[f.name] = found[0].value
+        return written
 
     @staticmethod
     def _generation(pages: Sequence[PageView]) -> str | None:

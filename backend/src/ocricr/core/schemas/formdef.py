@@ -183,6 +183,11 @@ class FieldDef(StrictModel):
     validators: tuple[PluginRef, ...] = ()
     group: Slug | None = None
     """Fields with the same group are reviewed together (e.g. ``nominee``)."""
+    card_fields: Annotated[tuple[FieldName, ...], Field(max_length=4)] = ()
+    """Fields of an identity card copied behind the form that state the same value, e.g.
+    ``[nid_number, old_nid_number]``. The first one read is offered to the first person who keys
+    the field; a value equal to none of them is pointed out. Fields of one ``group`` belong to one
+    card holder."""
 
     @property
     def type(self) -> FieldType:
@@ -199,6 +204,10 @@ class FieldDef(StrictModel):
         else:
             if self.script is not Script.NONE or self.charset is not None:
                 raise ValueError(f"{kind} fields take script 'none' and no charset")
+        if self.card_fields and kind not in _TEXT_TYPES:
+            raise ValueError("only text and date fields can be compared with a card")
+        if len(set(self.card_fields)) != len(self.card_fields):
+            raise ValueError("card fields must be unique")
         if kind in _PRESENCE_TYPES and self.pii is not PiiClass.BIOMETRIC:
             raise ValueError("signature and photo fields are biometric data (pii: biometric)")
         spec = self.spec

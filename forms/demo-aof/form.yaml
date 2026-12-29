@@ -87,6 +87,7 @@ fields:
     required: true
     pii: personal
     normalizers: [{name: collapse_whitespace}]
+    card_fields: [name_en]
     group: applicant
   - name: father_name
     label: {en: "Father's name", bn: "পিতার নাম"}
@@ -131,6 +132,7 @@ fields:
     verification: double_review
     pii: personal
     validators: [{name: valid_date}, {name: not_in_future}]
+    card_fields: [date_of_birth]
     group: applicant
   - name: gender
     label: {en: Gender, bn: "লিঙ্গ"}
@@ -168,6 +170,7 @@ fields:
     pii: government_id
     normalizers: [{name: digits_only}]
     validators: [{name: nid_format, params: {lengths: [10, 13, 17]}}]
+    card_fields: [nid_number, old_nid_number]
     group: applicant
   - name: mobile_number
     label: {en: Mobile number, bn: "মোবাইল নম্বর"}
@@ -280,6 +283,7 @@ fields:
     verification: double_review
     pii: personal
     normalizers: [{name: collapse_whitespace}, {name: uppercase}]
+    card_fields: [name_en]
     group: nominee
   - name: nominee_relationship
     label: {en: Relationship with applicant, bn: "আবেদনকারীর সঙ্গে সম্পর্ক"}
@@ -319,6 +323,7 @@ fields:
     verification: double_review
     pii: personal
     validators: [{name: valid_date}, {name: not_in_future}]
+    card_fields: [date_of_birth]
     group: nominee
   - name: nominee_nid_number
     label: {en: "Nominee's NID number", bn: "নমিনির এনআইডি নম্বর"}
@@ -333,6 +338,7 @@ fields:
     pii: government_id
     normalizers: [{name: digits_only}]
     validators: [{name: nid_format, params: {lengths: [10, 13, 17]}}]
+    card_fields: [nid_number, old_nid_number]
     group: nominee
   - name: nominee_photo
     label: {en: "Nominee's photo", bn: "নমিনির ছবি"}
@@ -393,3 +399,9 @@ cross_field_rules:
   - id: nominee_is_not_applicant
     validator: {name: values_differ}
     fields: [nid_number, nominee_nid_number]
+  - id: applicant_nid_has_birth_year
+    validator: {name: nid_birth_year}
+    fields: [nid_number, date_of_birth]
+  - id: nominee_nid_has_birth_year
+    validator: {name: nid_birth_year}
+    fields: [nominee_nid_number, nominee_date_of_birth]

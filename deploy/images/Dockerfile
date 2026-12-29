@@ -102,7 +102,10 @@ LABEL org.opencontainers.image.title="ocricr-app" \
 COPY --from=build /opt/venv /opt/venv
 COPY backend/alembic.ini /opt/ocricr/alembic.ini
 COPY backend/migrations /opt/ocricr/migrations
-ENV PATH=/opt/venv/bin:/opt/python/bin
+COPY cards/nid-smart/form.yaml /opt/ocricr/cards/nid-smart/form.yaml
+COPY cards/nid-laminated/form.yaml /opt/ocricr/cards/nid-laminated/form.yaml
+ENV PATH=/opt/venv/bin:/opt/python/bin \
+    OCRICR_PIPELINE__CARDS_DIR=/opt/ocricr/cards
 ENTRYPOINT ["/opt/venv/bin/python", "-m"]
 CMD ["ocricr.api"]
 

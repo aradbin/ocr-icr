@@ -155,6 +155,10 @@ body {
   image-rendering: pixelated;
 }
 
+.card-strip {
+  margin: 0;
+}
+
 .crop.zoomed {
   max-height: none;
   width: 100%;

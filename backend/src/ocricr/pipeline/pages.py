@@ -6,6 +6,8 @@ decode job that registers the same pages again changes nothing.
 
 from __future__ import annotations
 
+import hashlib
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
@@ -75,6 +77,12 @@ class PageView:
     """Template mm → page px, row-major 3x3, once registered."""
     alignment_method: SafeStr | None = None
     alignment_agreement: float | None = None
+
+
+def homography_tag(values: Sequence[float]) -> str:
+    """A short, stable digest of a homography (row-major)."""
+    text = ",".join(f"{v:.9g}" for v in values)
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
 class PageRegistry:

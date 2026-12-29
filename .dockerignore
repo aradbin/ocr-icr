@@ -7,6 +7,7 @@
 !backend/alembic.ini
 !backend/src/
 !backend/migrations/
+!cards/*/form.yaml
 !tools/*/pyproject.toml
 !scripts/install-node.sh
 !frontend/

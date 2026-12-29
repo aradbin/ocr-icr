@@ -32,6 +32,7 @@ function detail(id: string, over: Partial<Detail> = {}): Detail {
     },
     keyed: [],
     proposal: null,
+    card: null,
     ...over,
   };
 }
@@ -158,6 +159,30 @@ describe("field mode", () => {
     expect(bodyOf(posts(api)[0]).value).toBe("05/03/1990");
     expect((await screen.findByLabelText<HTMLInputElement>("Applicant name")).value).toBe("");
     expect(screen.queryByRole("note")).toBeNull(); // no reading: an empty input, no notice
+  });
+
+  test("a value from the ID card is shown with its picture and the form's authority", async () => {
+    const card = { state: "read", offered: true, image: true } as const;
+    const api = backend([detail("tsk_1", { proposal: "RAHIM", card })], () => OK, {
+      "GET /api/v1/review/tasks/tsk_1/card": { status: 200, bytes: PNG, contentType: "image/png" },
+    });
+    show(api);
+    const input = await screen.findByLabelText<HTMLInputElement>("Applicant name");
+    expect(input.value).toBe("RAHIM");
+    expect(screen.getByAltText(/Applicant name on the ID card/)).toBeTruthy();
+    expect(screen.getByRole("note").textContent).toContain("enter what the form says");
+  });
+
+  test.each([
+    ["conflict", "do not agree"],
+    ["unreadable", "could not be read"],
+    ["unmatched", "not clear which one"],
+    ["not_found", "No ID card could be read"],
+  ] as const)("an ID card without a usable value says why: %s", async (state, message) => {
+    const card = { state, offered: false, image: false };
+    show(backend([detail("tsk_1", { card })], () => OK));
+    expect((await screen.findByLabelText<HTMLInputElement>("Applicant name")).value).toBe("");
+    expect(screen.getByRole("note").textContent).toContain(message);
   });
 
   test("typing replaces a wrong machine reading", async () => {

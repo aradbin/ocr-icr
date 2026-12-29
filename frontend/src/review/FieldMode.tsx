@@ -261,6 +261,18 @@ function Field({ item, queue, mode = "submit", onUndo, onDone }: FieldProps) {
         src={item.cropUrl}
         alt={text("review.cropAlt", { label })}
       />
+      {item.cardUrl !== null ? (
+        <figure className="card-strip">
+          <figcaption className="muted">
+            <Text id="review.card.caption" />
+          </figcaption>
+          <img
+            className={zoom ? "crop zoomed" : "crop"}
+            src={item.cardUrl}
+            alt={text("review.card.alt", { label })}
+          />
+        </figure>
+      ) : null}
       <label className="field-label" htmlFor="field-value">
         {label}
         {detail.required ? (
@@ -286,7 +298,12 @@ function Field({ item, queue, mode = "submit", onUndo, onDone }: FieldProps) {
       ) : null}
       {mode === "submit" && detail.proposal !== null ? (
         <p className="notice" role="note">
-          <Text id="review.proposal" />
+          <Text id={detail.card?.offered ? "review.card.offered" : "review.proposal"} />
+        </p>
+      ) : null}
+      {mode === "submit" && detail.card !== null && !detail.card.offered ? (
+        <p className="notice" role="note">
+          <Text id={messageId(`review.card.${detail.card.state}`, "review.card.unreadable")} />
         </p>
       ) : null}
       <div id="field-value">

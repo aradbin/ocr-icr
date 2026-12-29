@@ -130,6 +130,9 @@ class PipelineSettings(BaseModel):
     """With ``forms_source = "directory"``: every ``*/form.yaml`` below, for all tenants."""
     forms_refresh_seconds: float = Field(default=30.0, ge=1.0, le=3600.0)
     """How soon workers see a newly published or retired form."""
+    cards_dir: Path | None = None
+    """Definitions of identity cards (``<card>/form.yaml``) to read behind forms. They ship with
+    the release; set by the image. Unset: attachments are not searched for cards."""
 
 
 class MlSettings(BaseModel):

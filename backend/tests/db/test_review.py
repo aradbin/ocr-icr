@@ -20,7 +20,7 @@ from ocricr.core.config import Environment, KeySettings, Settings, StorageSettin
 from ocricr.core.crypto import AesKek, DataKeyRing, EncryptedObjectStore, KekRing, ValueCipher
 from ocricr.core.db import tenant_transaction
 from ocricr.core.fsstore import FilesystemObjectStore
-from ocricr.core.ids import DocumentId, JobId, PageId, TenantId, UserId
+from ocricr.core.ids import DocumentId, JobId, PageId, TaskId, TenantId, UserId
 from ocricr.core.jobs import JobContext
 from ocricr.core.pgqueue import PostgresJobQueue
 from ocricr.core.safe import SafeStr
@@ -29,7 +29,7 @@ from ocricr.core.schemas.lifecycle import DocumentState
 from ocricr.core.storage import ObjectKey
 from ocricr.core.tenancy import tenant_scope
 from ocricr.pipeline.api import REVIEW_JOB, DocumentLifecycle
-from ocricr.pipeline.tables import pipeline_field_crops
+from ocricr.pipeline.tables import pipeline_card_values, pipeline_field_crops
 from ocricr.review.api import (
     AGREEMENT,
     ReviewError,
@@ -566,6 +566,141 @@ def test_today_is_not_the_future(env: Env) -> None:
     env.key_all(env.alice, today)
     env.key_all(env.bob, today)
     assert env.fields(document_id)["application_date"].warnings == []
+
+
+# ---------------------------------------------------------------- identity cards
+
+CARD: dict[str, tuple[str, ...]] = {
+    "applicant_name": ("MD. RAHIM",),
+    "nid_number": ("1990123456789", "19901990123456789"),
+    "date_of_birth": ("06031990",),  # the form says the 5th
+}
+
+
+def attach_card(env: Env, document_id: DocumentId) -> None:
+    key = ObjectKey.of("documents", document_id, "cards", "strip.png")
+    env.store.put(env.tenant, key, PNG + b" card", content_type="image/png")
+    rows: list[dict[str, Any]] = [
+        {
+            "field_name": name,
+            "state": "read",
+            "source": "print",
+            "page_id": PageId.new(env.clock),
+            "crop_key": key.value,
+            "reading": env.cipher.seal(
+                env.tenant,
+                f"pipeline_card_values.reading:{document_id}:{name}",
+                json.dumps(values).encode(),
+            ),
+        }
+        for name, values in CARD.items()
+    ]
+    empty = {"source": None, "page_id": None, "crop_key": None, "reading": None}
+    rows += [{"field_name": "nominee_name", "state": "unmatched", **empty}]
+    common = {"tenant_id": env.tenant, "document_id": document_id, "created_at": env.clock.now()}
+    with tenant_scope(env.tenant), tenant_transaction(env.engine) as conn:
+        conn.execute(insert(pipeline_card_values), [{**common, **r} for r in rows])
+
+
+def slots(env: Env, document_id: DocumentId, name: str) -> dict[int, tuple[UserId, TaskId]]:
+    """Leases both keys of a field to two people; by slot."""
+    found = {}
+    for user in (env.alice, env.bob):
+        with tenant_scope(env.tenant), tenant_transaction(env.engine) as conn:
+            task = conn.execute(
+                select(review_tasks.c.id, review_tasks.c.slot)
+                .where(review_tasks.c.document_id == document_id, review_tasks.c.state == "open")
+                .where(review_tasks.c.field_name == name)
+                .order_by(review_tasks.c.slot)
+                .limit(1)
+            ).one()
+            conn.execute(
+                review_tasks.update()
+                .where(review_tasks.c.id == task.id)
+                .values(
+                    state="leased",
+                    holder=user,
+                    leased_at=env.clock.now(),
+                    lease_expires_at=env.clock.now() + timedelta(minutes=10),
+                )
+            )
+        found[task.slot] = (user, task.id)
+    return found
+
+
+def refusal(env: Env, user: UserId, task: TaskId, value: str, *confirmed: str) -> tuple[str, ...]:
+    try:
+        env.review.submit(
+            env.tenant, user, task, Submission(value=value, confirmed_warnings=confirmed)
+        )
+    except ReviewError as exc:
+        return exc.details
+    return ()
+
+
+def test_the_card_goes_before_the_handwriting(env: Env, migrated: PgDatabase) -> None:
+    document_id = env.document({"nid_number": "1990123456780", "date_of_birth": "05031990"})
+    attach_card(env, document_id)
+    keys = slots(env, document_id, "nid_number")
+    (first, first_task), (second, second_task) = keys[1], keys[2]
+    shown = env.review.task(env.tenant, first, first_task)
+    assert shown.proposal == "1990123456789"
+    assert shown.card is not None
+    assert (shown.card.state.value, shown.card.offered, shown.card.image) == ("read", True, True)
+    assert env.review.card_strip(env.tenant, first, first_task) == PNG + b" card"
+    with migrated.admin.begin() as conn:
+        viewed = conn.execute(
+            text(
+                "SELECT count(*) FROM core_audit_events WHERE tenant_id = :t"
+                " AND reason = 'identity_card'"
+            ),
+            {"t": env.tenant.uuid},
+        ).scalar_one()
+    assert viewed == 1
+    # The other key is blind: no value, no note, no picture.
+    blind = env.review.task(env.tenant, second, second_task)
+    assert (blind.proposal, blind.card) == (None, None)
+    with pytest.raises(ReviewError) as refused:
+        env.review.card_strip(env.tenant, second, second_task)
+    assert (refused.value.status, refused.value.code) == (404, "not_found")
+
+
+def test_a_difference_from_the_card_shows_only_after_typing(env: Env) -> None:
+    document_id = env.document()
+    attach_card(env, document_id)
+    for user, task in slots(env, document_id, "date_of_birth").values():
+        assert refusal(env, user, task, "05/03/1990") == ("card_differs",)
+        assert refusal(env, user, task, "05/03/1990", "card_differs") == ()
+    # What people confirm on the form wins; the difference stays with the value.
+    assert env.fields(document_id)["date_of_birth"].warnings == ["card_differs"]
+    for user, task in slots(env, document_id, "nid_number").values():
+        assert refusal(env, user, task, "19901990123456789") == ()  # with the birth year in front
+
+
+def test_names_differ_only_by_their_letters(env: Env) -> None:
+    document_id = env.document()
+    attach_card(env, document_id)
+    task = None
+    while task is None:
+        for leased in env.review.next_tasks(env.tenant, env.alice, "key"):
+            if leased.field_name == "applicant_name":
+                task = leased
+            else:
+                env.review.skip(env.tenant, env.alice, leased.task_id)
+    assert env.review.task(env.tenant, env.alice, task.task_id).proposal == "MD. RAHIM"
+    assert refusal(env, env.alice, task.task_id, "MD RAHIMA") == ("card_differs",)
+    assert refusal(env, env.alice, task.task_id, "MD RAHIM") == ()
+
+
+def test_an_unmatched_card_says_so_and_offers_nothing(env: Env) -> None:
+    document_id = env.document()
+    attach_card(env, document_id)
+    user, task = slots(env, document_id, "nominee_name")[1]
+    detail = env.review.task(env.tenant, user, task)
+    assert detail.proposal is None
+    assert detail.card is not None
+    assert (detail.card.state.value, detail.card.image) == ("unmatched", False)
+    assert refusal(env, user, task, "ANYONE") == ()
 
 
 # ---------------------------------------------------------------- machine readings
