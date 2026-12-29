@@ -9,7 +9,7 @@ dependencies = ["ocricr", "cryptography>=50.0.2,<51", "pyyaml>=6.0.4,<7"]
 modelkit = "modelkit.cli:main"
 
 [build-system]
-requires = ["hatchling>=1.27"]
+requires = ["hatchling>=1.33.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
