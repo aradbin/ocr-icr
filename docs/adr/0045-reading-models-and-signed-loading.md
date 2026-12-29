@@ -1,7 +1,7 @@
 # 0045. Read text with PP-OCRv6 small, from signed files, on ONNX Runtime 1.28
 
-- **Status:** Proposed. Needs human approval: the loader (a security control), the model, and MPL-2.0
-  (Eigen) in shipped code.
+- **Status:** Accepted. Approved by the human on 2026-12-29: the loader (a security control), PP-OCRv6
+  small, and MPL-2.0 (Eigen, unmodified) in shipped code.
 - **Date:** 2026-12-29
 - **Deciders:** human approver; agent
 - **Related:** BUILD_PLAN §1 rules 2 and 4, §2.2, §5.3; `docs/plans/demo.md` items 1 to 3; ADRs 0010, 0017,

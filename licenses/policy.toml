@@ -82,6 +82,6 @@ scope = "runtime"
 [packages.onnxruntime]
 license = "MIT AND MPL-2.0"
 note = "Metadata says MIT; the binary contains unmodified Eigen (MPL-2.0), see ThirdPartyNotices.txt (checked 2026-12-29, 1.28.0)."
-status = "pending"
+status = "approved"
 scope = "runtime"
-reference = "ADR 0045"
+reference = "ADR 0045, approved by the human 2026-12-29"

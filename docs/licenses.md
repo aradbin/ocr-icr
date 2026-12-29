@@ -62,7 +62,7 @@ decision; see the linked question), `rejected`.
 | joserfc | BSD-3-Clause | runtime | direct (ID-token validation, ADR 0026) | allowed |
 | Mako | MIT | runtime | alembic (migration templates) | allowed |
 | MarkupSafe | BSD-3-Clause | runtime | Mako | allowed |
-| onnxruntime | MIT; the binary contains Eigen (MPL-2.0, unmodified, header-only) and permissive libraries (abseil, protobuf, re2, ONNX, cpuinfo and others, `ThirdPartyNotices.txt`). Pinned below 1.29: later Linux builds contain Microsoft's telemetry client | runtime | direct (model inference, ADR 0045) | **pending**: MPL-2.0 in shipped code needs human approval |
+| onnxruntime | MIT; the binary contains Eigen (MPL-2.0, unmodified, header-only) and permissive libraries (abseil, protobuf, re2, ONNX, cpuinfo and others, `ThirdPartyNotices.txt`). Pinned below 1.29: later Linux builds contain Microsoft's telemetry client | runtime | direct (model inference, ADR 0045) | approved 2026-12-29 (MPL-2.0 for the unmodified Eigen in the binary, ADR 0045) |
 | opentelemetry-api | Apache-2.0 | runtime | direct (tracing, ADR 0034); also fastapi | allowed |
 | opentelemetry-sdk | Apache-2.0 | runtime | direct (tracing, ADR 0034) | allowed |
 | opentelemetry-semantic-conventions | Apache-2.0 | runtime | opentelemetry-sdk | allowed |
