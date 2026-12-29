@@ -68,7 +68,7 @@ class QaResult:
     extra: dict[str, float] = field(default_factory=dict)
 
 
-def _resample(gray: Gray, dpi: float, target: float) -> Gray:
+def resample(gray: Gray, dpi: float, target: float) -> Gray:
     scale = target / dpi
     if abs(scale - 1.0) < 0.01:
         return gray
@@ -126,7 +126,7 @@ def blur_score(gray: Gray, dpi: float) -> float:
     About 0.35-0.4 for a sharp synthetic scan at 200-400 DPI, 0.17 at a 1.5 px Gaussian blur;
     whitespace does not dilute it, because only the strongest edges count.
     """
-    work = _resample(gray, dpi, BLUR_DPI).astype(np.float64)
+    work = resample(gray, dpi, BLUR_DPI).astype(np.float64)
     if work.shape[0] < 3 or work.shape[1] < 3:
         return 0.0
     lap = np.abs(
@@ -156,7 +156,7 @@ def assess(
     effective = dpi if dpi is not None else ASSUMED_DPI
     if dpi is None:
         warnings.append("resolution_unknown")
-    work = _resample(gray, effective, WORK_DPI)
+    work = resample(gray, effective, WORK_DPI)
     ink, _paper = _ink_mask(work)
     margin = max(1, round(3 * WORK_DPI / 25.4))  # ignore 3 mm of scanner edge shadow
     inner_ink = _border(ink, margin)
