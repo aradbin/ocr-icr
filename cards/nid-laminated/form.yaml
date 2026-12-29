@@ -1,0 +1,115 @@
+# Form Definition: Bangladesh NID laminated card. One card is a form with two card-sized pages: 1 front, 2 back.
+# Positions follow public descriptions (docs/plans/nid-cards.md), not an official specification. They are
+# checked on real cards in the controlled environment (plan step 6).
+# Coordinates in millimetres from the card's top-left corner (ADR 0006).
+schema_version: "1.0.0"
+form_id: bd.nid_laminated
+version: "0.1.0"
+title:
+  en: Bangladesh NID laminated card
+document_type: identity_card
+identification:
+  title_text: [National ID Card]
+accuracy_targets: {critical: 0.995, standard: 0.98}
+qa_sample_rate: 0.02
+
+pages:
+  - number: 1
+    size_mm: {width: 85.6, height: 54}
+  - number: 2
+    size_mm: {width: 85.6, height: 54}
+
+fields:
+  # ---------------------------------------------------------------- page 1: front
+  - name: photo
+    label: {en: Photo}
+    page: 1
+    region: {x: 4, y: 15, width: 17, height: 21}
+    spec: {type: photo}
+    script: none
+    required: true
+    pii: biometric
+    group: holder
+  - name: name_en
+    label: {en: Name in English}
+    page: 1
+    region: {x: 38, y: 20.5, width: 44, height: 4.4}
+    spec: {type: text_line, max_length: 40}
+    script: latin
+    charset: latin_text
+    required: true
+    verification: always_review
+    pii: personal
+    normalizers: [{name: collapse_whitespace}, {name: uppercase}]
+    group: holder
+  - name: name_bn
+    label: {en: Name in Bangla}
+    page: 1
+    region: {x: 38, y: 14.5, width: 44, height: 5}
+    spec: {type: text_line, max_length: 60}
+    script: bengali
+    charset: any
+    required: true
+    verification: always_review
+    pii: personal
+    group: holder
+  - name: father_name_bn
+    label: {en: Father's name in Bangla}
+    page: 1
+    region: {x: 38, y: 26.2, width: 44, height: 5}
+    spec: {type: text_line, max_length: 60}
+    script: bengali
+    charset: any
+    required: true
+    verification: always_review
+    pii: personal
+    group: holder
+  - name: mother_name_bn
+    label: {en: Mother's name in Bangla}
+    page: 1
+    region: {x: 38, y: 32.2, width: 44, height: 5}
+    spec: {type: text_line, max_length: 60}
+    script: bengali
+    charset: any
+    required: true
+    verification: always_review
+    pii: personal
+    group: holder
+  - name: date_of_birth
+    label: {en: Date of birth}
+    page: 1
+    region: {x: 47, y: 38.3, width: 34, height: 4.4}
+    spec: {type: date, layout: text}
+    script: latin
+    required: true
+    criticality: critical
+    verification: double_review
+    pii: personal
+    validators: [{name: valid_date}, {name: not_in_future}]
+    group: holder
+  - name: nid_number
+    label: {en: NID number}
+    page: 1
+    region: {x: 38, y: 44.3, width: 44, height: 4.8}
+    spec: {type: text_line, max_length: 20}
+    script: latin
+    charset: digits
+    required: true
+    criticality: critical
+    verification: double_review
+    pii: government_id
+    normalizers: [{name: digits_only}]
+    validators: [{name: nid_format, params: {lengths: [13, 17]}}]
+    group: holder
+  # ---------------------------------------------------------------- page 2: back
+  - name: address_bn
+    label: {en: Address in Bangla}
+    page: 2
+    region: {x: 5, y: 12, width: 75, height: 11}
+    spec: {type: text_line, max_length: 200}
+    script: bengali
+    charset: any
+    required: true
+    verification: always_review
+    pii: contact
+    group: holder

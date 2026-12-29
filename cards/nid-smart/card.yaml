@@ -1,0 +1,18 @@
+# How the generator draws the synthetic card: printed labels, tone and barcode. The SPECIMEN marks are
+# in the code and can't be switched off here. No emblem, government name, flag colours or face.
+paper: 226
+number_groups: [3, 3, 4]
+text_size_pt: 7.5
+labels:
+  - {side: 1, x: 26.5, y: 12.2, text: নাম, size_pt: 5}
+  - {side: 1, x: 26.5, y: 19.5, text: Name, size_pt: 5}
+  - {side: 1, x: 26.5, y: 26.1, text: পিতা, size_pt: 5}
+  - {side: 1, x: 26.5, y: 33.1, text: মাতা, size_pt: 5}
+  - {side: 1, x: 26.5, y: 41.3, text: Date of Birth, size_pt: 5.5}
+  - {side: 1, x: 26.5, y: 46.3, text: NID No, size_pt: 5.5}
+  - {side: 2, x: 5, y: 9.5, text: "ঠিকানা:", size_pt: 5.5}
+barcode:
+  side: 2
+  region: {x: 6, y: 30, width: 73, height: 20}
+  content: "NM{name} NW{number} OL{old_number} BR{birth_compact} PE3111 PR2000 VA200000 DT20180101 PK{filler}"
+  filler_lengths: [60, 150, 300]

@@ -45,6 +45,22 @@ How it works:
 - Ground-truth conventions (what counts as the right answer for each edge case): ADR 0015.
 - Same seed, same output, byte for byte.
 
+## Identity cards (`docs/plans/nid-cards.md`)
+
+```bash
+uv run synthgen cards --card cards/nid-smart --count 20 --seed 1 --out out/cards   # or cards/nid-laminated
+# options: --copy scan|photocopy (default scan), --profile as above
+```
+
+Each page shows the front and back of one invented card, turned, shifted and, for photocopies, enlarged. The
+output has the same layout as `generate`. In `truth.json` the two sides are two form pages with one image.
+
+- **The cards must never pass for real ones.** The heading, the SPECIMEN marks and the empty photo box are in
+  the code and can't be switched off. There is no emblem or face, and labels that name the state are refused.
+- `form.yaml` holds the fields, `synth.yaml` the values, `card.yaml` the printed labels and the barcode.
+- **Positions and barcode contents are not from an official specification,** and the laminated card's are our own
+  estimate. They get checked on real cards in the controlled environment.
+
 ## Handwriting collection (ADR 0044)
 
 Tools for `docs/data/handwriting-collection.md`. Collected forms never enter cloud sessions; the commands
