@@ -27,6 +27,7 @@ from ocricr.core.ids import TaskId, UserId
 from ocricr.core.permissions import Permission
 from ocricr.core.schemas.common import LocalizedText
 from ocricr.core.schemas.formdef import RadioGroupSpec
+from ocricr.pipeline.api import CardState
 from ocricr.review.api import (
     DocumentDetail,
     DocumentViews,
@@ -71,6 +72,17 @@ class KeyedOut(BaseModel):
     mark: Mark | None
 
 
+class CardOut(BaseModel):
+    state: CardState
+    """``read``: the card states the value. ``conflict``: its print and barcode disagree.
+    ``unreadable``: this value could not be read. ``unmatched``: there are cards, but it isn't
+    clear whose. ``not_found``: no card could be read on the pages behind the form."""
+    offered: bool
+    """Whether ``proposal`` is the card's value."""
+    image: bool
+    """Whether ``/review/tasks/{id}/card`` has a picture of that part of the card."""
+
+
 class TaskDetailOut(TaskOut):
     form_id: str
     form_version: str
@@ -83,6 +95,9 @@ class TaskDetailOut(TaskOut):
     proposal: str | bool | None
     """What the machine read, to check against the crop. Null if it read nothing, and always for the
     other blind key or an adjudication."""
+    card: CardOut | None
+    """What an identity card behind the form says about this field. Null if the field isn't on
+    cards or nothing is attached, and always for the other blind key or an adjudication."""
 
 
 class SubmitIn(BaseModel):
@@ -166,6 +181,9 @@ def _detail_out(detail: TaskDetail) -> TaskDetailOut:
         ),
         keyed=[KeyedOut(value=k.written, mark=k.mark) for k in detail.keyed],
         proposal=detail.proposal,
+        card=None
+        if detail.card is None
+        else CardOut(state=detail.card.state, offered=detail.card.offered, image=detail.card.image),
     )
 
 
@@ -234,6 +252,24 @@ def get_crop(
 ) -> Response:
     try:
         image = _service(request).crop(principal.tenant, _user(principal), _task_id(task_id))
+    except ReviewError as exc:
+        raise _raise(exc) from None
+    return Response(image, media_type="image/png")
+
+
+@router.get(
+    "/tasks/{task_id}/card",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}, "description": "Part of the identity card"}},
+)
+def get_card(
+    request: Request,
+    task_id: str,
+    principal: Annotated[Principal, requires(Permission.TASK_WORK)],
+) -> Response:
+    """The part of the card that states the field's value, without the holder's photo (audited)."""
+    try:
+        image = _service(request).card_strip(principal.tenant, _user(principal), _task_id(task_id))
     except ReviewError as exc:
         raise _raise(exc) from None
     return Response(image, media_type="image/png")

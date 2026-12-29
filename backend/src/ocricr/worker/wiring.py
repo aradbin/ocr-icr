@@ -39,6 +39,7 @@ from ocricr.ingestion.api import (
 from ocricr.ml.api import TrustedKeys, load_model
 from ocricr.pipeline.api import (
     AssembleHandler,
+    CardStage,
     CropHandler,
     DirectoryFormCatalog,
     DocumentLifecycle,
@@ -49,8 +50,9 @@ from ocricr.pipeline.api import (
     QaHandler,
     RegisterHandler,
     RegistryFormCatalog,
+    load_card_definitions,
 )
-from ocricr.recognition.api import PpOcrReader, Recognizers, default_recognizers
+from ocricr.recognition.api import LineReader, PpOcrReader, Recognizers, default_recognizers
 from ocricr.review.api import CatalogDefinitions, RouteHandler
 
 
@@ -70,6 +72,7 @@ class Services:
     cipher: ValueCipher
     recognizers: Recognizers
     exporters: tuple[Exporter, ...] = field(default=())
+    cards: CardStage | None = None
 
 
 def build_decoder(settings: Settings) -> Decoder:
@@ -89,14 +92,14 @@ def build_scanner(settings: Settings) -> MalwareScanner:
     return ClamdScanner(ingestion.clamd_socket, timeout=ingestion.clamd_timeout_seconds)
 
 
-def build_recognizers(settings: Settings) -> Recognizers:
-    """This release's recognizers, with the configured text model if there is one (ADR 0045).
-    A model that fails any check raises ``ModelError``: the worker doesn't start without it."""
+def build_reader(settings: Settings) -> LineReader | None:
+    """The configured text model, if there is one (ADR 0045). A model that fails any check raises
+    ``ModelError``: the worker doesn't start without it."""
     ml = settings.ml
     if ml.models_dir is None or ml.text_model is None:
-        return default_recognizers()
+        return None
     model = load_model(ml.models_dir, ml.text_model, TrustedKeys.from_files(ml.trusted_key_files))
-    return default_recognizers(PpOcrReader.load(model, ml.threads))
+    return PpOcrReader.load(model, ml.threads)
 
 
 def build_services(settings: Settings, engine: Engine, clock: Clock) -> Services:
@@ -115,6 +118,11 @@ def build_services(settings: Settings, engine: Engine, clock: Clock) -> Services
             FormRegistrySource(engine, FormRegistry(store)),
             refresh_seconds=settings.pipeline.forms_refresh_seconds,
         )
+    reader = build_reader(settings)
+    folder = settings.pipeline.cards_dir
+    cards = CardStage(
+        store, clock, cipher, () if folder is None else load_card_definitions(folder), reader
+    )
     return Services(
         store,
         keys,
@@ -124,8 +132,9 @@ def build_services(settings: Settings, engine: Engine, clock: Clock) -> Services
         build_scanner(settings),
         catalog,
         cipher,
-        build_recognizers(settings),
+        default_recognizers(reader),
         build_exporters(settings, clock),
+        cards,
     )
 
 
@@ -162,7 +171,14 @@ def handlers(
         AssembleHandler(engine, queue, clock, services.catalog),
         RegisterHandler(engine, store, queue, clock, services.catalog),
         CropHandler(
-            engine, store, queue, clock, services.catalog, services.cipher, services.recognizers
+            engine,
+            store,
+            queue,
+            clock,
+            services.catalog,
+            services.cipher,
+            services.recognizers,
+            services.cards,
         ),
         RouteHandler(engine, lifecycle, clock, definitions),
         ExportHandler(

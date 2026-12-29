@@ -184,3 +184,35 @@ pipeline_field_crops = Table(
         "(FieldLocation) and the recognizer's candidates, sealed with ValueCipher (ADR 0036)."
     ),
 )
+
+
+pipeline_card_values = Table(
+    "pipeline_card_values",
+    metadata,
+    Column("tenant_id", TypedId(TenantId), nullable=False),
+    Column("document_id", TypedId(DocumentId), nullable=False),
+    Column("field_name", String(64), nullable=False),
+    Column("state", String(16), nullable=False),
+    Column("source", String(16)),
+    Column("card_id", String(64)),
+    Column("card_version", String(32)),
+    Column("page_id", TypedId(PageId)),
+    Column("crop_key", String(512)),
+    Column("confidence", Float),
+    Column("reading", LargeBinary),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    PrimaryKeyConstraint("document_id", "field_name"),
+    CheckConstraint(
+        "state IN ('read', 'conflict', 'unreadable', 'unmatched', 'not_found')", name="state"
+    ),
+    CheckConstraint("source IN ('print', 'barcode', 'both')", name="source"),
+    CheckConstraint(
+        "(state = 'read') = (reading IS NOT NULL) AND (state = 'read') = (source IS NOT NULL)",
+        name="reading",
+    ),
+    CheckConstraint("(page_id IS NULL) = (crop_key IS NULL)", name="crop"),
+    comment=(
+        "What an identity card copied behind the form says about a form field, sealed with "
+        "ValueCipher, or why nothing is known."
+    ),
+)

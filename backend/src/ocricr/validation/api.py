@@ -20,6 +20,7 @@ from ocricr.validation.plugins import (
     Context,
     check_plugins,
     cross_field_warnings,
+    nid_forms,
     normalize,
     warnings,
 )
@@ -37,6 +38,7 @@ __all__ = [
     "check_plugins",
     "cross_field_warnings",
     "keying_rules",
+    "nid_forms",
     "normalize",
     "prepare",
     "warnings",

@@ -191,3 +191,15 @@ def test_only_printed_text_anchors_have_a_text() -> None:
     assert anchor.text == "Date of Birth"
     with pytest.raises(ValidationError, match="only printed_text"):
         Anchor.model_validate({"id": "a", "kind": "line", "text": "x", "region": region})
+
+
+def test_barcode_definitions(formdef_data: dict[str, Any]) -> None:
+    value = {"key": "NW", "name": "nid_number", "kind": "digits", "pii": "government_id"}
+    barcode = {"page": 1, "symbology": "pdf417", "layout": "prefixes", "values": [value]}
+    assert build({**formdef_data, "barcodes": [barcode]}).barcodes[0].values[0].key == "NW"
+    with pytest.raises(ValidationError, match="missing page"):
+        build({**formdef_data, "barcodes": [{**barcode, "page": 99}]})
+    with pytest.raises(ValidationError, match="must be unique"):
+        build({**formdef_data, "barcodes": [{**barcode, "values": [value, value]}]})
+    with pytest.raises(ValidationError):
+        build({**formdef_data, "barcodes": [{**barcode, "values": [{**value, "key": "a(b"}]}]})

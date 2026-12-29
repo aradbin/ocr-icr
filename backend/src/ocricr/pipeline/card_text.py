@@ -138,9 +138,9 @@ def _mm(px: float) -> float:
     return px * 25.4 / CARD_DPI
 
 
-def straighten(page: Gray, card_to_page: Matrix, page_def: PageDef) -> Gray:
-    size = (round(_px(page_def.size_mm.width)), round(_px(page_def.size_mm.height)))
-    scale = np.diag([25.4 / CARD_DPI, 25.4 / CARD_DPI, 1.0])
+def straighten(page: Gray, card_to_page: Matrix, page_def: PageDef, dpi: float = CARD_DPI) -> Gray:
+    size = (round(page_def.size_mm.width * dpi / 25.4), round(page_def.size_mm.height * dpi / 25.4))
+    scale = np.diag([25.4 / dpi, 25.4 / dpi, 1.0])
     return np.asarray(warp(Image.fromarray(page), card_to_page @ scale, size), dtype=np.uint8)
 
 

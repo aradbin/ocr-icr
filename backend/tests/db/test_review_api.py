@@ -17,7 +17,7 @@ from ocricr.core.permissions import Role
 
 from ..api.test_authorization import CROSS_TENANT_CASES
 from .test_change_requests import People
-from .test_review import FORM, PNG, Env, Fixed, good
+from .test_review import FORM, PNG, Env, Fixed, attach_card, good, slots
 
 MODULE = "db/test_review_api.py"
 
@@ -175,16 +175,21 @@ def test_unknown_and_malformed_task_ids(api: Api) -> None:
 
 
 def test_another_tenant_reaches_no_task(api: Api) -> None:
-    api.env.document()
-    (task, *_) = api.next(api.env.alice)
+    document_id = api.env.document()
+    attach_card(api.env, document_id)
+    alice, task_id = slots(api.env, document_id, "nid_number")[1]
+    own = api.as_(alice).get(f"/api/v1/review/tasks/{task_id}/card")
+    assert (own.status_code, own.headers["cache-control"]) == (200, "no-store")
+    card = api.as_(alice).get(f"/api/v1/review/tasks/{task_id}").json()["card"]
+    assert card == {"state": "read", "offered": True, "image": True}
     other = TenantId.new()
     covered = {k for k, v in CROSS_TENANT_CASES.items() if v == MODULE}
-    assert len(covered) == 6
+    assert len(covered) == 7
     for method, path in sorted(covered):
-        url = path.replace("{task_id}", task["id"])
+        url = path.replace("{task_id}", str(task_id))
         body = {"value": "1"} if method == "POST" and not path.endswith(("skip", "crop")) else None
         client = api.as_(api.env.alice, Role.SENIOR_VERIFIER, tenant=other)
         response = client.request(method, url, json=body)
         assert (response.status_code, response.json()["code"]) == (404, "not_found"), path
-    (still_held, *_) = api.next(api.env.alice)
-    assert still_held["id"] == task["id"]  # untouched by the other tenant
+    held = {t["id"] for t in api.next(alice)}
+    assert str(task_id) in held  # untouched by the other tenant

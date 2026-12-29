@@ -948,6 +948,17 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/review/tasks/{task_id}/card": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get: operations["get_card_api_v1_review_tasks__task_id__card_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/review/tasks/{task_id}/correct": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     get?: never;
@@ -1280,6 +1291,12 @@ export interface components {
       verified_after: string;
       verified_before: string;
     };
+    CardOut: {
+      image: boolean;
+      offered: boolean;
+      state: components["schemas"]["CardState"];
+    };
+    CardState: "read" | "conflict" | "unreadable" | "unmatched" | "not_found";
     ChainCheck: {
       at_seq: number | null;
       events: number;
@@ -1639,6 +1656,7 @@ export interface components {
       value?: string | boolean | null;
     };
     TaskDetailOut: {
+      card: components["schemas"]["CardOut"] | null;
       field_name: string;
       field_type: string;
       form_id: string;
@@ -3704,6 +3722,67 @@ export interface operations {
         headers: { [name: string]: unknown };
         content: {
           "application/json": components["schemas"]["BatchDetail"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  get_card_api_v1_review_tasks__task_id__card_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        task_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "image/png": unknown;
         };
       };
       401: {

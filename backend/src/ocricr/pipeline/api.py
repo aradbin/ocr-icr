@@ -3,6 +3,14 @@
 Other feature modules may import from this file only (ADR 0002).
 """
 
+from ocricr.pipeline.attached_cards import CardSource, CardState, same_value
+from ocricr.pipeline.card_values import (
+    CardDefinitionError,
+    CardStage,
+    CardValues,
+    CardValueView,
+    load_card_definitions,
+)
 from ocricr.pipeline.catalog import (
     CatalogError,
     CatalogForm,
@@ -76,6 +84,12 @@ __all__ = [
     "EXPORT_JOB",
     "REVIEW_JOB",
     "AssembleHandler",
+    "CardDefinitionError",
+    "CardSource",
+    "CardStage",
+    "CardState",
+    "CardValueView",
+    "CardValues",
     "CatalogError",
     "CatalogForm",
     "Classification",
@@ -118,12 +132,14 @@ __all__ = [
     "document_counts",
     "document_record",
     "export_job",
+    "load_card_definitions",
     "load_catalog_form",
     "refused_page_count",
     "refused_pages",
     "render_preview",
     "retry_document",
     "review_job",
+    "same_value",
     "stopped_documents",
     "verified_between",
     "waiting_page_count",

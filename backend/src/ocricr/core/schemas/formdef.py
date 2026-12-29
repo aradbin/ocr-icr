@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Annotated, Final, Literal, Self
 
 import yaml
-from pydantic import Field, model_validator
+from pydantic import Field, StringConstraints, model_validator
 
 from ocricr.core.schemas.common import (
     FieldName,
@@ -183,6 +183,11 @@ class FieldDef(StrictModel):
     validators: tuple[PluginRef, ...] = ()
     group: Slug | None = None
     """Fields with the same group are reviewed together (e.g. ``nominee``)."""
+    card_fields: Annotated[tuple[FieldName, ...], Field(max_length=4)] = ()
+    """Fields of an identity card copied behind the form that state the same value, e.g.
+    ``[nid_number, old_nid_number]``. The first one read is offered to the first person who keys
+    the field; a value equal to none of them is pointed out. Fields of one ``group`` belong to one
+    card holder."""
 
     @property
     def type(self) -> FieldType:
@@ -199,6 +204,10 @@ class FieldDef(StrictModel):
         else:
             if self.script is not Script.NONE or self.charset is not None:
                 raise ValueError(f"{kind} fields take script 'none' and no charset")
+        if self.card_fields and kind not in _TEXT_TYPES:
+            raise ValueError("only text and date fields can be compared with a card")
+        if len(set(self.card_fields)) != len(self.card_fields):
+            raise ValueError("card fields must be unique")
         if kind in _PRESENCE_TYPES and self.pii is not PiiClass.BIOMETRIC:
             raise ValueError("signature and photo fields are biometric data (pii: biometric)")
         spec = self.spec
@@ -236,6 +245,33 @@ class TemplateImage(StrictModel):
     path: RelativePath
     sha256: Sha256Hex
     dpi: Annotated[int, Field(ge=150, le=1200)]
+
+
+class BarcodeValue(StrictModel):
+    """One value to take out of a barcode. Everything the definition does not name is dropped."""
+
+    key: Annotated[str, StringConstraints(pattern=r"^[A-Za-z][A-Za-z0-9_]{0,15}$")]
+    name: FieldName
+    """The field it belongs to, or a name of its own for a value that is not printed."""
+    kind: Literal["text", "digits", "date"]
+    pii: PiiClass
+
+
+class BarcodeDef(StrictModel):
+    """A two-dimensional barcode that repeats printed values (identity cards)."""
+
+    page: Annotated[int, Field(ge=1)]
+    symbology: Literal["pdf417"]
+    layout: Literal["tags", "prefixes"]
+    """``tags``: ``<key>value</key>``. ``prefixes``: ``KEYvalue KEYvalue``."""
+    values: Annotated[tuple[BarcodeValue, ...], Field(min_length=1, max_length=20)]
+
+    @model_validator(mode="after")
+    def _unique(self) -> Self:
+        for used in ([v.key for v in self.values], [v.name for v in self.values]):
+            if len(set(used)) != len(used):
+                raise ValueError("barcode keys and names must be unique")
+        return self
 
 
 class PageDef(StrictModel):
@@ -286,6 +322,7 @@ class FormDefinition(StrictModel):
     pages: Annotated[tuple[PageDef, ...], Field(min_length=1, max_length=50)]
     fields: Annotated[tuple[FieldDef, ...], Field(min_length=1, max_length=1000)]
     cross_field_rules: tuple[CrossFieldRule, ...] = ()
+    barcodes: Annotated[tuple[BarcodeDef, ...], Field(max_length=4)] = ()
 
     @property
     def key(self) -> str:
@@ -324,6 +361,8 @@ class FormDefinition(StrictModel):
                 raise ValueError(f"field {f.name!r} refers to missing page {f.page}")
             if not self.page(f.page).size_mm.bounds().contains(f.region):
                 raise ValueError(f"field {f.name!r} region lies outside page {f.page}")
+        if any(b.page > len(self.pages) for b in self.barcodes):
+            raise ValueError("a barcode refers to a missing page")
         known = set(names)
         for rule in self.cross_field_rules:
             missing = sorted(set(rule.fields) - known)

@@ -70,6 +70,83 @@
       "title": "Anchor",
       "type": "object"
     },
+    "BarcodeDef": {
+      "additionalProperties": false,
+      "description": "A two-dimensional barcode that repeats printed values (identity cards).",
+      "properties": {
+        "layout": {
+          "enum": [
+            "tags",
+            "prefixes"
+          ],
+          "title": "Layout",
+          "type": "string"
+        },
+        "page": {
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "symbology": {
+          "const": "pdf417",
+          "title": "Symbology",
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "$ref": "#/$defs/BarcodeValue"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "page",
+        "symbology",
+        "layout",
+        "values"
+      ],
+      "title": "BarcodeDef",
+      "type": "object"
+    },
+    "BarcodeValue": {
+      "additionalProperties": false,
+      "description": "One value to take out of a barcode. Everything the definition does not name is dropped.",
+      "properties": {
+        "key": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,15}$",
+          "title": "Key",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "text",
+            "digits",
+            "date"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[a-z][a-z0-9_]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "pii": {
+          "$ref": "#/$defs/PiiClass"
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "kind",
+        "pii"
+      ],
+      "title": "BarcodeValue",
+      "type": "object"
+    },
     "CharBoxesSpec": {
       "additionalProperties": false,
       "properties": {
@@ -235,6 +312,16 @@
           ],
           "default": null,
           "title": "Accuracy Target"
+        },
+        "card_fields": {
+          "default": [],
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "type": "string"
+          },
+          "maxItems": 4,
+          "title": "Card Fields",
+          "type": "array"
         },
         "charset": {
           "anyOf": [
@@ -749,6 +836,15 @@
   "properties": {
     "accuracy_targets": {
       "$ref": "#/$defs/AccuracyTargets"
+    },
+    "barcodes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/BarcodeDef"
+      },
+      "maxItems": 4,
+      "title": "Barcodes",
+      "type": "array"
     },
     "cross_field_rules": {
       "default": [],

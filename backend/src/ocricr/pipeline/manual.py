@@ -25,9 +25,15 @@ from ocricr.core.ids import DocumentId, PageId, TenantId
 from ocricr.core.queue import JobSpec
 from ocricr.core.safe import SafeStr
 from ocricr.core.schemas.lifecycle import DocumentState
+from ocricr.pipeline.card_values import forget_cards
 from ocricr.pipeline.documents import DocumentLifecycle, TransactionalQueue
-from ocricr.pipeline.fields import homography_tag
-from ocricr.pipeline.pages import PageNotFoundError, PageRegistry, PageStatus, PageView
+from ocricr.pipeline.pages import (
+    PageNotFoundError,
+    PageRegistry,
+    PageStatus,
+    PageView,
+    homography_tag,
+)
 from ocricr.pipeline.registration import AlignMethod
 from ocricr.pipeline.stages import (
     CROP_JOB,
@@ -195,6 +201,7 @@ def align_page(
             pipeline_field_crops.c.page_id == page_id,
         )
     )
+    forget_cards(conn, document_id)  # matched again with the fields' new readings
     statuses = [
         PageStatus(s)
         for s in conn.execute(

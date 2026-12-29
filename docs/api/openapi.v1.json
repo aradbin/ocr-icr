@@ -389,6 +389,39 @@
         "title": "BulkExportProposal",
         "type": "object"
       },
+      "CardOut": {
+        "properties": {
+          "image": {
+            "title": "Image",
+            "type": "boolean"
+          },
+          "offered": {
+            "title": "Offered",
+            "type": "boolean"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CardState"
+          }
+        },
+        "required": [
+          "state",
+          "offered",
+          "image"
+        ],
+        "title": "CardOut",
+        "type": "object"
+      },
+      "CardState": {
+        "enum": [
+          "read",
+          "conflict",
+          "unreadable",
+          "unmatched",
+          "not_found"
+        ],
+        "title": "CardState",
+        "type": "string"
+      },
       "ChainCheck": {
         "properties": {
           "at_seq": {
@@ -2778,6 +2811,16 @@
       },
       "TaskDetailOut": {
         "properties": {
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "field_name": {
             "title": "Field Name",
             "type": "string"
@@ -2868,7 +2911,8 @@
           "required",
           "rules",
           "keyed",
-          "proposal"
+          "proposal",
+          "card"
         ],
         "title": "TaskDetailOut",
         "type": "object"
@@ -12127,6 +12171,101 @@
           }
         },
         "summary": "Submit Key",
+        "tags": [
+          "review"
+        ]
+      }
+    },
+    "/api/v1/review/tasks/{task_id}/card": {
+      "get": {
+        "description": "The part of the card that states the field's value, without the holder's photo (audited).",
+        "operationId": "get_card_api_v1_review_tasks__task_id__card_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "Part of the identity card"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Missing permission"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Invalid request (field paths and error types only, never values)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Rate limited; see Retry-After"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Internal error; quote the request ID"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Query timeout or dependency unavailable"
+          }
+        },
+        "summary": "Get Card",
         "tags": [
           "review"
         ]

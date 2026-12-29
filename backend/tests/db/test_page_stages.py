@@ -37,6 +37,7 @@ from ocricr.ingestion.api import (
 from ocricr.pipeline import registration
 from ocricr.pipeline.api import (
     AssembleHandler,
+    CardStage,
     CropHandler,
     DirectoryFormCatalog,
     DocumentLifecycle,
@@ -51,6 +52,7 @@ from ocricr.pipeline.api import (
     RegisterHandler,
     RegistryFormCatalog,
     crop_key,
+    load_card_definitions,
 )
 from ocricr.pipeline.cropping import picture_reach
 from ocricr.pipeline.registration import Registration
@@ -64,6 +66,7 @@ from ..ingestion import samples
 
 ACTOR = SafeStr("system:test")
 FORMS = Path(__file__).resolve().parents[3] / "forms"
+CARDS = FORMS.parent / "cards"
 CATALOG = DirectoryFormCatalog(FORMS)
 
 
@@ -91,7 +94,14 @@ class Env:
         self.assemble = AssembleHandler(engine, self.queue, clock, catalog)
         self.register = RegisterHandler(engine, self.store, self.queue, clock, catalog)
         self.crop = CropHandler(
-            engine, self.store, self.queue, clock, catalog, self.cipher, default_recognizers()
+            engine,
+            self.store,
+            self.queue,
+            clock,
+            catalog,
+            self.cipher,
+            default_recognizers(),
+            CardStage(self.store, clock, self.cipher, load_card_definitions(CARDS)),
         )
         self.handlers: list[JobHandler] = [
             SafetyCheckHandler(self.intake, NoScanner()),

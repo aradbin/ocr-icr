@@ -87,6 +87,7 @@ CROSS_TENANT_CASES: dict[tuple[str, str], str] = {
         for key in (
             ("GET", "/api/v1/review/tasks/{task_id}"),
             ("GET", "/api/v1/review/tasks/{task_id}/crop"),
+            ("GET", "/api/v1/review/tasks/{task_id}/card"),
             ("POST", "/api/v1/review/tasks/{task_id}"),
             ("POST", "/api/v1/review/tasks/{task_id}/skip"),
             ("POST", "/api/v1/review/tasks/{task_id}/wrong-crop"),

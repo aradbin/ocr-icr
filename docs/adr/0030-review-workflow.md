@@ -83,7 +83,9 @@ bidirectional overrides are refused.
   - Absent values are not validated.
 - **Cross-field validators** check final values per document, also as warnings:
   - `min_age(years)` on (date of birth, reference date);
-  - `values_differ` (e.g. applicant and nominee NID).
+  - `values_differ` (e.g. applicant and nominee NID);
+  - `nid_birth_year` on (NID number, date of birth): a 17-digit number starts with the year of birth
+    (added 2026-12-29).
 - **Publishing:** `check_plugins` refuses a Form Definition that names an unknown plugin, gives bad
   parameters, or gives a cross-field rule the wrong number of fields.
   - It runs in `check_bundle`, so both `ocricr-admin formdef validate` and the upload route refuse

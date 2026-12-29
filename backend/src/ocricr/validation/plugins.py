@@ -184,6 +184,24 @@ def _differ(values: tuple[Value, ...], p: Any, ctx: Context) -> bool:
     return len(set(present)) == len(present)
 
 
+def _nid_birth_year(values: tuple[Value, ...], p: Any, ctx: Context) -> bool:
+    """A 17-digit NID number starts with the holder's year of birth."""
+    number, born = values[0], _iso(values[1])
+    if not isinstance(number, str) or len(number) != 17 or born is None:
+        return True
+    return number[:4] == f"{born.year:04d}"
+
+
+def nid_forms(number: str, born: Value) -> tuple[str, ...]:
+    """The ways one old NID number is written: 13 digits, or 17 with the year of birth in front."""
+    if len(number) == 17:
+        return number, number[4:]
+    birth = _iso(born)
+    if len(number) == 13 and birth is not None:
+        return number, f"{birth.year:04d}{number}"
+    return (number,)
+
+
 @dataclass(frozen=True, slots=True)
 class CrossFieldValidator:
     params: type[_Params]
@@ -194,6 +212,7 @@ class CrossFieldValidator:
 CROSS_FIELD: Final[Mapping[str, CrossFieldValidator]] = {
     "min_age": CrossFieldValidator(_Years, 2, _min_age),
     "values_differ": CrossFieldValidator(_NoParams, None, _differ),
+    "nid_birth_year": CrossFieldValidator(_NoParams, 2, _nid_birth_year),
 }
 
 
