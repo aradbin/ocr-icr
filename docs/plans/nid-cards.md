@@ -62,9 +62,10 @@ so the human merges those.
 
 ## Risks
 
-- **The barcode may often be unreadable on copies.** In a rough simulation (10 tries per case), a small barcode was
-  read 8 times at 300 DPI after photocopying, and one with 500 characters never. Print is therefore the main
-  source and the barcode a second check. How dense real barcodes are is unknown until step 6.
+- **How often real barcodes can be read is unknown until step 6.** On synthetic cards, straightened first, all
+  168 typical copies and 161 of 176 harsh ones were read, photocopies included, and none wrongly. (The first
+  version of this plan expected photocopies to fail; that simulation tried them unstraightened and with heavier
+  damage.) Print stays the main source, because a front copied without its back has no barcode.
 - **Synthetic cards are cleaner than real ones:** lamination, wear and background patterns. Results may drop.
 - **The law on forged cards** carries up to seven years in prison
   ([2023 bill](https://www.bssnews.net/news/147263); which act is in force today is not confirmed). Hence the

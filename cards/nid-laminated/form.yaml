@@ -117,3 +117,12 @@ fields:
     verification: always_review
     pii: contact
     group: holder
+
+barcodes:
+  - page: 2
+    symbology: pdf417
+    layout: tags
+    values:  # nothing else in the barcode is kept, above all not the fingerprint data
+      - {key: name, name: name_en, kind: text, pii: personal}
+      - {key: pin, name: nid_number, kind: digits, pii: government_id}
+      - {key: DOB, name: date_of_birth, kind: date, pii: personal}
