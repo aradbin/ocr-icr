@@ -1,0 +1,7 @@
+# Docker Engine and Compose for Ubuntu 24.04 (amd64), Apache-2.0, for a server that has no Docker yet
+# (build.sh --with-docker). From https://download.docker.com/linux/ubuntu, SHA-256 from its package
+# index. Update all four together.
+ae3acbe649ceb2bb957d4267a6bc685e40f601370d7aff06d82af340b57ab044  containerd.io_2.4.3-1~ubuntu.24.04~noble_amd64.deb
+343ce3454629bf143d9a5f7adf0ada035e0cedfd77fd27c84fa0365fcfac4ff8  docker-ce-cli_29.10.2-1~ubuntu.24.04~noble_amd64.deb
+bb6a19b365f9ee2dd41f1498ae097c89b81bbaab32c0823567b9bd4e7ea15ace  docker-ce_29.10.2-1~ubuntu.24.04~noble_amd64.deb
+9929835b00e60dadf2e8e7b843c2cd3fc3920cc3ea7148db4d1f15c9287eae10  docker-compose-plugin_5.8.1-1~ubuntu.24.04~noble_amd64.deb

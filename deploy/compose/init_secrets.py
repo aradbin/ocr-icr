@@ -17,6 +17,11 @@ With ``--dev`` (the development stack, ``dev.yaml``; never an installation), als
 - ``s3_access_key``, ``s3_secret_key`` and ``s3.json`` (SeaweedFS identities);
 - ``realm.json``, ``deploy/compose/dev/realm.json`` with the client secret and password filled in.
 
+With ``--demo`` (the demo kit, ``deploy/demo``; synthetic data only), only the Keycloak part of
+that: its certificate, ``oidc_client_secret``, ``dev_password`` and ``realm.json``. ``--web-origin`` and
+``--keycloak-host`` say where browsers reach the app and Keycloak. The CA key is deleted once the
+certificates are issued: people trust this CA in their browsers.
+
 The internal CA is for a development or evaluation stack. In a bank, replace ``web.crt`` and
 ``web.key`` with a certificate from the bank's CA, keep the internal CA for service-to-service
 TLS or replace it too, and keep ``ca.key`` offline once the certificates are issued. Files are
@@ -145,10 +150,29 @@ def _token(path: Path) -> str:
     return path.read_text(encoding="ascii").strip()
 
 
-def _dev(directory: Path) -> None:
-    """Development-only credentials; the realm template in git holds none of them."""
+def _realm(directory: Path, *, origin: str, title: str) -> None:
+    """The realm with synthetic users; the template in git holds no credentials."""
     client_secret = _token(directory / "oidc_client_secret")
     password = _token(directory / "dev_password")
+    if (directory / "realm.json").exists():
+        return
+    realm = REALM_TEMPLATE.read_text(encoding="utf-8")
+    values = {
+        "@CLIENT_SECRET@": client_secret,
+        "@PASSWORD@": password,
+        "https://localhost:8443/": f"{origin}/",
+        "OCR/ICR development (synthetic users only)": title,
+    }
+    for placeholder, value in values.items():
+        if placeholder not in realm:
+            raise SystemExit(f"{placeholder} missing from {REALM_TEMPLATE}")
+        realm = realm.replace(placeholder, value)
+    json.loads(realm)
+    _write(directory / "realm.json", realm.encode())
+
+
+def _s3(directory: Path) -> None:
+    """The development object store's identities."""
     access, secret = _token(directory / "s3_access_key"), _token(directory / "s3_secret_key")
     if not (directory / "s3.json").exists():
         identities = {
@@ -161,14 +185,6 @@ def _dev(directory: Path) -> None:
             ]
         }
         _write(directory / "s3.json", json.dumps(identities).encode())
-    if not (directory / "realm.json").exists():
-        realm = REALM_TEMPLATE.read_text(encoding="utf-8")
-        for placeholder, value in (("@CLIENT_SECRET@", client_secret), ("@PASSWORD@", password)):
-            if placeholder not in realm:
-                raise SystemExit(f"{placeholder} missing from {REALM_TEMPLATE}")
-            realm = realm.replace(placeholder, value)
-        json.loads(realm)
-        _write(directory / "realm.json", realm.encode())
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -178,6 +194,9 @@ def main(argv: list[str] | None = None) -> int:
         "--web-host", action="append", default=[], help="names the web certificate covers"
     )
     parser.add_argument("--dev", action="store_true", help="also the development stack's secrets")
+    parser.add_argument("--demo", action="store_true", help="also the demo kit's secrets")
+    parser.add_argument("--web-origin", default="https://localhost:8443", help="the app's address")
+    parser.add_argument("--keycloak-host", default="keycloak.localhost", help="Keycloak's host")
     args = parser.parse_args(argv)
     directory: Path = args.directory
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -191,9 +210,10 @@ def main(argv: list[str] | None = None) -> int:
         "api": ["api"],
         "web": [*(args.web_host or []), "localhost", "127.0.0.1"],
     }
+    if args.dev or args.demo:
+        leaves["keycloak"] = [args.keycloak_host]
     if args.dev:
         leaves |= {
-            "keycloak": ["keycloak.localhost"],
             "seaweedfs": ["seaweedfs"],
             "webhook": ["webhook-receiver", "localhost", "127.0.0.1"],  # e2e.yaml's observer
         }
@@ -204,8 +224,14 @@ def main(argv: list[str] | None = None) -> int:
         ca = _ca(directory)
         for stem, names in missing.items():
             _leaf(directory, stem, names, ca)
+    if args.dev or args.demo:
+        kind = "demo" if args.demo else "development"
+        title = f"OCR/ICR {kind} (synthetic users only)"
+        _realm(directory, origin=args.web_origin, title=title)
     if args.dev:
-        _dev(directory)
+        _s3(directory)
+    if args.demo:
+        (directory / "ca.key").unlink(missing_ok=True)
     print(f"secrets ready in {directory}")  # noqa: T201 - a command-line tool
     return 0
 
