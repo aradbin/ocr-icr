@@ -164,16 +164,19 @@ def _standardize(a: Floats) -> Floats:
     return result
 
 
-def _phase_shift(a: Floats, b: Floats) -> tuple[float, float, float]:
-    """(dx, dy, peak) with a(x) ≈ b(x - d), by phase correlation; a higher peak is a better fit."""
-    fa, fb = np.fft.fft2(a - a.mean()), np.fft.fft2(b - b.mean())
-    cross = fa * np.conj(fb)
+def _spectrum(a: Floats) -> NDArray[np.complex64]:
+    result: NDArray[np.complex64] = np.fft.rfft2(a - a.mean())
+    return result
+
+
+def _phase_shift(a: Floats, b_spectrum: NDArray[np.complex64]) -> tuple[float, float]:
+    """(dx, dy) with a(x) ≈ b(x - d), by phase correlation, given ``b``'s ``_spectrum``."""
+    cross = _spectrum(a) * np.conj(b_spectrum)
     cross /= np.abs(cross) + 1e-9
-    corr = np.fft.ifft2(cross).real
+    corr = np.fft.irfft2(cross, a.shape)
     dy, dx = (int(v) for v in np.unravel_index(int(np.argmax(corr)), corr.shape))
     h, w = a.shape
-    peak = float(corr[dy, dx])
-    return float(dx - w if dx > w // 2 else dx), float(dy - h if dy > h // 2 else dy), peak
+    return float(dx - w if dx > w // 2 else dx), float(dy - h if dy > h // 2 else dy)
 
 
 def apply(h: Matrix, points: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -296,6 +299,7 @@ def coarse(scan: Gray, dpi: float, template: Gray, template_dpi: float, guess: M
     centre = np.array([t_small.shape[1] / 2, t_small.shape[0] / 2])
     base = _scale(COARSE_DPI / dpi) @ guess @ _scale(25.4 / COARSE_DPI)
     reference = _standardize(_blur(t_small, 1.0))
+    t_spectrum = _spectrum(t_small)
 
     def score(h: Matrix) -> float:
         return _match(reference, s_small, h)
@@ -306,7 +310,7 @@ def coarse(scan: Gray, dpi: float, template: Gray, template_dpi: float, guess: M
         linear = np.array([[c, -s], [s, c]])
         about = np.vstack([np.hstack([linear, (centre - linear @ centre)[:, None]]), [0, 0, 1]])
         h = base @ about
-        dx, dy, _ = _phase_shift(warp_to_template(s_small, h, t_small.shape), t_small)
+        dx, dy = _phase_shift(warp_to_template(s_small, h, t_small.shape), t_spectrum)
         h = h @ np.array([[1.0, 0.0, dx], [0.0, 1.0, dy], [0.0, 0.0, 1.0]])
         return score(h), h
 
