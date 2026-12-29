@@ -61,6 +61,7 @@ export function useSignOut(navigate: (url: string) => void) {
       setCsrfToken(null);
       navigate(idpLogout ?? "/signed-out"); // first, so the sign-in page never flashes
       queries.removeQueries({ queryKey: SESSION_KEY });
+      queries.removeQueries({ queryKey: ["batches"] }); // file names, kept in memory only
     },
   });
 }

@@ -269,6 +269,32 @@ class Intake:
             ).all()
         return _batch_view(row), [_upload_view(u) for u in uploads]
 
+    def recent_batches(
+        self,
+        tenant: TenantId,
+        owner: EntityId,
+        after: tuple[datetime, BatchId] | None,
+        limit: int,
+    ) -> list[tuple[BatchView, list[UploadView]]]:
+        """``owner``'s own batches with their uploads, newest first."""
+        b, u = ingestion_batches, ingestion_uploads
+        query = select(b).where(*_owned(owner))
+        if after is not None:
+            query = query.where(keyset_after(b.c.created_at, b.c.id, after, descending=True))
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            batches = [
+                _batch_view(row)
+                for row in conn.execute(
+                    query.order_by(b.c.created_at.desc(), b.c.id.desc()).limit(limit)
+                )
+            ]
+            uploads: dict[BatchId, list[UploadView]] = {view.batch_id: [] for view in batches}
+            for row in conn.execute(
+                select(u).where(u.c.batch_id.in_(list(uploads))).order_by(u.c.created_at, u.c.id)
+            ):
+                uploads[row.batch_id].append(_upload_view(row))
+        return [(view, uploads[view.batch_id]) for view in batches]
+
     def pending_uploads(self, conn: Connection) -> int:
         """Uploads received but not decoded yet (their pages are not counted anywhere else)."""
         count: int = conn.execute(

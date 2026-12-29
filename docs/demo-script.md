@@ -48,8 +48,8 @@ Upload → Choose files → `live-1.tif` → Submit the batch.
 > "This is a scanned form with invented details. The system checks the file, recognises which form it is,
 > straightens the page and reads the fields. Nothing goes to the internet."
 
-If the server is yours and the network cable can be pulled, pull it now. The fields are ready about 10 seconds
-after "Every file is accounted for."
+If the server is yours and the network cable can be pulled, pull it now. The fields are ready within
+about 10 seconds of "Every file is accounted for."
 
 ### 3. Check what the computer read (6 minutes, `operator1`)
 

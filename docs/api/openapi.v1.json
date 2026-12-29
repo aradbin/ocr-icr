@@ -1988,6 +1988,46 @@
         "title": "PageKind",
         "type": "string"
       },
+      "PageOutcome": {
+        "description": "What became of an uploaded page, for the person who uploaded it.",
+        "enum": [
+          "processing",
+          "accepted",
+          "supervisor",
+          "refused",
+          "blank"
+        ],
+        "title": "PageOutcome",
+        "type": "string"
+      },
+      "Page_BatchDetail_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchDetail"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[BatchDetail]",
+        "type": "object"
+      },
       "Page_ChangeRequestOut_": {
         "properties": {
           "items": {
@@ -2098,6 +2138,35 @@
           "next_cursor"
         ],
         "title": "Page[LeaseOut]",
+        "type": "object"
+      },
+      "PagesOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/PageOutcome"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "outcome",
+          "reason",
+          "count"
+        ],
+        "title": "PagesOut",
         "type": "object"
       },
       "Permission": {
@@ -2972,6 +3041,13 @@
             ],
             "title": "Page Count"
           },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/PagesOut"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
           "reason": {
             "anyOf": [
               {
@@ -2996,7 +3072,8 @@
           "status",
           "reason",
           "size",
-          "page_count"
+          "page_count",
+          "pages"
         ],
         "title": "UploadOut",
         "type": "object"
@@ -4374,6 +4451,129 @@
       }
     },
     "/api/v1/batches": {
+      "get": {
+        "description": "The caller's own batches, newest first, with what became of each file; no file names.",
+        "operationId": "list_batches_api_v1_batches_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_BatchDetail_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Missing permission"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Invalid request (field paths and error types only, never values)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Rate limited; see Retry-After"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Internal error; quote the request ID"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Query timeout or dependency unavailable"
+          }
+        },
+        "summary": "List Batches",
+        "tags": [
+          "batches"
+        ]
+      },
       "post": {
         "operationId": "create_batch_api_v1_batches_post",
         "requestBody": {

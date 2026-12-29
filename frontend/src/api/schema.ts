@@ -125,7 +125,7 @@ export interface paths {
   };
   "/api/v1/batches": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
-    get?: never;
+    get: operations["list_batches_api_v1_batches_get"];
     put?: never;
     post: operations["create_batch_api_v1_batches_post"];
     delete?: never;
@@ -1527,6 +1527,12 @@ export interface components {
       tasks: components["schemas"]["CountOut"][];
     };
     PageKind: "form_page" | "attachment" | "blank" | "reject";
+    /** What became of an uploaded page, for the person who uploaded it. */
+    PageOutcome: "processing" | "accepted" | "supervisor" | "refused" | "blank";
+    Page_BatchDetail_: {
+      items: components["schemas"]["BatchDetail"][];
+      next_cursor: string | null;
+    };
     Page_ChangeRequestOut_: {
       items: components["schemas"]["ChangeRequestOut"][];
       next_cursor: string | null;
@@ -1542,6 +1548,11 @@ export interface components {
     Page_LeaseOut_: {
       items: components["schemas"]["LeaseOut"][];
       next_cursor: string | null;
+    };
+    PagesOut: {
+      count: number;
+      outcome: components["schemas"]["PageOutcome"];
+      reason: string | null;
     };
     Permission: "batch.upload" | "task.work" | "task.adjudicate" | "queue.manage" | "exception.handle" | "document.view" | "export.request" | "export.pull" | "config.read" | "config.propose" | "config.approve" | "session.revoke" | "system.admin" | "audit.read";
     PriorityIn: {
@@ -1681,6 +1692,7 @@ export interface components {
     UploadOut: {
       id: string;
       page_count: number | null;
+      pages: components["schemas"]["PagesOut"][];
       reason: string | null;
       size: number;
       status: components["schemas"]["UploadStatus"];
@@ -4166,6 +4178,68 @@ export interface operations {
         headers: { [name: string]: unknown };
         content: {
           "application/json": components["schemas"]["ApiClientOut"][];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  list_batches_api_v1_batches_get: {
+    parameters: {
+      query?: {
+        cursor?: string | null;
+        limit?: number | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Page_BatchDetail_"];
         };
       };
       401: {
