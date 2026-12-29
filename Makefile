@@ -1,6 +1,6 @@
 # Developer shortcuts. CI runs the same commands (.github/workflows/ci.yml).
 .PHONY: sync fmt lint types imports test gates scan schemas openapi api-types check migrate migration-sql \
-	images images-smoke images-sign-test dev-up dev-down \
+	images images-smoke images-sign-test dev-up dev-down demo-bundle \
 	node frontend-install frontend frontend-licenses
 
 sync:
@@ -96,3 +96,8 @@ dev-up: images
 
 dev-down:
 	deploy/compose/stack.sh dev-down
+
+# Demo kit (docs/plans/demo.md item 6): an offline bundle for one server, in out/demo/.
+# Signed models: DEMO_FLAGS="--models DIR --model ID@VERSION --model-key PUBLIC.pem".
+demo-bundle: images
+	deploy/demo/build.sh --with-docker $(DEMO_FLAGS)
