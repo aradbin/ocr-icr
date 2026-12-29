@@ -278,7 +278,7 @@ Per page, all measured, stored in `ImageQuality`, and shown to supervisors:
   (metadata is often wrong). Below 200 DPI → page rejected (`resolution_too_low`); below 300 →
   warning (BUILD_PLAN §2.4).
 - **Bit depth:** 1-bit bitonal pages rejected (`bitonal_scan`), per the capture standard for handwritten
-  forms.
+  forms, unless `pipeline.accept_bitonal_scans` is on (2026-12-29, ADR 0035 addendum).
 - **Blank detection:** ink ratio after background normalization; blank backs are marked `blank` and
   kept in storage, not processed.
 - **Skew:** estimated angle (projection profile); warning above 5°. Registration corrects it anyway.

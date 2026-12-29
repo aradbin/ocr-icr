@@ -173,6 +173,19 @@ describe("upload", () => {
     );
   });
 
+  test("accepted black-and-white pages say that their readings need care", async () => {
+    const pagesRead = [pages("accepted", 8, "bitonal_scan")];
+    show({
+      "GET /api/v1/batches": recent({
+        ...batch("open"),
+        uploads: [upload("upl_1", "decoded", { page_count: 8, pages: pagesRead })],
+      }),
+    });
+    const outcome = await screen.findByText(/8 pages read/);
+    expect(outcome.textContent).toMatch(/black and white.*check every value/);
+    expect(screen.getByText("Every file is accounted for.")).toBeTruthy();
+  });
+
   test("files added while others are being sent are sent too", async () => {
     let sent = 0;
     const api = show({

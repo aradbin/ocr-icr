@@ -100,3 +100,28 @@ The application role may update only the status, measurement and normalized-imag
 - **Rejected or blank pages inside a document:** what this means for the document is decided by page
   assembly (step 7). Supervisors see rejected pages with their reasons in the exception queue
   (step 16).
+
+## Addendum: accepting black-and-white scans as a setting (2026-12-29)
+
+**Context:** the project owner's own test form existed only as a 1-bit scan, and banks often scan that way.
+
+**Decision (human, 2026-12-29):** `pipeline.accept_bitonal_scans`, off by default and on in the demo kit. With
+it, a 1-bit page passes with the warning `bitonal_scan`; every other rule still holds. Its values are read as usual
+and offered in review, and the Upload page says that more of them may be wrong. BUILD_PLAN 2.4 is updated.
+
+**Evidence:** 60 synthetic demo forms (2,040 fields, typical scans, seed 11), read by PP-OCRv6 small in greyscale
+and after conversion to 1 bit at three cut-offs. Fields read right:
+
+| Fields | Greyscale | Cut-off 90 | Cut-off 128 | Otsu's cut-off |
+|---|---|---|---|---|
+| Critical (660) | 88.0% | 77.3% | 66.8% | 58.5% |
+| Character boxes (480) | 91.7% | 77.9% | 43.8% | 36.2% |
+| Dates (240) | 87.5% | 79.2% | 85.4% | 76.2% |
+| Text lines (600) | 66.8% | 62.2% | 62.3% | 58.7% |
+| Checkboxes (300) | 97.0% | 96.0% | 96.3% | 88.7% |
+
+The writing is drawn with fonts and the scans are simulated, so these are not accuracy claims. No real 1-bit scan
+was measured.
+
+**Consequences:** banks are still asked for greyscale. Before a bank turns the setting on for real work, measure it
+on that bank's scans.

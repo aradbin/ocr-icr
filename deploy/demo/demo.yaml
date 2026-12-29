@@ -33,6 +33,9 @@ services:
 
   worker:
     <<: *from-bundle
+    environment:
+      # Customers and testers bring the scans they have (ADR 0035 addendum). Off everywhere else.
+      OCRICR_PIPELINE__ACCEPT_BITONAL_SCANS: "true"
     # The signed models and, apart from them, the public key they are verified with. models.env names
     # the model to use; without it the worker has no model and people key every field.
     env_file:

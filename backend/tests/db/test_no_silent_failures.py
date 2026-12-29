@@ -213,6 +213,27 @@ def test_every_page_ends_in_a_result_or_a_reasoned_exception(
     assert sum(d[1] == "in_review" and d[2] is None for d in documents) >= 5, documents
 
 
+def test_a_bitonal_form_is_read_with_a_caution_where_accepted(
+    app_engine: Engine, owner_engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``pipeline.accept_bitonal_scans`` (ADR 0035 addendum): on in the demo, off elsewhere."""
+    loop = Loop(app_engine, owner_engine, tmp_path, monkeypatch, accept_bitonal_scans=True)
+    try:
+        with Image.open(io.BytesIO(synthetic(tmp_path, "plain", ()))) as form:
+            pages = []
+            for index in range(2):
+                form.seek(index)
+                pages.append(form.convert("L").point(lambda v: 255 * (v > 128)).convert("1"))
+        batch = loop.call("op1", Role.OPERATOR, "POST", "/api/v1/batches", json={}).json()
+        url = f"/api/v1/batches/{batch['id']}"
+        loop.call("op1", Role.OPERATOR, "POST", f"{url}/files", content=tiff(pages))
+        loop.run_worker()
+        (upload,) = loop.call("op1", Role.OPERATOR, "GET", url).json()["uploads"]
+        assert upload["pages"] == [{"outcome": "accepted", "reason": "bitonal_scan", "count": 2}]
+    finally:
+        loop.close()
+
+
 @pytest.fixture(autouse=True)
 def _quiet_numpy() -> None:
     np.seterr(all="ignore")

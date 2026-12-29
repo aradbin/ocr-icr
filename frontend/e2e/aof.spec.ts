@@ -266,7 +266,9 @@ test("a synthetic AOF from upload to signed exports", async ({ browser }) => {
   const outcomes = [
     "2 pages read",
     "2 blank pages skipped",
-    "1 page refused. Scanned in black and white only (scan in greyscale)",
+    DEMO // the demo accepts black-and-white scans; this one lacks the form's second page
+      ? "1 page is waiting for a supervisor. A page of the form is missing"
+      : "1 page refused. Scanned in black and white only (scan in greyscale)",
     "Refused: the file could not be read.",
   ];
   await expect(operator1.getByText(finished)).toBeVisible({ timeout: 180_000 });
@@ -302,10 +304,12 @@ test("a synthetic AOF from upload to signed exports", async ({ browser }) => {
   // Supervisors see the refused page and the refused file, each with its reason.
   const supervisor = await signIn(browser, "supervisor1");
   await supervisor.goto(`${APP}/supervision`);
-  await supervisor.getByRole("button", { name: "Refused pages" }).click();
-  await expect(
-    supervisor.getByText("Scanned in black and white only", { exact: false }),
-  ).toBeVisible();
+  if (!DEMO) {
+    await supervisor.getByRole("button", { name: "Refused pages" }).click();
+    await expect(
+      supervisor.getByText("Scanned in black and white only", { exact: false }),
+    ).toBeVisible();
+  }
   await supervisor.getByRole("button", { name: "Refused uploads" }).click();
   await expect(supervisor.getByText("The file could not be read", { exact: false })).toBeVisible();
 });
