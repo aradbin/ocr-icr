@@ -9,7 +9,7 @@ dependencies = [
     "numpy>=2.5.5,<3",
     "pillow>=13.0.0,<14",
     "pyyaml>=6.0.4,<7",
-    "zxing-cpp>=3.2.0,<4",
+    "zxing-cpp>=3.2.2,<4",
 ]
 
 [project.scripts]
