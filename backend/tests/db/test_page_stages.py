@@ -57,6 +57,7 @@ from ocricr.pipeline.api import (
     load_card_definitions,
 )
 from ocricr.pipeline.card_values import forget_cards, store_cards
+from ocricr.pipeline.cropping import headroom_mm
 from ocricr.pipeline.registration import Registration
 from ocricr.recognition.api import default_recognizers
 from ocricr.worker.runner import Worker, WorkerMetrics
@@ -458,7 +459,8 @@ def test_crops_are_encrypted_located_and_read(env: Env, tenant: TenantId) -> Non
         px = crop.crop_dpi / 25.4
         assert image.size == (
             round((f.region.width + 2 * crop.margin_mm) * px),
-            round((f.region.height + 2 * crop.margin_mm) * px),
+            round((f.region.height + 2 * crop.margin_mm) * px)
+            + round((headroom_mm(f, form.fields) - crop.margin_mm) * px),
         )
     # The scanned pages are blank templates: every photo and signature is absent.
     assert crops["applicant_signature"].recognizer == "presence.ink_ratio"

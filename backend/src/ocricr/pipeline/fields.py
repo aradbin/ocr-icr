@@ -14,7 +14,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -35,7 +35,7 @@ from ocricr.core.schemas.lifecycle import DocumentState
 from ocricr.core.storage import ObjectExistsError, ObjectKey, ObjectStore
 from ocricr.pipeline.card_values import CardStage, store_cards
 from ocricr.pipeline.catalog import CatalogPageNotFoundError, FormCatalog, find_page
-from ocricr.pipeline.cropping import CROP_DPI, FieldCrop, crop_field
+from ocricr.pipeline.cropping import CROP_DPI, FieldCrop, crop_field, headroom_mm
 from ocricr.pipeline.documents import DocumentLifecycle, TransactionalQueue
 from ocricr.pipeline.pages import PageRegistry, PageStatus, PageView, homography_tag
 from ocricr.pipeline.stages import CROP_JOB, review_job
@@ -45,7 +45,7 @@ from ocricr.recognition.api import Candidate, FieldImage, Recognition, Recognize
 log = get_logger(__name__)
 
 COMPONENT: Final = SafeStr("pipeline.cropping")
-COMPONENT_VERSION: Final = SafeStr("1.0.0")
+COMPONENT_VERSION: Final = SafeStr("1.1.0")
 _PRESENCE: Final = frozenset({FieldType.PHOTO, FieldType.SIGNATURE})
 
 
@@ -76,7 +76,8 @@ class FieldCropView:
     crop_dpi: float
     margin_mm: float
     quad: tuple[tuple[float, float], ...]
-    """Crop corners in page pixels, clockwise from top-left."""
+    """Corners of the field's region plus margin in page pixels, clockwise from top-left. The
+    stored picture may show more above it (``cropping.headroom_mm``)."""
     shift_mm: tuple[float, float]
     outside_scan: bool
     recognizer: str | None
@@ -200,7 +201,8 @@ class CropHandler:
             page = registered.get(number)
             if page is None:
                 raise PermanentJobError(SafeStr("page_not_registered"))
-            rows += self._crop_page(ctx, document_id, form_key, page, fields)
+            above = {f.name: headroom_mm(f, form.definition.fields) for f in fields}
+            rows += self._crop_page(ctx, document_id, form_key, page, fields, above)
 
         card_rows: list[dict[str, object]] = []
         if self.cards is not None and self.cards.wanted(form.definition, pages):
@@ -282,6 +284,7 @@ class CropHandler:
         form_key: tuple[str, str],
         page: PageView,
         fields: Sequence[FieldDef],
+        above_mm: Mapping[str, float],
     ) -> list[dict[str, object]]:
         if page.homography is None or page.normalized_key is None or page.form_page is None:
             raise PermanentJobError(SafeStr("page_not_registered"))
@@ -297,8 +300,9 @@ class CropHandler:
         for field in fields:
             dpi = max(CROP_DPI, round(scan_dpi)) if field.type in _PRESENCE else CROP_DPI
             crop = crop_field(
-                original, normalized, template.image, template.dpi, mm_to_px, field.region, dpi
-            )
+                original, normalized, template.image, template.dpi, mm_to_px, field.region, dpi,
+                above_mm=above_mm[field.name],
+            )  # fmt: skip
             key = crop_key(document_id, field.name, alignment_tag(page))
             self._store(ctx, key, crop)
             recognition = self._recognize(field, crop)
