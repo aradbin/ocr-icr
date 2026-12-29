@@ -1,0 +1,11 @@
+# Synthetic values for the card (tools/synthgen): invented people and random digits only.
+reference_date: "2026-01-15"
+presence_rate: 1.0
+fields:
+  name_en: {generator: person_name}
+  name_bn: {generator: bangla, params: {field: name_en}}
+  father_name_bn: {generator: bangla, params: {generator: person_name, gender: male}}
+  mother_name_bn: {generator: bangla, params: {generator: person_name, gender: female}}
+  date_of_birth: {generator: date, params: {min_age_years: 18, max_age_years: 85}}
+  nid_number: {generator: nid_bd, params: {lengths: [13, 17], birth_date: date_of_birth}}
+  address_bn: {generator: bangla, params: {generator: address}}

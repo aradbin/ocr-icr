@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **Proposed.** Approved when the human says so and its pull request is merged. No code before that. |
+| **Status** | **Approved** by the human on 2026-12-29. Work in progress. |
 | **Goal** | An NID card copy scanned with a form arrives with the name in English, the date of birth and the NID number pre-filled, and differences from the form are pointed out. A person confirms every value. |
 | **Data** | Synthetic cards only in the repository and cloud sessions. Real cards only in the controlled environment. |
 | **Place in BUILD_PLAN** | Brings the English part of NID cards forward from Phase 5. The Bangla part stays with Phase 6. BUILD_PLAN §2 is unchanged. |

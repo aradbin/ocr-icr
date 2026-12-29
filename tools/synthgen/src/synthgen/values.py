@@ -239,6 +239,18 @@ def digits(ctx: Context) -> Value:
     return Value(first + rest, first + rest)
 
 
+def nid_bd(ctx: Context) -> Value:
+    """NID number: random digits; 17-digit numbers start with the year of ``birth_date``."""
+    value = digits(ctx)
+    number = str(value.written)
+    if len(number) == 17:
+        birth = ctx.values.get(str(ctx.params["birth_date"]))
+        if birth is None or not isinstance(birth.normalized, str):
+            raise GenerationError("nid_bd refers to a birth date generated later or not at all")
+        number = birth.normalized[:4] + number[:13]
+    return Value(number, number)
+
+
 def mobile_bd(ctx: Context) -> Value:
     operator = _pick(ctx.rng, ("3", "4", "5", "6", "7", "8", "9"))
     number = "01" + operator + "".join(str(int(d)) for d in ctx.rng.integers(0, 10, size=8))
@@ -357,6 +369,7 @@ GENERATORS: dict[str, Callable[[Context], Value]] = {
     "person_name": person_name,
     "choice": choice,
     "digits": digits,
+    "nid_bd": nid_bd,
     "mobile_bd": mobile_bd,
     "amount": amount,
     "email": email,

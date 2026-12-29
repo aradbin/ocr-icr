@@ -1374,6 +1374,7 @@ dependencies = [
     { name = "ocricr" },
     { name = "pillow" },
     { name = "segno" },
+    { name = "zxing-cpp" },
 ]
 
 [package.metadata]
@@ -1382,6 +1383,7 @@ requires-dist = [
     { name = "ocricr", editable = "backend" },
     { name = "pillow", specifier = ">=13.0.0,<14" },
     { name = "segno", specifier = ">=1.6.6,<2" },
+    { name = "zxing-cpp", specifier = ">=3.2.0,<4" },
 ]
 
 [[package]]

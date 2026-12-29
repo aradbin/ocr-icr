@@ -6,6 +6,7 @@ synthgen generate --form forms/demo-aof --count 100 --seed 42 --writers 20 --out
 synthgen sheets --form forms/demo-aof --batch w0a --writers 10 --per-writer 5 --out out/sheets
     [--fields list.yaml instead of --form] [--role customer|officer] [--first-writer 1]
 synthgen specimens --out out/specimens
+synthgen cards --card cards/nid-smart --count 20 --seed 1 --out out/cards [--copy scan|photocopy]
 synthgen simulate --form forms/demo-aof --sheets out/sheets/sheets.json --batch s1 --out out/scans
 """
 
@@ -16,6 +17,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
+from synthgen.cards import generate_cards, load_card
 from synthgen.config import EdgeCaseRates, SheetCaseRates, load_config
 from synthgen.generate import generate_dataset
 from synthgen.scan import PROFILES
@@ -105,6 +107,24 @@ def _sheets(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cards(args: argparse.Namespace) -> int:
+    command = (
+        f"synthgen cards --card {args.card.as_posix()} --count {args.count} --seed {args.seed} "
+        f"--profile {args.profile} --copy {args.copy}"
+    )
+    manifest = generate_cards(
+        load_card(args.card),
+        count=args.count,
+        seed=args.seed,
+        out=args.out,
+        command=command,
+        profile=PROFILES[args.profile],
+        copy=args.copy,
+    )
+    sys.stdout.write(f"wrote {len(manifest.items)} cards to {args.out}\n")
+    return 0
+
+
 def _specimens(args: argparse.Namespace) -> int:
     write_specimens(args.out, (args.photo_width, args.photo_height))
     sys.stdout.write(f"wrote photos.pdf and attachment.pdf to {args.out}\n")
@@ -166,6 +186,14 @@ def build_parser() -> argparse.ArgumentParser:
     sheets.add_argument("--no-edge-cases", action="store_true", help="no deliberate problems")
     sheets.add_argument("--out", type=Path, required=True)
     sheets.set_defaults(handler=_sheets)
+    cards = sub.add_parser("cards", help="synthetic identity cards on scanned pages")
+    cards.add_argument("--card", type=Path, required=True, help="card directory")
+    cards.add_argument("--count", type=int, required=True, help="at least 4")
+    cards.add_argument("--seed", type=int, default=0)
+    cards.add_argument("--profile", choices=sorted(PROFILES), default="typical")
+    cards.add_argument("--copy", choices=["scan", "photocopy"], default="scan")
+    cards.add_argument("--out", type=Path, required=True)
+    cards.set_defaults(handler=_cards)
     specimens = sub.add_parser("specimens", help="printable photo placeholders and attachment")
     specimens.add_argument("--photo-width", type=float, default=PHOTO_MM[0], help="millimetres")
     specimens.add_argument("--photo-height", type=float, default=PHOTO_MM[1], help="millimetres")
