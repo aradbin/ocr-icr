@@ -1,5 +1,5 @@
 """Pair the scans of our own handwriting collection with their instruction sheets
-(``docs/data/handwriting-collection.md`` §8 step 1; ADR 0043).
+(``docs/data/handwriting-collection.md`` §8 step 1; ADR 0044).
 
 A batch is scanned as: sheet, that form's pages, sheet, that form's pages ... The pages go through
 the product's own intake steps: decoding in the sandbox, image checks, QR reading and form
@@ -184,7 +184,7 @@ EXPECTED_MATCH_MIN: Final = 0.25
 EXPECTED_MATCH_LEAD: Final = 0.1
 """Template match needed for a page of the form the sheet names. Lower than the product's 0.4,
 which has to pick among all forms with no hint: filled pages with a dark photo score from 0.34,
-attachments at most 0.19 (ADR 0043)."""
+attachments at most 0.19 (ADR 0044)."""
 
 
 def _expected_page(

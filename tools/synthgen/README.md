@@ -45,7 +45,7 @@ How it works:
 - Ground-truth conventions (what counts as the right answer for each edge case): ADR 0015.
 - Same seed, same output, byte for byte.
 
-## Handwriting collection (ADR 0043)
+## Handwriting collection (ADR 0044)
 
 Tools for `docs/data/handwriting-collection.md`. Collected forms never enter cloud sessions; the commands
 below are safe to rehearse anywhere, because `simulate` stands in for writers and scanner.

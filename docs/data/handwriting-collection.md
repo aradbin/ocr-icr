@@ -271,7 +271,7 @@ The human chose the recommended answers on 2026-12-29.
 - [ ] Controlled environment ready (`data-handling.md` §3) and the synthetic rehearsal passed
       (phase-0 §12 step 14).
 - [ ] Threat model updated with the collection data and paper handling.
-- [x] `synthgen sheets` and the pairing step built and tested on synthetic batches (ADR 0043,
+- [x] `synthgen sheets` and the pairing step built and tested on synthetic batches (ADR 0044,
       `tools/synthgen/README.md`).
 - [ ] Budget for waves 0 and 1 and the wave 0 payment set.
 - [ ] Forms checked as current and registered (§3); forms printed; pens, stamps, placeholders and scanners in place.
