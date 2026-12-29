@@ -1647,6 +1647,7 @@ export interface components {
       label: string;
       label_bn: string | null;
       lease_expires_at: string;
+      proposal: string | boolean | null;
       required: boolean;
       rules: components["schemas"]["RulesOut"];
     };

@@ -7,6 +7,7 @@
     ocricr-admin sessions revoke --tenant ten_... (--user usr_... | --all)
     ocricr-admin audit verify --tenant ten_... [--anchors anchors.jsonl]
     ocricr-admin partitions [--months 12]
+    ocricr-admin proposals --tenant ten_... [--form demo_bank.aof@1.0.0]
     ocricr-admin formdef validate FORM_DIR
     ocricr-admin formdef bundle FORM_DIR --out bundle.json   # upload with POST /api/v1/forms
     ocricr-admin formdef preview FORM_DIR --out preview.html [--scan PAGE=FILE ...]
@@ -16,6 +17,8 @@ Settings come from the ``OCRICR_*`` environment as for the services. ``tenants c
 ``sessions revoke`` ends a person's sessions, or every session of a tenant, at once (a person
 who left, a lost device, an incident); it is audited as ``auth.sessions_revoked`` by
 ``ocricr-admin``.
+``proposals`` reports how often the machine's reading matched the final value and how long people
+took with and without one, per field type and critical field; aggregates only.
 ``roles bootstrap`` works only on a tenant without mappings. Output never contains personal data.
 """
 
@@ -33,7 +36,13 @@ import yaml
 from numpy.typing import NDArray
 from PIL import Image
 
-from ocricr.admin.forms import BundleError, bundle_from_directory, check_bundle
+from ocricr.admin.forms import (
+    BundleError,
+    FormRegistry,
+    RegistryDefinitions,
+    bundle_from_directory,
+    check_bundle,
+)
 from ocricr.admin.roles import BootstrapRefusedError, RoleMappings, bootstrap
 from ocricr.admin.sessions import end_sessions
 from ocricr.admin.tenants import TenantRefusedError, create_tenant, list_tenants
@@ -53,6 +62,7 @@ from ocricr.core.ids import TenantId, UserId
 from ocricr.core.log import configure_logging
 from ocricr.core.permissions import Role
 from ocricr.core.safe import SafeStr
+from ocricr.core.services import build_keys, build_store
 from ocricr.ingestion.api import (
     DEFAULT_LIMITS,
     SNIFF_BYTES,
@@ -61,6 +71,7 @@ from ocricr.ingestion.api import (
     detect_kind,
 )
 from ocricr.pipeline.api import CatalogError, load_catalog_form, render_preview
+from ocricr.review.api import proposal_report, render_proposals
 
 
 def _mapping(text: str) -> tuple[str, Role]:
@@ -182,6 +193,9 @@ def parser() -> argparse.ArgumentParser:
         metavar="PAGE=FILE",
         help="a sample scan of that page (decoded in the sandbox, then registered)",
     )
+    readings = commands.add_parser("proposals", help="how good the machine's readings are")
+    readings.add_argument("--tenant", type=_tenant, required=True)
+    readings.add_argument("--form", metavar="ID@VERSION", help="only this form version")
     parts = commands.add_parser(
         "partitions", help="create the coming monthly partitions of every partitioned table"
     )
@@ -302,6 +316,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _tenants(args, settings)
     if args.area == "sessions":
         return _sessions(args, settings)
+    if args.area == "proposals":
+        engine = make_engine(settings.database, settings.environment)
+        registry = FormRegistry(build_store(settings, build_keys(settings, engine)))
+        try:
+            report = proposal_report(
+                engine, args.tenant, RegistryDefinitions(engine, registry), args.form
+            )
+        finally:
+            engine.dispose()
+        sys.stdout.write(render_proposals(report))
+        return 0
     if args.area == "partitions":
         engine = make_engine(settings.database, settings.environment, migration=True)
         try:

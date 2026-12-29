@@ -15,6 +15,11 @@
   empty sends it to the supervisor exception queue, otherwise it becomes ``verified`` with any
   failed cross-field rules as warnings. "Wrong crop" sends it to the exception queue at once.
 
+- **Proposals.** The machine's reading pre-fills one key task of a field (slot 1), for its holder to
+  confirm or correct. The other blind keyer and the adjudicator never learn of it. Nothing is
+  final without a person's submission. Whether the reading was kept, and whether it matched the
+  final value, is recorded without the value (demo plan item 4).
+
 Values are sealed (``ValueCipher``), and every view of content (crop, adjudication values) and every
 decision is audited in its transaction (ADR 0028).
 """
@@ -55,6 +60,7 @@ from ocricr.core.storage import ObjectStore
 from ocricr.core.tenancy import tenant_scope
 from ocricr.pipeline.api import DocumentLifecycle, FieldCrops, export_job
 from ocricr.review.definitions import Definitions
+from ocricr.review.proposals import PROPOSAL_SLOT, matches, usable
 from ocricr.review.tables import review_actions, review_documents, review_fields, review_tasks
 from ocricr.validation.api import (
     Context,
@@ -113,6 +119,8 @@ class TaskDetail:
     rules: KeyingRules
     keyed: tuple[Keyed, ...]
     """For adjudication: the two blind keys, in slot order. Empty for key tasks."""
+    proposal: str | bool | None = None
+    """The machine's reading, as written, for the holder to check. Only for key slot 1."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,6 +275,7 @@ class ReviewService:
             row = self._held(conn, task_id, user, lock=False)
             definition = self._definition(tenant, conn, row.document_id)
             keyed: tuple[Keyed, ...] = ()
+            proposal = self._shown(conn, tenant, row, definition.field(row.field_name))
             if row.kind == "adjudicate":
                 keyed = tuple(self._keys(conn, tenant, row.document_id, row.field_name, row.round))
                 self.audit.append(
@@ -286,7 +295,33 @@ class ReviewService:
             field,
             keying_rules(field),
             keyed,
+            proposal,
         )
+
+    def _reading(
+        self, conn: Connection, tenant: TenantId, document_id: DocumentId, field: FieldDef
+    ) -> str | bool | None:
+        """The machine's reading of a field, if it can go into the field's input."""
+        candidates = self.crops.candidates(conn, tenant, document_id, field.name)
+        return usable(field, candidates[0].value) if candidates else None
+
+    def _shown(
+        self, conn: Connection, tenant: TenantId, task: Any, field: FieldDef
+    ) -> str | bool | None:
+        """The reading this task's holder sees: only the keyer of slot 1 sees one."""
+        if task.kind != "key" or task.slot != PROPOSAL_SLOT:
+            return None
+        return self._reading(conn, tenant, task.document_id, field)
+
+    def _used(
+        self, conn: Connection, tenant: TenantId, task: Any, field: FieldDef, normalized: Any
+    ) -> str | None:
+        """What the person did with the reading they were shown; None if there was none.
+        ``normalized`` is None for a mark."""
+        shown = self._shown(conn, tenant, task, field)
+        if shown is None:
+            return None
+        return "confirmed" if matches(field, shown, normalized) else "corrected"
 
     def crop(self, tenant: TenantId, user: UserId, task_id: TaskId) -> bytes:
         """The field's crop (PNG), for the task's holder only; audited."""
@@ -364,6 +399,7 @@ class ReviewService:
             definition = self._definition(tenant, conn, task.document_id)
             field = definition.field(task.field_name)
             written, normalized, failed = self._check(field, submission, now.date())
+            used = self._used(conn, tenant, task, field, normalized)
             conn.execute(
                 insert(review_actions).values(
                     tenant_id=tenant,
@@ -383,6 +419,7 @@ class ReviewService:
                     mark=None if submission.mark is None else submission.mark.value,
                     warnings_confirmed=list(failed),
                     duration_ms=submission.duration_ms,
+                    proposal=used,
                     served_at=task.served_at,
                     at=now,
                 )
@@ -400,6 +437,7 @@ class ReviewService:
                     ActorKind.USER,
                     actor=user,
                     targets={"task": task_id, "document": task.document_id},
+                    reason=None if used is None else f"proposal_{used}",
                 ),
             )
             state = self._resolve(conn, tenant, task, user, definition, now)
@@ -600,7 +638,12 @@ class ReviewService:
         now: Any,
     ) -> None:
         context = f"review_fields:{task.document_id}:{task.field_name}"
+        reading = self._reading(conn, tenant, task.document_id, field)
+        right = None
+        if reading is not None:
+            right = "right" if matches(field, reading, normalized) else "wrong"
         values: dict[str, Any] = {
+            "proposal": right,
             "state": FieldState.FINAL.value,
             "produced_by": produced_by,
             "final_mark": mark,
@@ -799,6 +842,7 @@ class ReviewService:
             single = field_row.keys_needed == 1
             if single and submission.mark is not None and field.required:
                 raise ReviewError(409, "correction_not_allowed")  # a supervisor matter now
+            used = self._used(conn, tenant, task, field, normalized)
             conn.execute(
                 insert(review_actions).values(
                     tenant_id=tenant,
@@ -814,6 +858,7 @@ class ReviewService:
                     mark=None if submission.mark is None else submission.mark.value,
                     warnings_confirmed=list(failed),
                     duration_ms=submission.duration_ms,
+                    proposal=used,
                     at=now,
                 )
             )

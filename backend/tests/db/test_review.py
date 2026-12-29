@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import json
 import os
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
@@ -11,8 +13,10 @@ from typing import Any
 import pytest
 from sqlalchemy import Engine, insert, select, text
 
+from ocricr.admin import cli
 from ocricr.core.audit import AuditLog
 from ocricr.core.clock import FakeClock
+from ocricr.core.config import Environment, KeySettings, Settings
 from ocricr.core.crypto import AesKek, DataKeyRing, EncryptedObjectStore, KekRing, ValueCipher
 from ocricr.core.db import tenant_transaction
 from ocricr.core.fsstore import FilesystemObjectStore
@@ -26,7 +30,15 @@ from ocricr.core.storage import ObjectKey
 from ocricr.core.tenancy import tenant_scope
 from ocricr.pipeline.api import REVIEW_JOB, DocumentLifecycle
 from ocricr.pipeline.tables import pipeline_field_crops
-from ocricr.review.api import AGREEMENT, ReviewError, ReviewService, RouteHandler, Submission
+from ocricr.review.api import (
+    AGREEMENT,
+    ReviewError,
+    ReviewService,
+    RouteHandler,
+    Submission,
+    proposal_report,
+    render_proposals,
+)
 from ocricr.review.tables import review_actions, review_documents, review_fields, review_tasks
 from ocricr.validation.api import InputKind, Mark, keying_rules
 
@@ -92,9 +104,18 @@ class Env:
         )
         self.alice, self.bob, self.carol = UserId.new(), UserId.new(), UserId.new()
 
-    def document(self) -> DocumentId:
-        """A document in ``extracted`` with a crop for every field, routed to review."""
+    def document(self, readings: dict[str, str | bool | None] | None = None) -> DocumentId:
+        """A document in ``extracted`` with a crop for every field, routed to review.
+        ``readings``: what the recognizers read, sealed as the crop stage seals it."""
         document_id = DocumentId.new(self.clock)
+        candidates = {
+            name: self.cipher.seal(
+                self.tenant,
+                f"pipeline_field_crops.candidates:{document_id}:{name}",
+                json.dumps([{"value": value, "confidence": 0.9}]).encode(),
+            )
+            for name, value in (readings or {}).items()
+        }
         page = PageId.new(self.clock)
         key = ObjectKey.of("crops", str(document_id), "field.png")
         self.store.put(self.tenant, key, PNG, content_type="image/png")
@@ -119,6 +140,9 @@ class Env:
                         "shift_x_mm": 0.0,
                         "shift_y_mm": 0.0,
                         "outside_scan": False,
+                        "candidates": candidates.get(f.name),
+                        "recognizer": "test.reader" if f.name in candidates else None,
+                        "confidence": 0.9 if f.name in candidates else None,
                         "created_at": self.clock.now(),
                     }
                     for f in FORM.fields
@@ -150,6 +174,20 @@ class Env:
                 self.review.submit(self.tenant, user, task.task_id, submission, kind)
                 done += 1
         return done
+
+    def proposals(self, user: UserId, kind: str = "key", **values: str) -> dict[str, Any]:
+        """Do every task ``user`` can get; returns the proposal each showed."""
+        seen = {}
+
+        def key(field: FieldDef) -> Submission:
+            return Submission(value=values.get(field.name, good(field)), duration_ms=1000)
+
+        while tasks := self.review.next_tasks(self.tenant, user, kind):
+            for task in tasks:
+                detail = self.review.task(self.tenant, user, task.task_id)
+                seen[task.field_name] = detail.proposal
+                self.review.submit(self.tenant, user, task.task_id, key(detail.field), kind)
+        return seen
 
     def state(self, document_id: DocumentId) -> tuple[str, str, str | None]:
         with tenant_scope(self.tenant), tenant_transaction(self.engine) as conn:
@@ -528,3 +566,125 @@ def test_today_is_not_the_future(env: Env) -> None:
     env.key_all(env.alice, today)
     env.key_all(env.bob, today)
     assert env.fields(document_id)["application_date"].warnings == []
+
+
+# ---------------------------------------------------------------- machine readings
+
+READINGS: dict[str, str | bool | None] = {
+    "nid_number": "1990123456789",  # right
+    "date_of_birth": "05031998",  # wrong year
+    "mobile_number": "O17",  # a letter: the input would refuse it
+    "applicant_name": None,  # nothing read
+    "gender": "male",
+}
+
+
+def test_one_key_of_two_sees_the_reading(env: Env, migrated: PgDatabase) -> None:
+    document_id = env.document(READINGS)
+    first = env.proposals(env.alice)
+    second = env.proposals(env.bob, nid_number="1990123456780")
+    assert set(second) == DOUBLE
+    shown = {"nid_number": "1990123456789", "date_of_birth": "05031998", "gender": "male"}
+    for name, value in first.items():
+        seen = [v for v in (value, second.get(name)) if v is not None]
+        assert seen == ([shown[name]] if name in shown else []), name
+    assert env.proposals(env.carol, "adjudicate") == {"nid_number": None}
+    fields = env.fields(document_id)
+    assert {n: f.proposal for n, f in fields.items() if f.proposal} == {
+        "nid_number": "right",
+        "date_of_birth": "wrong",
+        "gender": "right",
+    }
+    # The audit log says of each, without the value, whether the person kept the reading.
+    nid_kept = first["nid_number"] is not None  # else bob, who keyed it wrongly, saw it
+    with migrated.admin.begin() as conn:
+        reasons = conn.execute(
+            text(
+                "SELECT reason, count(*) FROM core_audit_events WHERE tenant_id = :t"
+                " AND event_type = 'review.field_keyed' AND reason IS NOT NULL GROUP BY reason"
+            ),
+            {"t": env.tenant.uuid},
+        ).all()
+    assert {r[0]: r[1] for r in reasons} == {
+        "proposal_confirmed": 1 + nid_kept,
+        "proposal_corrected": 2 - nid_kept,
+    }
+
+
+def test_a_reading_is_never_final_by_itself(env: Env) -> None:
+    document_id = env.document(READINGS)
+    for task in env.review.next_tasks(env.tenant, env.alice, "key"):
+        env.review.task(env.tenant, env.alice, task.task_id)  # looking is not confirming
+    assert env.finals(document_id) == {}
+
+
+def test_an_undo_corrects_the_reading(env: Env) -> None:
+    document_id = env.document({f.name: good(f) for f in FORM.fields})
+    single = None
+    while single is None:
+        for task in env.review.next_tasks(env.tenant, env.alice, "key"):
+            if task.field_name == "gender":
+                single = task
+                break
+            value = Submission(value=good(FORM.field(task.field_name)))
+            env.review.submit(env.tenant, env.alice, task.task_id, value, "key")
+    field = FORM.field(single.field_name)
+    env.review.submit(env.tenant, env.alice, single.task_id, Submission(value=good(field)), "key")
+    assert env.fields(document_id)[field.name].proposal == "right"
+    env.review.correct(env.tenant, env.alice, single.task_id, Submission(value="female"))
+    assert env.fields(document_id)[field.name].proposal == "wrong"
+    with tenant_scope(env.tenant), tenant_transaction(env.engine) as conn:
+        used = conn.execute(
+            select(review_actions.c.proposal)
+            .where(review_actions.c.task_id == single.task_id)
+            .order_by(review_actions.c.id)
+        )
+        assert used.scalars().all() == ["confirmed", "corrected"]
+
+
+def test_the_report_counts_per_type_and_critical_field(env: Env) -> None:
+    document_id = env.document(READINGS)
+    env.proposals(env.alice)
+    env.proposals(env.bob)
+    assert env.state(document_id)[0] == "verified"
+    report = proposal_report(env.engine, env.tenant, Fixed(FORM))
+    by_type = {a.group: a for a in report.by_type}
+    assert sum(a.fields for a in report.by_type) == len(FORM.fields)
+    assert sum(a.read for a in report.by_type) == 3
+    assert (by_type["date"].read, by_type["date"].right) == (1, 0)
+    form = f"{FORM.form_id}@{FORM.version}"
+    critical = {a.group.removeprefix(f"{form} "): (a.read, a.right) for a in report.critical}
+    assert set(critical) == {f.name for f in FORM.fields if f.criticality.value == "critical"}
+    assert (critical["nid_number"], critical["date_of_birth"]) == ((1, 1), (1, 0))
+    assert sum(h.keys for h in report.handling if h.shown) == 3
+    assert sum(h.keys for h in report.handling) == len(FORM.fields) + len(DOUBLE)
+    assert {h.median_ms for h in report.handling} == {1000}
+    page = render_proposals(report)
+    assert "| date | 4 | 1 | 0 | 0.0% (0.0% to 79.3%) |" in page
+    assert "1990" not in page  # no values
+    other = proposal_report(env.engine, env.tenant, Fixed(FORM), "other@1.0.0")
+    assert (other.by_type, other.handling) == ((), ())
+
+
+def test_the_report_command(
+    env: Env,
+    migrated: PgDatabase,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    kek = tmp_path / "kek"
+    kek.write_bytes(base64.b64encode(os.urandom(32)))
+    kek.chmod(0o600)
+    settings = Settings(
+        environment=Environment.TEST, database=migrated.settings, keys=KeySettings(kek_file=kek)
+    )
+    monkeypatch.setattr(cli, "load_settings", lambda: settings)
+    monkeypatch.setattr(cli, "configure_logging", lambda **_: None)
+    env.document(READINGS)
+    env.proposals(env.alice)
+    # This tenant's registry does not hold the form: its fields are counted, not dropped.
+    assert cli.main(["proposals", "--tenant", str(env.tenant)]) == 0
+    out = capsys.readouterr().out
+    assert "| unknown | " in out
+    assert "| radio_group | the machine's reading | 1 | 1.0 s | 1.0 s |" in out

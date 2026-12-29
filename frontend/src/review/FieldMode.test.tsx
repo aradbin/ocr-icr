@@ -30,6 +30,7 @@ function detail(id: string, over: Partial<Detail> = {}): Detail {
       options: [],
     },
     keyed: [],
+    proposal: null,
     ...over,
   };
 }
@@ -115,6 +116,55 @@ describe("field mode", () => {
     expect(body.mark).toBeNull();
     expect(typeof body.duration_ms).toBe("number");
     expect(await screen.findByLabelText("Father's name")).toBeTruthy();
+  });
+
+  test("a machine reading is marked, and Enter confirms it", async () => {
+    const date = { pattern: "^[0-9/.\\- ]*$", max_length: 10, uppercase: false, options: [] };
+    const api = backend(
+      [
+        detail("tsk_1", {
+          label: "Date of birth",
+          rules: { kind: "date", ...date },
+          proposal: "05031990",
+        }),
+        detail("tsk_2"),
+      ],
+      () => OK,
+    );
+    show(api);
+    const input = await screen.findByLabelText<HTMLInputElement>("Date of birth");
+    expect(input.value).toBe("05/03/1990");
+    expect(screen.getByRole("note").textContent).toContain("Read by machine");
+    expect(posts(api)).toHaveLength(0); // nothing is sent before a person confirms
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(posts(api)).toHaveLength(1));
+    expect(bodyOf(posts(api)[0]).value).toBe("05/03/1990");
+    expect((await screen.findByLabelText<HTMLInputElement>("Applicant name")).value).toBe("");
+    expect(screen.queryByRole("note")).toBeNull(); // no reading: an empty input, no notice
+  });
+
+  test("typing replaces a wrong machine reading", async () => {
+    const api = backend([detail("tsk_1", { proposal: "RAHLM" })], () => OK);
+    show(api);
+    await screen.findByLabelText("Applicant name");
+    await userEvent.keyboard("rahim{Enter}");
+    await waitFor(() => expect(posts(api)).toHaveLength(1));
+    expect(bodyOf(posts(api)[0]).value).toBe("RAHIM");
+  });
+
+  test("a ticked box read by machine is confirmed or changed by key", async () => {
+    const rules = { kind: "flag", pattern: null, max_length: null, uppercase: false, options: [] };
+    const api = backend(
+      [detail("tsk_1", { label: "Declaration", rules: rules as Detail["rules"], proposal: false })],
+      () => OK,
+    );
+    show(api);
+    expect(
+      (await screen.findByRole<HTMLInputElement>("radio", { name: /Not ticked/ })).checked,
+    ).toBe(true);
+    await userEvent.keyboard("y{Enter}");
+    await waitFor(() => expect(posts(api)).toHaveLength(1));
+    expect(bodyOf(posts(api)[0]).value).toBe(true);
   });
 
   test("validator warnings are shown, and Enter again confirms them", async () => {
