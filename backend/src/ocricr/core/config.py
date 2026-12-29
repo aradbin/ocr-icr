@@ -22,6 +22,11 @@ _ALLOWED_HOST: Final = re.compile(
 )
 """A DNS name in lower case, optionally with a port (``cbs.bank.local:8443``)."""
 
+_MODEL_REFERENCE: Final = (
+    r"^[a-z][a-z0-9_]*(?:[.\-][a-z0-9_]+)*@(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$"
+)
+"""``<model id>@<version>``; safe as two path components."""
+
 
 class Environment(StrEnum):
     DEV = "dev"
@@ -125,6 +130,36 @@ class PipelineSettings(BaseModel):
     """With ``forms_source = "directory"``: every ``*/form.yaml`` below, for all tenants."""
     forms_refresh_seconds: float = Field(default=30.0, ge=1.0, le=3600.0)
     """How soon workers see a newly published or retired form."""
+
+
+class MlSettings(BaseModel):
+    """Reading models (ADR 0044). All unset: no text is read by machine and people key every field.
+    Once set, a model that fails any check stops the worker from starting."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    models_dir: Path | None = None
+    """Signed models: ``<models_dir>/<model id>/<version>/``. Mounted read-only."""
+    trusted_key_files: tuple[Path, ...] = ()
+    """Ed25519 public keys (PEM) that model signatures are checked against. Keep them outside
+    ``models_dir``: whoever can replace a model must not be able to replace the key."""
+    text_model: str | None = Field(default=None, pattern=_MODEL_REFERENCE)
+    """The model that reads text fields: ``<model id>@<version>``."""
+    threads: int = Field(default=2, ge=1, le=64)
+    """CPU threads per worker for one model run."""
+
+    @model_validator(mode="after")
+    def _complete(self) -> Self:
+        parts = (self.models_dir is not None, bool(self.trusted_key_files), bool(self.text_model))
+        if any(parts) and not all(parts):
+            raise ValueError("set ml.models_dir, ml.trusted_key_files and ml.text_model together")
+        if self.models_dir is not None:
+            root = self.models_dir
+            if not root.is_absolute():
+                raise ValueError("ml.models_dir must be an absolute path")
+            if any(k.is_relative_to(root) for k in self.trusted_key_files):
+                raise ValueError("ml.trusted_key_files must be outside ml.models_dir")
+        return self
 
 
 class ExportSettings(BaseModel):
@@ -268,6 +303,7 @@ class Settings(BaseSettings):
     worker: WorkerSettings = WorkerSettings()
     ingestion: IngestionSettings = IngestionSettings()
     pipeline: PipelineSettings = PipelineSettings()
+    ml: MlSettings = MlSettings()
     export: ExportSettings = ExportSettings()
     api: ApiSettings = ApiSettings()
     oidc: OidcSettings | None = None

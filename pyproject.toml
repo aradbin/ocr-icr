@@ -13,6 +13,7 @@ dev = [
   "perfbench",
   "labeling",
   "anonymize",
+  "modelkit",
   "ruff>=0.17.6,<0.18",
   "mypy>=2.4.1,<2.5",
   "pytest>=9.2.0,<10",
@@ -31,7 +32,7 @@ package = false
 required-version = ">=0.11.32"
 
 [tool.uv.workspace]
-members = ["backend", "tools/synthgen", "tools/evalharness", "tools/perfbench", "tools/labeling", "tools/anonymize"]
+members = ["backend", "tools/synthgen", "tools/evalharness", "tools/perfbench", "tools/labeling", "tools/anonymize", "tools/modelkit"]
 
 [tool.uv.sources]
 ocricr = { workspace = true }
@@ -40,12 +41,13 @@ evalharness = { workspace = true }
 perfbench = { workspace = true }
 labeling = { workspace = true }
 anonymize = { workspace = true }
+modelkit = { workspace = true }
 
 # ---------------------------------------------------------------- ruff
 [tool.ruff]
 line-length = 100
 target-version = "py313"
-src = ["backend/src", "backend/tests", "backend/migrations", "tools/fuzz", "tools/ci", "tools/synthgen/src", "tools/synthgen/tests", "tools/evalharness/src", "tools/evalharness/tests", "tools/perfbench/src", "tools/perfbench/tests", "tools/labeling/src", "tools/labeling/tests", "tools/anonymize/src", "tools/anonymize/tests"]
+src = ["backend/src", "backend/tests", "backend/migrations", "tools/fuzz", "tools/ci", "tools/synthgen/src", "tools/synthgen/tests", "tools/evalharness/src", "tools/evalharness/tests", "tools/perfbench/src", "tools/perfbench/tests", "tools/labeling/src", "tools/labeling/tests", "tools/anonymize/src", "tools/anonymize/tests", "tools/modelkit/src", "tools/modelkit/tests"]
 
 [tool.ruff.lint]
 select = [
@@ -72,8 +74,8 @@ select = [
 [tool.mypy]
 strict = true
 python_version = "3.13"
-mypy_path = ["backend/src", "backend/migrations", "tools/ci", "tools/synthgen/src", "tools/evalharness/src", "tools/perfbench/src", "tools/labeling/src", "tools/anonymize/src"]
-files = ["backend/src", "backend/tests", "backend/migrations", "tools/fuzz", "tools/ci", "tools/synthgen/src", "tools/synthgen/tests", "tools/evalharness/src", "tools/evalharness/tests", "tools/perfbench/src", "tools/perfbench/tests", "tools/labeling/src", "tools/labeling/tests", "tools/anonymize/src", "tools/anonymize/tests"]
+mypy_path = ["backend/src", "backend/migrations", "tools/ci", "tools/synthgen/src", "tools/evalharness/src", "tools/perfbench/src", "tools/labeling/src", "tools/anonymize/src", "tools/modelkit/src"]
+files = ["backend/src", "backend/tests", "backend/migrations", "tools/fuzz", "tools/ci", "tools/synthgen/src", "tools/synthgen/tests", "tools/evalharness/src", "tools/evalharness/tests", "tools/perfbench/src", "tools/perfbench/tests", "tools/labeling/src", "tools/labeling/tests", "tools/anonymize/src", "tools/anonymize/tests", "tools/modelkit/src", "tools/modelkit/tests"]
 explicit_package_bases = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
@@ -88,6 +90,11 @@ module = ["pypdfium2", "pypdfium2.*", "atheris", "atheris.*"]
 ignore_missing_imports = true  # no type information published; wrapped in ocricr.ingestion
 
 [[tool.mypy.overrides]]
+module = ["onnxruntime", "onnxruntime.*"]
+ignore_missing_imports = true  # no type information published; wrapped in ocricr.ml.inference
+follow_imports = "skip"
+
+[[tool.mypy.overrides]]
 module = ["uniseg.*"]
 ignore_missing_imports = true  # no type information published; wrapped in evalharness.textmetrics
 
@@ -98,7 +105,7 @@ warn_required_dynamic_aliases = true
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
-testpaths = ["backend/tests", "tools/ci/tests", "tools/synthgen/tests", "tools/evalharness/tests", "tools/perfbench/tests", "tools/labeling/tests", "tools/anonymize/tests"]
+testpaths = ["backend/tests", "tools/ci/tests", "tools/synthgen/tests", "tools/evalharness/tests", "tools/perfbench/tests", "tools/labeling/tests", "tools/anonymize/tests", "tools/modelkit/tests"]
 pythonpath = ["tools/ci"]
 addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
 filterwarnings = ["error"]
@@ -106,7 +113,7 @@ xfail_strict = true
 
 [tool.coverage.run]
 branch = true
-source = ["ocricr", "tools/ci", "synthgen", "evalharness", "perfbench", "labeling", "anonymize"]
+source = ["ocricr", "tools/ci", "synthgen", "evalharness", "perfbench", "labeling", "anonymize", "modelkit"]
 omit = ["tools/ci/tests/*"]
 
 [tool.coverage.report]

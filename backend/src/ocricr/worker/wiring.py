@@ -36,6 +36,7 @@ from ocricr.ingestion.api import (
     SandboxDecoder,
     SocketDecoder,
 )
+from ocricr.ml.api import TrustedKeys, load_model
 from ocricr.pipeline.api import (
     AssembleHandler,
     CropHandler,
@@ -49,7 +50,7 @@ from ocricr.pipeline.api import (
     RegisterHandler,
     RegistryFormCatalog,
 )
-from ocricr.recognition.api import Recognizers, default_recognizers
+from ocricr.recognition.api import PpOcrReader, Recognizers, default_recognizers
 from ocricr.review.api import CatalogDefinitions, RouteHandler
 
 
@@ -88,6 +89,16 @@ def build_scanner(settings: Settings) -> MalwareScanner:
     return ClamdScanner(ingestion.clamd_socket, timeout=ingestion.clamd_timeout_seconds)
 
 
+def build_recognizers(settings: Settings) -> Recognizers:
+    """This release's recognizers, with the configured text model if there is one (ADR 0044).
+    A model that fails any check raises ``ModelError``: the worker doesn't start without it."""
+    ml = settings.ml
+    if ml.models_dir is None or ml.text_model is None:
+        return default_recognizers()
+    model = load_model(ml.models_dir, ml.text_model, TrustedKeys.from_files(ml.trusted_key_files))
+    return default_recognizers(PpOcrReader.load(model, ml.threads))
+
+
 def build_services(settings: Settings, engine: Engine, clock: Clock) -> Services:
     keys = build_keys(settings, engine)
     store = build_store(settings, keys)
@@ -113,7 +124,7 @@ def build_services(settings: Settings, engine: Engine, clock: Clock) -> Services
         build_scanner(settings),
         catalog,
         cipher,
-        default_recognizers(),
+        build_recognizers(settings),
         build_exporters(settings, clock),
     )
 

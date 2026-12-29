@@ -73,6 +73,7 @@ uv run perfbench run --out perf.json   # benchmarks; CI compares base vs change 
 make fmt       # auto-format and auto-fix lint
 uv run synthgen generate --form forms/demo-aof --count 20 --seed 1 --out out/synth  # synthetic data
 uv run evalharness run --dataset out/synth/manifest.json --predictions <dir> --forms forms --out out/report
+uv run modelkit fetch|keygen|sign|verify ...   # package and sign a reading model (ADR 0044, tools/modelkit/README.md)
 uv run labeling export|serve|agreement|build ...   # golden-set labeling (ADR 0007, docs/data/labeling-guide.md)
 make migrate   # Alembic upgrade as the migration role (OCRICR_DATABASE__* settings)
 uv run python -m ocricr.worker   # worker loop; Prometheus metrics on 127.0.0.1:9464 (ADR 0034)
@@ -140,7 +141,8 @@ Kernel conventions (ADR 0012):
   `ApiError(status, "constant_code")`, never echo input, and query through
   `ocricr.api.db.transaction` (tenant-scoped, short statement timeout). Sensitive actions also call
   `api.auth.require_recent_auth` (ADR 0026). Lists use `page_params` cursor pagination. New
-  recognizers pass `backend/tests/recognition/` (ADR 0036).
+  recognizers pass `backend/tests/recognition/` (ADR 0036). Models are opened only with
+  `ml.api.load_model`; keep onnxruntime below 1.29 (telemetry, ADR 0044).
 - Machine clients authenticate with API client bearer tokens (ADR 0038). They upload, and pull
   results (`export.pull`) only while a pull destination approved through maker-checker names them
   (ADR 0032); no role ever holds `export.pull`. Upload

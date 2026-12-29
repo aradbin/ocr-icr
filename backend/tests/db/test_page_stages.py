@@ -385,9 +385,10 @@ def test_crops_are_encrypted_located_and_read(env: Env, tenant: TenantId) -> Non
         )
         nid = FieldCrops(env.cipher).candidates(conn, tenant, document_id, "nid_number")
         stored = conn.execute(
-            text("SELECT candidates FROM pipeline_field_crops WHERE field_name = 'gender'")
+            text("SELECT candidates FROM pipeline_field_crops WHERE field_name = 'father_name'")
         ).scalar_one()
-    assert stored is None  # no recognizer reads radio groups yet
+    assert stored is None  # no text model is installed
+    assert crops["gender"].recognizer == "marks.ink_ratio"
     for f in form.fields:
         crop = crops[f.name]
         assert crop.crop_key == crop_key(document_id, f.name)

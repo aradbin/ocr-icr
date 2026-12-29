@@ -49,7 +49,7 @@ runtime_roots = ["ocricr"]
 # SPDX license exceptions accepted after "WITH" when the base license is allowed.
 allowed_exceptions = ["LLVM-exception"]
 # Workspace packages (our own code) are not checked.
-ignore = ["ocricr", "ocr-icr-workspace", "synthgen", "evalharness", "perfbench", "labeling", "anonymize"]
+ignore = ["ocricr", "ocr-icr-workspace", "synthgen", "evalharness", "perfbench", "labeling", "anonymize", "modelkit"]
 
 # Per-package decisions.
 #   license:   SPDX expression to use when package metadata is missing or ambiguous
@@ -78,3 +78,10 @@ scope = "dev"
 license = "(Apache-2.0 OR BSD-3-Clause) AND BSL-1.0 AND Unicode-3.0 AND LicenseRef-AGG-2.3"
 note = "Metadata says 'BSD-3-Clause, Apache-2.0, dependency licenses'; bundled licenses from the wheel's BUILD_LICENSES, approved in ADR 0019 (checked 2026-11-26)."
 scope = "runtime"
+
+[packages.onnxruntime]
+license = "MIT AND MPL-2.0"
+note = "Metadata says MIT; the binary contains unmodified Eigen (MPL-2.0), see ThirdPartyNotices.txt (checked 2026-12-29, 1.28.0)."
+status = "pending"
+scope = "runtime"
+reference = "ADR 0044"

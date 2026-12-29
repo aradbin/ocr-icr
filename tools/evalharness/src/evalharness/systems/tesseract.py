@@ -28,14 +28,13 @@ import time
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
-from itertools import pairwise
 from pathlib import Path
 
 from PIL import Image, ImageOps
 
 from evalharness.imaging import PageView, field_crop, ink_ratio, match_pages, page_view
 from evalharness.normalize import normalize
-from ocricr.core.schemas.dataset import DatasetManifest
+from evalharness.systems.common import extracted_result, write_all
 from ocricr.core.schemas.formdef import (
     Charset,
     CheckboxSpec,
@@ -45,7 +44,7 @@ from ocricr.core.schemas.formdef import (
     PresenceSpec,
     RadioGroupSpec,
 )
-from ocricr.core.schemas.lifecycle import DocumentState, FieldState
+from ocricr.core.schemas.lifecycle import FieldState
 from ocricr.core.schemas.result import (
     ComponentRef,
     DocumentResult,
@@ -53,7 +52,6 @@ from ocricr.core.schemas.result import (
     FieldValue,
     RoutingDecision,
     StageRun,
-    StateChange,
     ValueCandidate,
 )
 
@@ -203,26 +201,7 @@ def predict_document(
             finished_at=started + timedelta(seconds=t2 - t0),
         ),
     )
-    chain = [
-        None,
-        DocumentState.RECEIVED,
-        DocumentState.PREPROCESSED,
-        DocumentState.CLASSIFIED,
-        DocumentState.EXTRACTED,
-    ]
-    return DocumentResult(
-        schema_version=truth_like.schema_version,
-        document_id=truth_like.document_id,
-        tenant_id=truth_like.tenant_id,
-        state=DocumentState.EXTRACTED,
-        history=tuple(
-            StateChange(from_state=a, to_state=b, at=started)
-            for a, b in pairwise(chain)
-            if b is not None
-        ),
-        fields=fields,
-        stages=stages,
-    )
+    return extracted_result(truth_like, fields, stages, started)
 
 
 def write_predictions(
@@ -232,16 +211,9 @@ def write_predictions(
     out: Path,
     limit: int | None = None,
 ) -> int:
-    manifest = DatasetManifest.model_validate_json(manifest_path.read_text(encoding="utf-8"))
-    out.mkdir(parents=True, exist_ok=True)
-    count = 0
-    for item in manifest.items[:limit]:
-        key = f"{item.form_id}@{item.form_version}"
-        truth = DocumentResult.model_validate_json(
-            (manifest_path.parent / item.ground_truth.path).read_text(encoding="utf-8")
-        )
-        pages = [Image.open(manifest_path.parent / p.path) for p in item.pages]
-        result = predict_document(forms[key], form_dirs[key], pages, truth)
-        (out / f"{item.item_id}.json").write_text(result.model_dump_json(indent=2), "utf-8")
-        count += 1
-    return count
+    return write_all(
+        manifest_path,
+        out,
+        lambda key, pages, truth: predict_document(forms[key], form_dirs[key], pages, truth),
+        limit,
+    )

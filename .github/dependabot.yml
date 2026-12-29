@@ -7,6 +7,10 @@ updates:
     groups:
       python-dev-tools:
         dependency-type: development
+    ignore:
+      # 1.29 and later contain Microsoft's telemetry client on Linux, on by default (ADR 0044).
+      - dependency-name: onnxruntime
+        versions: [">=1.29"]
     open-pull-requests-limit: 5
   - package-ecosystem: npm # pnpm lockfile (ADR 0031)
     directory: /frontend
