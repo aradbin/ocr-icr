@@ -58,7 +58,7 @@ def clean_png(image: Image.Image, dpi: int) -> bytes:
     """Re-encode pixels only: no EXIF, XMP, ICC, text chunks or file names survive."""
     pixels = Image.frombytes(image.mode, image.size, image.tobytes())
     buffer = io.BytesIO()
-    pixels.save(buffer, format="PNG", dpi=(dpi, dpi))
+    pixels.save(buffer, format="PNG", dpi=(dpi, dpi), compress_level=1)  # fast: noise won't shrink
     return buffer.getvalue()
 
 

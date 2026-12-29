@@ -2,6 +2,7 @@
 ground truth that matches the generator's truth."""
 
 import json
+import shutil
 import threading
 import urllib.error
 import urllib.request
@@ -334,8 +335,8 @@ def test_cli_export_rejects_names_as_ids(synthetic: Path, tmp_path: Path) -> Non
     )  # nothing labeled yet
 
 
-@pytest.fixture
-def collected(synthetic: Path, tmp_path: Path) -> Path:
+@pytest.fixture(scope="module")
+def collected_bundle(synthetic: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The synthetic forms as if from our own collection. The sheets asked for the truth, except
     that every sheet's occupation differs from what was written."""
     truth = truth_values(synthetic)
@@ -350,7 +351,7 @@ def collected(synthetic: Path, tmp_path: Path) -> Path:
     }
     path = synthetic.parent / "collected.json"
     path.write_text(json.dumps(sheets), "utf-8")
-    out = tmp_path / "collected"
+    out = tmp_path_factory.mktemp("collected") / "bundle"
     try:
         export_bundle(
             synthetic, load_form_dirs(REPO_ROOT / "forms"), ANNOTATORS, out, double_rate=0.5, seed=3
@@ -358,6 +359,12 @@ def collected(synthetic: Path, tmp_path: Path) -> Path:
     finally:
         path.unlink()
     return out
+
+
+@pytest.fixture
+def collected(collected_bundle: Path, tmp_path: Path) -> Path:
+    """A copy, because the tests write labels into it."""
+    return shutil.copytree(collected_bundle, tmp_path / "collected")
 
 
 def test_only_the_first_annotator_sees_the_sheet_value(collected: Path) -> None:

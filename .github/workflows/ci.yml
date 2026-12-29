@@ -19,7 +19,7 @@ jobs:
   python:
     name: Python (lint, types, boundaries, tests)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25 # 10 to 13 minutes on master, depending on the runner
     services:
       postgres:
         image: postgres:18

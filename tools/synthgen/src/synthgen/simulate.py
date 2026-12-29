@@ -175,7 +175,7 @@ def write_batch(
             format="TIFF",
             save_all=True,
             append_images=rest,
-            compression="tiff_deflate",
+            compression="tiff_lzw",
             dpi=(dpi, dpi),
         )
         files.append(name)

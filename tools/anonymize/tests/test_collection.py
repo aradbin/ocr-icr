@@ -63,7 +63,7 @@ def scans() -> tuple[dict[str, Sheet], list[BundlePage]]:
     pages: list[BundlePage] = []
     for sheet, attachments in zip(sheets, (0.0, 1.0), strict=True):
         part, _ = simulate_bundle(
-            DEMO, [sheet], seed=1, profile=PROFILES["clean"], dpi=200, attachment_rate=attachments
+            DEMO, [sheet], seed=1, profile=PROFILES["none"], dpi=200, attachment_rate=attachments
         )
         pages += part
     return {s.sheet_id: s for s in sheets}, pages
