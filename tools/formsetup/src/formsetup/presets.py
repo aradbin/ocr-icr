@@ -11,7 +11,7 @@ import yaml
 from pydantic import Field
 
 from ocricr.core.schemas.common import Slug, StrictModel
-from ocricr.core.schemas.formdef import Charset, PiiClass, PluginRef
+from ocricr.core.schemas.formdef import Charset, PiiClass, PluginRef, Script
 
 type Kind = Literal["char_boxes", "text_line", "checkbox", "radio", "date", "signature", "photo"]
 KINDS: tuple[str, ...] = (
@@ -30,6 +30,8 @@ class Preset(StrictModel):
     match: tuple[str, ...] = ()
     """Empty: the default for its kinds."""
     charset: Charset | None = None
+    script: Script = Script.LATIN
+    """For written fields; only ``latin`` ones are read automatically."""
     critical: bool = False
     pii: PiiClass
     normalizers: tuple[PluginRef, ...] = ()

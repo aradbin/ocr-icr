@@ -37,6 +37,7 @@ from ocricr.core.schemas.formdef import (
     DateSpec,
     FormDefinition,
     RadioGroupSpec,
+    Script,
     VerificationMode,
     load_form_definition,
 )
@@ -303,6 +304,10 @@ def test_presets_propose_rules_from_the_label() -> None:
     assert presets.propose("text_line", "Name of nominee") == "nominee"
     assert presets.propose("date", "Date of birth") == "date_of_birth"
     assert presets.propose("date", "Date") == "date"
+    assert presets.propose("text_line", "NID/Passport/Birth Cert.") == "identity_number"
+    assert presets.propose("text_line", "Passport no.") == "government_id"
+    assert presets.propose("char_boxes", "Sector code") == "code"
+    assert presets.propose("char_boxes", "If yes, no. of leaves") == "number"
     assert presets.propose("text_line", "Something else") == "text"
     assert presets.exclusive(["Yes", "No"])
     assert not presets.exclusive(["Yes", "Yes"])
@@ -320,6 +325,7 @@ def test_nothing_drafted_is_ever_accepted_automatically(
             "date_of_birth",
             "nominee_date",
             "nid",
+            "identity_number",
             "mobile",
             "nominee_share",
             "nominee",
@@ -352,6 +358,19 @@ def test_corrections_in_the_sheet_reach_the_form(
     assert (nid.required, nid.group) == (True, "applicant")
     assert nid.verification is VerificationMode.DOUBLE_REVIEW
     assert load_catalog_form(tmp_path / "form.yaml").pages[0].has_qr
+
+
+def test_a_bangla_field_is_left_to_a_person(tmp_path: Path, demo_pages: list[BlankPage]) -> None:
+    _draft(tmp_path, demo_pages[:1])
+
+    def correct(rows: list[dict[str, str]]) -> None:
+        line = next(r for r in rows if r["keep"] == "yes" and r["kind"] == "text_line")
+        line.update(name="name_bn", label="Name", preset="bangla_text")
+
+    _edit(tmp_path, correct)
+    form = build(tmp_path, load_presets())
+    assert form.field("name_bn").script is Script.BENGALI  # the recognizer reads latin only
+    assert all(f.script is not Script.BENGALI for f in form.fields if f.name != "name_bn")
 
 
 def test_uneven_boxes_keep_their_positions(tmp_path: Path) -> None:

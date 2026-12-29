@@ -99,11 +99,16 @@ Six sample forms are already waiting after an install. `samples/blank-form.pdf` 
 | Command | What it does |
 |---|---|
 | `sudo ./demo.sh stop`, `start` | Stops and starts; keeps all data. After a server restart it comes back by itself. |
-| `sudo ./demo.sh reset` | Deletes every form and result and loads the samples again. The password and certificate stay. |
+| `sudo ./demo.sh add-form FILE` | Adds another form, so that its scans are recognised. Keeps all data. |
+| `sudo ./demo.sh reset` | Deletes every form and result, also added forms, and loads the samples again. The password and certificate stay. |
 | `sudo ./demo.sh wipe` | Deletes the demo, its data, its keys and its images. This folder and Docker stay. |
 
 `reset` and `wipe` ask first; `--yes` skips the question. Run `wipe` after a demo on someone else's server, then
 delete the folder.
+
+**Adding a form:** set it up with `docs/form-setup-guide.md`, copy the file that `formdef bundle` made to the
+server, and run `add-form` with it. Print the blank form, fill it in with invented details, scan it in greyscale or
+colour at 300 DPI, and upload it. A bank's form never goes into the repository or the bundle.
 
 ## If something goes wrong
 

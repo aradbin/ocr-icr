@@ -43,6 +43,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 FORM_DIR = ROOT / "forms" / "demo-aof"
+DEMO_FORM_ID = "demo_bank.aof_individual"
 LOGIN_FORM = re.compile(r'<form[^>]*\bid="kc-form-login"[^>]*\baction="([^"]+)"', re.S)
 
 
@@ -202,7 +203,8 @@ def create_file_drops(maker: Browser, checker: Browser, folder: str, form_id: st
     """JSON and CSV file drops for the finished forms, through maker-checker."""
     existing = {d["name"] for d in maker.api("GET", "/api/v1/export-destinations")}
     csv = {"form_id": form_id, "csv_dialect": "excel"}  # every field, one row per form
-    for name, kind, extra in (("Results JSON", "json", {}), ("Results CSV", "csv", csv)):
+    csv_name = "Results CSV" if form_id == DEMO_FORM_ID else f"Results CSV {form_id}"
+    for name, kind, extra in (("Results JSON", "json", {}), (csv_name, "csv", csv)):
         if name in existing:
             continue
         payload = {

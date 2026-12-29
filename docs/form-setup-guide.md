@@ -37,6 +37,7 @@ field name.
 | Make tick boxes one question ("tick one") | give the rows the same `name`, `kind` = `radio`, the same `preset`; `label` is each option |
 | Keep tick boxes separate ("tick all that apply") | leave them as `checkbox` |
 | Turn a box into a signature, photo or date | `kind`, and a `preset` for that kind |
+| Mark a field people fill in Bangla | `preset` = `bangla_text`; a person types it, automatic reading skips it |
 | Change the rules of a field | `preset`, a name from `tools/formsetup/src/formsetup/presets.yaml` |
 | Mark a field that must be filled | `required` = `yes` |
 | Review fields together | the same `group`, e.g. `nominee` |
@@ -81,11 +82,15 @@ uv run ocricr-admin formdef preview ~/forms/abc-aof --out check.html --scan 1=sc
 uv run ocricr-admin formdef bundle ~/forms/abc-aof --out abc-aof.json
 ```
 
+On a demo server, `sudo ./demo.sh add-form abc-aof.json` does both (`deploy/demo/README.md`).
+
 **7. Record the time** in the table below.
 
 ## What the tool does not find
 
 - Boxes marked only by short ticks on a baseline, and tick boxes filled with solid grey.
+- Boxes with rounded corners: the end boxes are missed or the row falls apart. Correct `x`, `width` and `boxes`.
+- Tick boxes smaller than about 2.5 mm. They are listed with `keep` = `no`.
 - Fields inside a box that also holds its label. They are listed with `keep` = `no`; switch them on and shrink the
   region to the empty part.
 - Tables of handwriting without lines, and places with no printed box or line at all.
@@ -100,6 +105,7 @@ measured yet**: the first engineer to set up a form fills it in.
 | Date | Form | Pages | Fillable places found | Wrongly proposed | Rows corrected | Tool | Person |
 |---|---|---|---|---|---|---|---|
 | 2026-12-29 | Mutual Trust Bank term deposit form (public blank), not used while building the tool | 4 | 90 of 90 | 3 | 31 | 18 s | not measured |
+| 2026-12-29 | Prime Bank Hasanah personal account opening form (blank from the project owner), not used while building the tool, but the bank's savings form was | 8 | 186 of 201; 11 more were listed but switched off | 13 | 191, of which 74 only the name or label | 21 s | not measured: corrected by Claude, not an engineer |
 
 The same bank's individual account form (6 pages, 22 s) and a Prime Bank savings form (2 pages, 11 s) were used to
 build the tool, so they say nothing about how well it does on a new form. On its first run on the Prime Bank form the
