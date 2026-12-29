@@ -1,7 +1,8 @@
 # 0042. Become market-ready on our own data, without a pilot bank
 
 - **Status:** Accepted in principle by the human on 2026-11-30 (direction and decisions 1–4 below).
-  The protocol, consent form and procedure amendment it introduces are drafts for review.
+  The protocol and procedure amendment it introduces were approved on 2026-12-29. The consent form
+  still needs legal review.
 - **Date:** 2026-11-30, revised 2026-12-29
 - **Deciders:** human approver; agent
 - **Related:** BUILD_PLAN v3 (§0.2, §2.6, §5.3, §6.1, §7, §11); `docs/plans/phase-0.md` §12;
@@ -127,7 +128,7 @@ Phase 6 into 3a.
 - Open question 8 (where training runs) gets a usable answer for collected data: our own lab can
   train on it, and models trained on it may ship, within the consent. Bank data later still follows
   the procedure's §7.
-- New tooling, built only after the revised phase steps are approved: an instruction-sheet generator
+- New tooling, built under the revised phase steps (approved 2026-12-29): an instruction-sheet generator
   in `synthgen`, and pairing of scanned forms with their sheets.
 - Costs: volunteer payments, printing, a few scanners, the reference server, hired operators, an engineer
   to run the controlled environment (AI coding agents never see collected data), a **GPU training

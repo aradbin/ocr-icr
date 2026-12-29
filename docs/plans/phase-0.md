@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **Approved** by the human on 2026-11-24. **Phase 0a complete** (all 13 steps, PRs #1–#15). **Phase 0b redefined on 2026-11-30** (BUILD_PLAN v3, ADR 0042): it runs on our own handwriting collection and reference server, not a pilot bank. The revised steps 14–17 (§12) are a draft for review. |
+| **Status** | **Approved** by the human on 2026-11-24. **Phase 0a complete** (all 13 steps, PRs #1–#15). **Phase 0b redefined on 2026-11-30** (BUILD_PLAN v3, ADR 0042): it runs on our own handwriting collection and reference server, not a pilot bank. The revised steps 14–17 (§12) were approved by the human on 2026-12-29. |
 | **Plan version** | 0.1 (2026-11-24) |
 | **Source** | `docs/BUILD_PLAN.md`: §7 Phase 0, plus §1, §2, §5.3, §6 and §8 |
 | **Open inputs** | §2 items 4, 5 and 8, replaced in v3 (see each row); what is still needed is in `docs/data/handwriting-collection.md` §11. |
@@ -439,7 +439,7 @@ Each step is one small pull request or a few, each passing CI.
 12. Labeling tooling: crop export, import, agreement metrics, labeling guide. ADRs 0007–0008.
 13. Anonymization and synthetic-replacement tools; ADRs 0004, 0005 and 0010 (with research evidence).
 
-**0b (controlled environment, collected data; revised 2026-11-30, draft for review)**
+**0b (controlled environment, collected data; revised 2026-11-30, approved 2026-12-29)**
 
 Under BUILD_PLAN v3 (ADR 0042), 0b no longer needs a bank. The original steps were: deploy the
 labelling tool and collect bank forms; label; freeze golden v1 on real data; confirm hardware with

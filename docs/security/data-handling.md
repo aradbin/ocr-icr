@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **Approved v1.0** by the human on 2026-11-24 with the recommended defaults below. Items marked **[TO FILL]** need names or details from the bank before any real bank form is received. **Draft amendment v1.1 (2026-11-30, revised 2026-12-29, for review):** §12 covers our own handwriting collection (ADR 0042). |
+| **Status** | **Approved v1.0** by the human on 2026-11-24 with the recommended defaults below. Items marked **[TO FILL]** need names or details from the bank before any real bank form is received. **Amendment v1.1 approved** by the human on 2026-12-29: §12 covers our own handwriting collection (ADR 0042). |
 | **Date** | 2026-11-24 |
 | **Applies to** | Every real document and every value, crop, label, model or file derived from one: sample forms from a bank, the golden set, production data at a customer, and (v1.1, §12) forms hand-filled in our own handwriting collection. |
 | **Does not apply to** | Synthetic data (`tools/synthgen`), which may be used anywhere. |
@@ -139,7 +139,7 @@ Everyone with access reads this procedure and the labeling guide, completes a sh
 custodian, and signs an acknowledgement before access is granted. The briefing is repeated whenever
 this procedure changes.
 
-## 12. Own handwriting collection (draft amendment v1.1)
+## 12. Own handwriting collection (amendment v1.1)
 
 Forms hand-filled by volunteers under `docs/data/handwriting-collection.md` carry fictional values,
 but the handwriting is the volunteer's personal data. They are handled under this procedure like
@@ -164,6 +164,7 @@ real forms, with these differences:
 
 | Role | Name | Decision | Date |
 |---|---|---|---|
-| Product owner | (repository owner) | Approved | 2026-11-24 |
+| Product owner | (repository owner) | Approved (v1.0) | 2026-11-24 |
+| Product owner | (repository owner) | Approved (amendment v1.1, §12) | 2026-12-29 |
 | Data custodian | | | |
 | Bank data owner | | | |

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **Approved** by the human on 2026-11-24, with every recommendation in §2 items 2–5. **Phase 1a complete** (steps 1–20, 2026-11-29). **Phase 1b redefined on 2026-11-30** (BUILD_PLAN v3, ADR 0042): it runs on our reference server with hired operators and collected forms, not at a pilot bank. The revised steps 21–23 (§13) are a draft for review. |
+| **Status** | **Approved** by the human on 2026-11-24, with every recommendation in §2 items 2–5. **Phase 1a complete** (steps 1–20, 2026-11-29). **Phase 1b redefined on 2026-11-30** (BUILD_PLAN v3, ADR 0042): it runs on our reference server with hired operators and collected forms, not at a pilot bank. The revised steps 21–23 (§13) were approved by the human on 2026-12-29. |
 | **Plan version** | 1.0 (2026-11-24) |
 | **Source** | `docs/BUILD_PLAN.md`: §7 Phase 1, plus §1, §2, §4, §5, §6, §8 and §10; `docs/plans/phase-0.md`; ADRs 0001–0018; threat model v1.0 |
 | **Open inputs** | §2 item 8 (GitHub plan); items 6–7 replaced in v3 (see each row). |
@@ -859,7 +859,7 @@ Each step is one small pull request or a few, each passing CI.
 20. Internal security review (`asvs-l2.md`), threat model v1.1 for approval, form redesign recommendations
     for the bank.
 
-**1b (our reference server, collected forms; revised 2026-11-30, draft for review)**
+**1b (our reference server, collected forms; revised 2026-11-30, approved 2026-12-29)**
 
 Under BUILD_PLAN v3 (ADR 0042), 1b no longer needs a bank. The original steps were: staging install
 at the bank with its IdP; the pilot Form Definition; pilot operators on real forms.
