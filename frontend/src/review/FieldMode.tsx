@@ -103,7 +103,11 @@ export function FieldMode({ kind }: { kind: TaskKind }) {
         nothingToUndo={nothingToUndo}
         showDocument={kind === "adjudicate" && shownFor === current.task.id}
         // document mode is for adjudicators (ADR 0030)
-        onDocument={kind === "adjudicate" ? () => setShownFor((id) => (id === current.task.id ? null : current.task.id)) : undefined}
+        onDocument={
+          kind === "adjudicate"
+            ? () => setShownFor((id) => (id === current.task.id ? null : current.task.id))
+            : undefined
+        }
       />
     );
   }
