@@ -62,7 +62,7 @@ decision; see the linked question), `rejected`.
 | joserfc | BSD-3-Clause | runtime | direct (ID-token validation, ADR 0026) | allowed |
 | Mako | MIT | runtime | alembic (migration templates) | allowed |
 | MarkupSafe | BSD-3-Clause | runtime | Mako | allowed |
-| onnxruntime | MIT; the binary contains Eigen (MPL-2.0, unmodified, header-only) and permissive libraries (abseil, protobuf, re2, ONNX, cpuinfo and others, `ThirdPartyNotices.txt`). Pinned below 1.29: later Linux builds contain Microsoft's telemetry client | runtime | direct (model inference, ADR 0044) | **pending**: MPL-2.0 in shipped code needs human approval |
+| onnxruntime | MIT; the binary contains Eigen (MPL-2.0, unmodified, header-only) and permissive libraries (abseil, protobuf, re2, ONNX, cpuinfo and others, `ThirdPartyNotices.txt`). Pinned below 1.29: later Linux builds contain Microsoft's telemetry client | runtime | direct (model inference, ADR 0045) | **pending**: MPL-2.0 in shipped code needs human approval |
 | opentelemetry-api | Apache-2.0 | runtime | direct (tracing, ADR 0034); also fastapi | allowed |
 | opentelemetry-sdk | Apache-2.0 | runtime | direct (tracing, ADR 0034) | allowed |
 | opentelemetry-semantic-conventions | Apache-2.0 | runtime | opentelemetry-sdk | allowed |
@@ -311,8 +311,8 @@ Never committed: `modelkit fetch` downloads each at a pinned revision and checks
 
 | Model | Source and revision | License | Scope | Status |
 |---|---|---|---|---|
-| PP-OCRv6_medium_rec (ONNX) | huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx @ `50c7eac` | Apache-2.0 | benchmark only (ADR 0044) | allowed |
-| PP-OCRv6_small_rec (ONNX) | huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx @ `b8f84f0` | Apache-2.0 | runtime (ADR 0044) | allowed |
+| PP-OCRv6_medium_rec (ONNX) | huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx @ `50c7eac` | Apache-2.0 | benchmark only (ADR 0045) | allowed |
+| PP-OCRv6_small_rec (ONNX) | huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx @ `b8f84f0` | Apache-2.0 | runtime (ADR 0045) | allowed |
 
 ## Source documents (not in the repository)
 

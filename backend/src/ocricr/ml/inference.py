@@ -1,4 +1,4 @@
-"""Running verified ONNX models on the CPU (BUILD_PLAN §2.2; ADR 0044).
+"""Running verified ONNX models on the CPU (BUILD_PLAN §2.2; ADR 0045).
 
 A session is built only from a ``VerifiedModel``, from the bytes that were hashed. ONNX Runtime is
 pinned to the last release without Microsoft's telemetry client; a test checks the installed

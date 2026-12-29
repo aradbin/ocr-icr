@@ -1,4 +1,4 @@
-"""Loading models: only signed, hash-verified files, never pickle (BUILD_PLAN §1 rule 4; ADR 0044).
+"""Loading models: only signed, hash-verified files, never pickle (BUILD_PLAN §1 rule 4; ADR 0045).
 
 The order matters. The signature is checked over the raw manifest bytes before the manifest is
 parsed; each file is read once, hashed, and used from memory, so what was verified is what runs.

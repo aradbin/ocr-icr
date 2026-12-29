@@ -1,4 +1,4 @@
-"""Text lines, character boxes and dates, read by a line model (demo plan item 3; ADR 0044).
+"""Text lines, character boxes and dates, read by a line model (demo plan item 3; ADR 0045).
 
 The printed form is removed first (``presence.ink``), so box lines and labels don't reach the
 model, and only characters the field accepts can come out (``validation.keying_rules``).

@@ -1,4 +1,4 @@
-# 0044. Read text with PP-OCRv6 small, from signed files, on ONNX Runtime 1.28
+# 0045. Read text with PP-OCRv6 small, from signed files, on ONNX Runtime 1.28
 
 - **Status:** Proposed. Needs human approval: the loader (a security control), the model, and MPL-2.0
   (Eigen) in shipped code.

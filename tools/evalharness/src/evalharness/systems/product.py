@@ -1,4 +1,4 @@
-"""The product's own recognizers on whole scans (demo plan item 2; ADR 0044).
+"""The product's own recognizers on whole scans (demo plan item 2; ADR 0045).
 
 Pages are matched to the template as in the baseline, then registered, cropped and read with the
 code the worker runs. Nothing is auto-accepted. The ``recognize`` stage's time is the cost of

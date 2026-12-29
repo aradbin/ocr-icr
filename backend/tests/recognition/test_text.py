@@ -1,4 +1,4 @@
-"""Text lines, character boxes, dates and the line reader (ADR 0044)."""
+"""Text lines, character boxes, dates and the line reader (ADR 0045)."""
 
 from __future__ import annotations
 

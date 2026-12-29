@@ -1,4 +1,4 @@
-"""Reading one line image with a CTC text model (ADR 0044).
+"""Reading one line image with a CTC text model (ADR 0045).
 
 ``LineReader`` is the seam between fields and models: it reads one dark-on-white line image,
 limited to the characters a field may hold, and says where in the image each reading comes from.

@@ -1,7 +1,7 @@
 # modelkit: packaging and signing reading models
 
 Build tool, never shipped. It turns a pinned upstream model into the signed layout the worker accepts
-(ADR 0044). `fetch` needs internet; nothing else does.
+(ADR 0045). `fetch` needs internet; nothing else does.
 
 ```bash
 uv run modelkit fetch --model ppocr_v6_small_rec --out out/models

@@ -1,4 +1,4 @@
-"""The signed model manifest (ADR 0010, ADR 0044).
+"""The signed model manifest (ADR 0010, ADR 0045).
 
 A model is a directory::
 

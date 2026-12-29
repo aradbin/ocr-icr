@@ -1,4 +1,4 @@
-"""Phase 2 security gate: a tampered model, manifest or signature is refused (ADR 0010, 0044)."""
+"""Phase 2 security gate: a tampered model, manifest or signature is refused (ADR 0010, 0045)."""
 
 from __future__ import annotations
 

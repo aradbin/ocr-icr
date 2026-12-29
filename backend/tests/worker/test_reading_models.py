@@ -1,4 +1,4 @@
-"""The worker starts with a verified text model, without one, or not at all (ADR 0044)."""
+"""The worker starts with a verified text model, without one, or not at all (ADR 0045)."""
 
 from __future__ import annotations
 

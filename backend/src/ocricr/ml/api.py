@@ -1,4 +1,4 @@
-"""Public interface of ocricr.ml (ADR 0044).
+"""Public interface of ocricr.ml (ADR 0045).
 
 Other feature modules may import from this file only (ADR 0002).
 """

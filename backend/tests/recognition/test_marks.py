@@ -1,4 +1,4 @@
-"""Checkboxes and radio groups from ink (ADR 0044)."""
+"""Checkboxes and radio groups from ink (ADR 0045)."""
 
 from __future__ import annotations
 

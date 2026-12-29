@@ -90,7 +90,7 @@ def build_scanner(settings: Settings) -> MalwareScanner:
 
 
 def build_recognizers(settings: Settings) -> Recognizers:
-    """This release's recognizers, with the configured text model if there is one (ADR 0044).
+    """This release's recognizers, with the configured text model if there is one (ADR 0045).
     A model that fails any check raises ``ModelError``: the worker doesn't start without it."""
     ml = settings.ml
     if ml.models_dir is None or ml.text_model is None:

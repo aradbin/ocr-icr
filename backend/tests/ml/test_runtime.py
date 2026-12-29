@@ -1,4 +1,4 @@
-"""ONNX Runtime: verified models run, and the installed library has no telemetry (ADR 0044)."""
+"""ONNX Runtime: verified models run, and the installed library has no telemetry (ADR 0045)."""
 
 from __future__ import annotations
 

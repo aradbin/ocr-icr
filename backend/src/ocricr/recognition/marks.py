@@ -1,4 +1,4 @@
-"""Checkboxes and radio groups, from ink inside their tick boxes (ADR 0017 prototype; ADR 0044).
+"""Checkboxes and radio groups, from ink inside their tick boxes (ADR 0017 prototype; ADR 0045).
 
 The confidence is the distance from the threshold, **not calibrated**: a person confirms every
 value.

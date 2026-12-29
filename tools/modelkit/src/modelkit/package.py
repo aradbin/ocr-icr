@@ -1,4 +1,4 @@
-"""Packaging a downloaded model into the signed layout of ``ocricr.ml`` (ADR 0044)."""
+"""Packaging a downloaded model into the signed layout of ``ocricr.ml`` (ADR 0045)."""
 
 from __future__ import annotations
 

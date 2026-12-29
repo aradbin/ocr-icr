@@ -133,7 +133,7 @@ class PipelineSettings(BaseModel):
 
 
 class MlSettings(BaseModel):
-    """Reading models (ADR 0044). All unset: no text is read by machine and people key every field.
+    """Reading models (ADR 0045). All unset: no text is read by machine and people key every field.
     Once set, a model that fails any check stops the worker from starting."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
