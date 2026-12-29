@@ -219,7 +219,7 @@ Classification per field comes from the Form Definition's `pii` class (ADR 0006)
 4. **Parsers of untrusted files** (T02) remain the largest technical risk. Phase 1 must choose
    decoding libraries by ADR with this in mind, and fuzz the intake path.
 5. **Regulatory mapping** (Bangladesh Bank ICT Security Guideline v4.0, Personal Data Protection
-   Ordinance 2025) is done in Phase 3 (`docs/security/bb-ict-mapping.md`). The texts must be checked
+   Act 2026) is done in Phase 3 (`docs/security/bb-ict-mapping.md`). The texts must be checked
    at that time; this model is not legal advice.
 
 6. **Findings of the internal ASVS Level 2 review** (`docs/security/asvs-l2.md`, v1.1): the
