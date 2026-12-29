@@ -1,0 +1,7 @@
+# OSV-Scanner exceptions for uv.lock. Rules: docs/security/vulnerability-policy.md §4 (reason and
+# an expiry at most 93 days away), checked by tools/ci/check_vuln_exceptions.py.
+
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9" # CVE-2026-137940
+effectiveUntil = 2027-01-21
+reason = "Pillow ImageMath integer division crash (moderate). Not reachable: no code of ours or of our dependencies uses ImageMath. No release has the fix yet (13.0.0 is the newest); we take the next one. First reported 2026-12-22; expires after 30 days."

@@ -157,7 +157,9 @@ Weighed with the human on 2026-11-29:
 ### Decision
 
 - **What ships** (`web` target):
-  - nginx 1.26.3 from Debian 13, pinned to `1.26.3-3+deb13u11`;
+  - nginx 1.26.3 from Debian 13, pinned to an exact Debian version
+    (`NGINX_VERSION`; a Debian security update removes the old version, so the build then fails until
+    the pin is raised);
   - its `mime.types`, PCRE2 and libcrypt, with their dpkg records and copyright files, so SBOMs
     and the licence gate see them;
   - the SPA, built in the image from the lockfile with the Node and pnpm pinned in

@@ -5,6 +5,8 @@ uv run python tools/ci/check_vuln_exceptions.py
 An exception lets CI pass on a fixable CRITICAL or HIGH finding, so each one must say why
 and when it ends: every entry in the Trivy ignore files below (vulnerabilities, and secrets
 Trivy finds in images) needs an ID, a scope, a statement and an expiry at most 93 days away.
+The OSV-Scanner exceptions (osv-scanner.toml) follow the same rules; a lockfile finding has no
+narrower scope than its ID.
 Expired entries fail here too, so a stale file is cleaned up rather than kept as history
 (Trivy alone would just stop honouring them).
 """
@@ -14,6 +16,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 import sys
+import tomllib
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Final
@@ -26,6 +29,7 @@ IGNORE_FILES: Final = (
     ROOT / "deploy" / "compose" / "postgres" / "trivyignore.yaml",
     ROOT / "deploy" / "compose" / "clamav" / "trivyignore.yaml",
 )
+OSV_FILES: Final = (ROOT / "osv-scanner.toml", ROOT / "frontend" / "osv-scanner.toml")
 MAX_DAYS: Final = 93
 IDS: Final = {
     "vulnerabilities": re.compile(r"^(CVE-\d{4}-\d{4,}|GHSA(-[23456789cfghjmpqrvwx]{4}){3})$"),
@@ -52,6 +56,31 @@ def problems(path: Path, today: dt.date) -> list[str]:
             found += _entry(f"{path} {section} {n}", entry, pattern, today, seen)
             if section == "secrets" and isinstance(entry, dict) and not entry.get("paths"):
                 found.append(f"{path} {section} {n}: a secret exception must name its paths")
+    return found
+
+
+def osv_problems(path: Path, today: dt.date) -> list[str]:
+    """Return what is wrong with one OSV-Scanner configuration (empty if nothing)."""
+    if not path.exists():
+        return []  # no exceptions
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return [f"{path}: cannot read: {type(e).__name__}"]
+    found = [f"{path}: unsupported section '{k}'" for k in sorted(set(data) - {"IgnoredVulns"})]
+    entries = data.get("IgnoredVulns", [])
+    if not isinstance(entries, list):
+        return [*found, f"{path}: 'IgnoredVulns' must be a list"]
+    seen: set[tuple[str, tuple[str, ...]]] = set()
+    for n, entry in enumerate(entries, 1):
+        renamed = entry
+        if isinstance(entry, dict):
+            renamed = {
+                "id": entry.get("id"),
+                "statement": entry.get("reason"),
+                "expired_at": entry.get("effectiveUntil"),
+            }
+        found += _entry(f"{path} {n}", renamed, IDS["vulnerabilities"], today, seen)
     return found
 
 
@@ -92,9 +121,14 @@ def _entry(
     return found
 
 
-def main(files: Iterable[Path] = IGNORE_FILES, today: dt.date | None = None) -> int:
+def main(
+    files: Iterable[Path] = IGNORE_FILES,
+    today: dt.date | None = None,
+    osv_files: Iterable[Path] = OSV_FILES,
+) -> int:
     day = today or dt.datetime.now(dt.UTC).date()
     found = [p for f in files for p in problems(f, day)]
+    found += [p for f in osv_files for p in osv_problems(f, day)]
     for line in found:
         sys.stderr.write(line + "\n")
     return 1 if found else 0
