@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **Approved** by the human on 2026-12-29. Work in progress. |
+| **Status** | **Approved** by the human on 2026-12-29. Built and measured on synthetic cards. Measuring real cards is open. |
 | **Goal** | An NID card copy scanned with a form arrives with the name in English, the date of birth and the NID number pre-filled, and differences from the form are pointed out. A person confirms every value. |
 | **Data** | Synthetic cards only in the repository and cloud sessions. Real cards only in the controlled environment. |
 | **Place in BUILD_PLAN** | Brings the English part of NID cards forward from Phase 5. The Bangla part stays with Phase 6. BUILD_PLAN §2 is unchanged. |
@@ -44,9 +44,21 @@ accessed 2026-12-29), not an official specification. Step 6 checks it on real ca
    handwriting's characters wrong.
 6. **Measure.** Per field, card type and scan quality on synthetic cards, then on real cards in the controlled
    environment with their owners' written consent. Only counts leave it.
+   *Result on synthetic cards (2026-12-29):* 160 new cards, half of them harsh copies, print moved by up to 2 mm
+   (`evalharness cards`; 480 values each way). Real cards are still to be measured, with the same command.
 
-Each step is its own pull request. Step 5 needs PR 111 (pre-filled fields). Steps 4 and 5 update the threat model,
-so the human merges those.
+   | | Right | Wrong | Not read |
+   |---|---:|---:|---:|
+   | Print and barcode: name, date, number | 156, 156, 156 of 160 | 0 | 4 each |
+   | Print only: name, date, number | 154, 154, 152 of 160 | 0 | 6, 6, 8 |
+   | Laminated, smart (print only) | 235, 225 of 240 | 0 | 5, 15 |
+   | 200, 300 DPI (print only) | 80 of 90, 341 of 345 | 0 | 10, 4 |
+
+   Every typical copy was read; all misses are harsh ones. An earlier set of 80 harsh cards had one wrong date and
+   one wrong card type, so wrong values are rare, not impossible.
+
+Each step is its own pull request, except steps 4 and 5, which share one (PR 125). They update the threat model, so
+the human merges it.
 
 ## Not in this version
 

@@ -40,9 +40,13 @@ HARNESS = ComponentRef(name="evalharness.product", version="1.0.0")
 DEFAULT_DPI = 300
 
 
-def load(models: Path, reference: str, trusted: Sequence[Path], threads: int) -> Recognizers:
+def load_reader(models: Path, reference: str, trusted: Sequence[Path], threads: int) -> PpOcrReader:
     model = load_model(models, reference, TrustedKeys.from_files(trusted))
-    return default_recognizers(PpOcrReader.load(model, threads))
+    return PpOcrReader.load(model, threads)
+
+
+def load(models: Path, reference: str, trusted: Sequence[Path], threads: int) -> Recognizers:
+    return default_recognizers(load_reader(models, reference, trusted, threads))
 
 
 def _dpi(image: Image.Image) -> int:
