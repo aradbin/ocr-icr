@@ -2,6 +2,7 @@
   "app.name": "OCR/ICR data capture",
   "app.loading": "Loading…",
   "app.skipToContent": "Skip to content",
+  "language.switch": "বাংলা",
   "error.title": "Something went wrong",
   "error.body": "Please try again. If it keeps happening, give your support desk this reference: {requestId}",
   "error.noReference": "Please try again. If it keeps happening, contact your support desk.",

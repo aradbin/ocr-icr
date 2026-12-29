@@ -1,6 +1,7 @@
 import { isRouteErrorResponse, Link, useOutletContext, useRouteError } from "react-router";
 import { ApiError } from "../api/client";
 import { LOGIN_URL, type Session } from "../auth/session";
+import { LanguageSwitch } from "../i18n/locale";
 import { Text } from "../i18n/Text";
 import { Sessions } from "./Sessions";
 
@@ -25,6 +26,9 @@ export function SignInPage({ expired = false }: { expired?: boolean }) {
       <a className="button" href={LOGIN_URL}>
         <Text id="signIn.button" />
       </a>
+      <p>
+        <LanguageSwitch />
+      </p>
     </main>
   );
 }
@@ -41,6 +45,9 @@ export function SignedOutPage() {
       <a className="button" href={LOGIN_URL}>
         <Text id="signedOut.again" />
       </a>
+      <p>
+        <LanguageSwitch />
+      </p>
     </main>
   );
 }

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Schemas } from "../api/client";
 import { makeQueryClient, Providers } from "../app/App";
+import { LOCALE_KEY } from "../i18n/locale";
 import { fakeApi } from "../test/fakeApi";
 import { FieldMode } from "./FieldMode";
 
@@ -102,6 +103,22 @@ function posts(api: ReturnType<typeof fakeApi>, suffix = "") {
     (c) => c.method === "POST" && !c.path.endsWith("/next") && c.path.endsWith(suffix),
   );
 }
+
+test("in Bangla, a field shows its Bangla label, or the English one if the form has none", async () => {
+  window.localStorage.setItem(LOCALE_KEY, "bn");
+  const { client } = backend(
+    [detail("rvt_1", { label_bn: "আবেদনকারীর নাম" }), detail("rvt_2")],
+    () => ({ status: 204 }),
+  );
+  render(
+    <Providers api={client} queries={makeQueryClient()}>
+      <FieldMode kind="key" />
+    </Providers>,
+  );
+  await userEvent.type(await screen.findByRole("textbox", { name: "আবেদনকারীর নাম" }), "A{Enter}");
+  expect(await screen.findByRole("textbox", { name: "Applicant name" })).toBeTruthy();
+  window.localStorage.clear();
+});
 
 describe("field mode", () => {
   test("keys a field from its crop and shows the next one at once", async () => {

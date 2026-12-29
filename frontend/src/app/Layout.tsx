@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router";
 import { type Session, useSession, useSignOut } from "../auth/session";
+import { LanguageSwitch } from "../i18n/locale";
 import { Text, useText } from "../i18n/Text";
 import { navFor } from "./nav";
 import { ErrorPanel, Loading, SignInPage } from "./pages";
@@ -47,6 +48,7 @@ function SignedIn({ session }: { session: Session }) {
         <span className="who">
           <Text id="user.roles" values={{ count: session.roles.length, roles }} />
         </span>
+        <LanguageSwitch className="button secondary" />
         <button
           type="button"
           className="button secondary"
