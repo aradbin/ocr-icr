@@ -78,6 +78,9 @@ class TaskDetailOut(TaskOut):
     rules: RulesOut
     keyed: list[KeyedOut]
     """For an adjudication: the two blind keys. Empty for key tasks."""
+    proposal: str | bool | None
+    """What the machine read, to check against the crop. Null if it read nothing, and always for the
+    other blind key or an adjudication."""
 
 
 class SubmitIn(BaseModel):
@@ -153,6 +156,7 @@ def _detail_out(detail: TaskDetail) -> TaskDetailOut:
             options=[OptionOut(value=o, label=labels.get(o, o)) for o in rules.options],
         ),
         keyed=[KeyedOut(value=k.written, mark=k.mark) for k in detail.keyed],
+        proposal=detail.proposal,
     )
 
 

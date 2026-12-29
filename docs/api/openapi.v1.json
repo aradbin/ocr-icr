@@ -2809,6 +2809,20 @@
             "title": "Lease Expires At",
             "type": "string"
           },
+          "proposal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal"
+          },
           "required": {
             "title": "Required",
             "type": "boolean"
@@ -2829,7 +2843,8 @@
           "label_bn",
           "required",
           "rules",
-          "keyed"
+          "keyed",
+          "proposal"
         ],
         "title": "TaskDetailOut",
         "type": "object"

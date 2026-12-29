@@ -65,6 +65,7 @@ review_fields = Table(
     Column("final_written", LargeBinary),
     Column("final_normalized", LargeBinary),
     Column("final_mark", String(16)),
+    Column("proposal", String(16)),  # was the machine's reading right? null: it read no value
     Column("produced_by", String(64)),
     Column("warnings", ARRAY(String(64)), nullable=False, server_default="{}"),
     Column("updated_at", DateTime(timezone=True), nullable=False),
@@ -72,6 +73,7 @@ review_fields = Table(
     CheckConstraint(f"state IN ({_FIELD_STATES})", name="state"),
     CheckConstraint("keys_needed IN (1, 2)", name="keys_needed"),
     CheckConstraint("final_mark IN ('illegible', 'empty')", name="final_mark"),
+    CheckConstraint("proposal IN ('right', 'wrong')", name="proposal"),
     CheckConstraint(
         "(state = 'final') = (produced_by IS NOT NULL)"
         " AND (state <> 'final' OR (final_mark IS NULL) = (final_written IS NOT NULL))",
@@ -144,6 +146,7 @@ review_actions = Table(
     Column("mark", String(16)),
     Column("warnings_confirmed", ARRAY(String(64)), nullable=False, server_default="{}"),
     Column("duration_ms", Integer),
+    Column("proposal", String(16)),  # what the person did with the reading; null: none shown
     Column("served_at", DateTime(timezone=True)),
     Column("at", DateTime(timezone=True), nullable=False),
     PrimaryKeyConstraint("id", "at"),
@@ -152,6 +155,7 @@ review_actions = Table(
     ),
     CheckConstraint("mark IN ('illegible', 'empty')", name="mark"),
     CheckConstraint("duration_ms >= 0", name="duration"),
+    CheckConstraint("proposal IN ('confirmed', 'corrected')", name="proposal"),
     Index("ix_review_actions_task", "task_id", "id"),
     Index("ix_review_actions_actor", "tenant_id", "actor", "at"),
     postgresql_partition_by="RANGE (at)",

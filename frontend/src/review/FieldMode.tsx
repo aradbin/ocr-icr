@@ -115,7 +115,9 @@ function Field({ item, queue, mode = "submit", onUndo, onDone }: FieldProps) {
   const { detail } = item;
   const label = (locale === "bn" ? detail.label_bn : null) ?? detail.label;
   const rules = detail.rules;
-  const [value, setValue] = useState<Value>(null);
+  const [value, setValue] = useState<Value>(
+    mode === "submit" ? written(detail, detail.proposal) : null,
+  );
   const [warnings, setWarnings] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(false);
@@ -129,6 +131,7 @@ function Field({ item, queue, mode = "submit", onUndo, onDone }: FieldProps) {
   useEffect(() => {
     // Keys must reach this surface: the text input if there is one, else the surface itself.
     (input.current ?? surface.current)?.focus();
+    input.current?.select(); // typing replaces a wrong reading; the arrow keys edit it
   }, []);
 
   async function send(body: Schemas["SubmitIn"], path: string): Promise<void> {
@@ -282,6 +285,11 @@ function Field({ item, queue, mode = "submit", onUndo, onDone }: FieldProps) {
           ))}
         </ul>
       ) : null}
+      {mode === "submit" && detail.proposal !== null ? (
+        <p className="notice" role="note">
+          <Text id="review.proposal" />
+        </p>
+      ) : null}
       <div id="field-value">
         <FieldInput
           rules={rules}
@@ -368,9 +376,13 @@ function keyedValue(detail: Prepared["detail"], index: number): Value {
   if (!keyed || keyed.mark !== null) {
     return null;
   }
-  const value = keyed.value;
+  return written(detail, keyed.value);
+}
+
+/** A value as the input holds it: the API sends dates as written, ddmmyyyy. */
+function written(detail: Prepared["detail"], value: Value): Value {
   if (detail.rules.kind === "date" && typeof value === "string" && /^\d{8}$/.test(value)) {
-    return `${value.slice(0, 2)}/${value.slice(2, 4)}/${value.slice(4)}`; // written ddmmyyyy
+    return `${value.slice(0, 2)}/${value.slice(2, 4)}/${value.slice(4)}`;
   }
   return value;
 }

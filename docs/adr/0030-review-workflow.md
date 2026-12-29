@@ -409,3 +409,16 @@ Evidence:
 - `backend/tests/db/test_document_mode.py` checks the homography in the adjudicator's document.
 - `frontend/src/review/FieldMode.test.tsx` covers Alt+D for adjudicators (masked fields, the
   current field, the outline, loaded once) and that keyers have no Alt+D.
+
+## Addendum 2026-12-29: machine readings as proposals (demo plan items 4 and 5)
+
+- One key of a field (slot 1) starts from the machine's reading, marked as such on screen. The other key, an
+  adjudication and a correction (undo) start empty, and the API does not send them the reading. A reading
+  the keying rules would refuse is not offered.
+- Nothing is final without a person's submission. Each submission that started from a reading records
+  `confirmed` or `corrected`, in `review_actions` and as the reason of the `field.keyed` audit event. Each
+  final field records whether the reading was `right` or `wrong` (migration 0025). No values are added.
+- `ocricr-admin proposals --tenant ... [--form ID@VERSION]` prints how often readings were right per field
+  type and critical field, with 95% intervals, and the handling time with and without one.
+- Known limit: a person may confirm a wrong reading without looking. On double-keyed fields the other, blind
+  key catches it; on single-keyed fields only the QA sample does.

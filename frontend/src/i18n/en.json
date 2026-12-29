@@ -60,6 +60,7 @@
   "review.flag.notTicked": "Not ticked",
   "review.flag.present": "Present",
   "review.flag.absent": "Absent",
+  "review.proposal": "Read by machine. Check it against the image, correct it if it is wrong, then press Enter.",
   "review.keyed": "Key {number}: {value}",
   "review.keyedMark": "Key {number}: marked {mark, select, illegible {illegible} empty {empty} other {}}",
   "review.submit": "Submit",
