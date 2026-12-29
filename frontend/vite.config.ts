@@ -1,10 +1,12 @@
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { CONTENT_SECURITY_POLICY } from "./src/security/csp";
 
 // The product is static files served by nginx with the same headers (ADR 0031, step 18).
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
+  resolve: { alias: { "@": new URL("./src", import.meta.url).pathname } },
   build: {
     target: "es2023",
     outDir: "dist",

@@ -147,13 +147,25 @@ install scripts.
 
 | Package | License | Scope | Pulled in by | Status |
 |---|---|---|---|---|
+| @babel/runtime | MIT | runtime | @base-ui/react; also dev: @testing-library | allowed |
+| @base-ui/react | MIT | runtime | direct (shadcn/ui components, ADR 0046) | allowed |
+| @base-ui/utils | MIT | runtime | @base-ui/react | allowed |
+| class-variance-authority | Apache-2.0 | runtime | direct | allowed |
+| clsx | MIT | runtime | class-variance-authority | allowed |
+| cn | MIT | runtime | direct (class names, by shadcn) | allowed |
 | cookie-es | MIT | runtime | react-router | allowed |
 | csstype | MIT | runtime | @types/react (types only, nothing bundled) | allowed |
+| @floating-ui/core | MIT | runtime | @floating-ui/dom | allowed |
+| @floating-ui/dom | MIT | runtime | @floating-ui/react-dom | allowed |
+| @floating-ui/react-dom | MIT | runtime | @base-ui/react | allowed |
+| @floating-ui/utils | MIT | runtime | @base-ui/react | allowed |
+| @fontsource-variable/geist | OFL-1.1 | runtime | direct (the Geist font files; see Fonts) | allowed |
 | @formatjs/fast-memoize | MIT | runtime | @formatjs/intl, intl-messageformat | allowed |
 | @formatjs/icu-messageformat-parser | MIT | runtime | @formatjs/intl, intl-messageformat, … | allowed |
 | @formatjs/icu-skeleton-parser | MIT | runtime | @formatjs/icu-messageformat-parser | allowed |
 | @formatjs/intl | MIT | runtime | react-intl | allowed |
 | intl-messageformat | BSD-3-Clause | runtime | react-intl; also direct (dev: catalogue test) | allowed |
+| lucide-react | ISC | runtime | direct (icons) | allowed |
 | openapi-fetch | MIT | runtime | direct | allowed |
 | openapi-typescript-helpers | MIT | runtime | openapi-fetch | allowed |
 | react | MIT | runtime | direct | allowed |
@@ -161,10 +173,18 @@ install scripts.
 | react-intl | BSD-3-Clause | runtime | direct | allowed |
 | react-router | MIT | runtime | direct | allowed |
 | @remix-run/route-pattern | MIT | runtime | react-router | allowed |
+| reselect | MIT | runtime | @base-ui/utils | allowed |
 | scheduler | MIT | runtime | react-dom | allowed |
+| tailwindcss | MIT | runtime | direct (its base styles are in the shipped stylesheet) | allowed |
 | @tanstack/query-core | MIT | runtime | @tanstack/react-query | allowed |
 | @tanstack/react-query | MIT | runtime | direct | allowed |
+| tw-animate-css | MIT | runtime | direct (transitions, in the shipped stylesheet) | allowed |
 | @types/react | MIT | runtime | direct (types only, nothing bundled) | allowed |
+| use-sync-external-store | MIT | runtime | @base-ui/react | allowed |
+
+Copied source, not a package: the components in `frontend/src/components/ui/` and
+`frontend/src/styles/shadcn.css` come from shadcn/ui (`base-nova` style and `shadcn` 4.24.1, MIT, fetched 2026-12-29),
+adapted as ADR 0046 says. The licence text ships as `/licenses/shadcn-MIT.txt`.
 
 ## Frontend development and build dependencies (npm)
 
@@ -179,20 +199,25 @@ Testing Library). lightningcss (MPL-2.0) is Vite's CSS minifier, a build tool us
 | assertion-error | MIT | dev | @types/chai | allowed |
 | @babel/code-frame | MIT | dev | @testing-library/dom | allowed |
 | @babel/helper-validator-identifier | MIT | dev | @babel/code-frame | allowed |
-| @babel/runtime | MIT | dev | @testing-library/dom, @testing-library/react | allowed |
 | @biomejs/biome | MIT OR Apache-2.0 | dev | direct (lint and format) | allowed |
 | @biomejs/cli-linux-x64 | MIT OR Apache-2.0 | dev | @biomejs/biome | allowed |
 | buffer-image-size | MIT | dev | happy-dom | allowed |
 | chai | MIT | dev | vitest | allowed |
+| Chromium for Playwright (downloaded in CI by `playwright install chromium`; the session's preinstalled build locally) | BSD-3-Clause and the licences of its bundled components | dev (end-to-end test browser; never shipped) | allowed (dev only) |
 | dequal | MIT | dev | aria-query | allowed |
 | detect-libc | Apache-2.0 | build | lightningcss | allowed |
 | dom-accessibility-api | MIT | dev | @testing-library/dom | allowed |
+| enhanced-resolve | MIT | build | @tailwindcss/node | allowed |
 | entities | BSD-2-Clause | dev | happy-dom | allowed |
 | es-module-lexer | MIT | dev | vitest | allowed |
 | estree-walker | MIT | dev | @vitest/mocker | allowed |
 | expect-type | Apache-2.0 | dev | vitest | allowed |
 | fdir | MIT | build | tinyglobby | allowed |
+| graceful-fs | ISC | build | enhanced-resolve (pinned to 4.2.11: later versions are BlueOak-1.0.0) | allowed |
 | happy-dom | MIT | dev | direct (test DOM) | allowed |
+| jiti | MIT | build | @tailwindcss/node | allowed |
+| @jridgewell/gen-mapping | MIT | build | @jridgewell/remapping | allowed |
+| @jridgewell/remapping | MIT | build | @tailwindcss/node | allowed |
 | @jridgewell/resolve-uri | MIT | dev | @jridgewell/trace-mapping | allowed |
 | @jridgewell/sourcemap-codec | MIT | dev | @jridgewell/trace-mapping, magic-string | allowed |
 | @jridgewell/trace-mapping | MIT | dev | @vitest/mocker | allowed |
@@ -206,6 +231,9 @@ Testing Library). lightningcss (MPL-2.0) is Vite's CSS minifier, a build tool us
 | @oxc-project/types | MIT | build | rolldown | allowed |
 | picocolors | ISC | build | @babel/code-frame, @testing-library/dom, … | allowed |
 | picomatch | MIT | build | fdir, tinyglobby, … | allowed |
+| playwright | Apache-2.0 | dev | @playwright/test | allowed |
+| playwright-core | Apache-2.0 | dev | playwright | allowed |
+| @playwright/test | Apache-2.0 | dev | direct (end-to-end test against the development stack, step 19d) | allowed |
 | postcss | MIT | build | vite | allowed |
 | pretty-format | MIT | dev | @testing-library/dom | allowed |
 | react-is | MIT | dev | pretty-format | allowed |
@@ -214,13 +242,15 @@ Testing Library). lightningcss (MPL-2.0) is Vite's CSS minifier, a build tool us
 | @rolldown/pluginutils | MIT | build | @vitejs/plugin-react, rolldown | allowed |
 | source-map-js | BSD-3-Clause | build | postcss | allowed |
 | std-env | MIT | dev | vitest | allowed |
+| @tailwindcss/node | MIT | build | @tailwindcss/vite | allowed |
+| @tailwindcss/oxide | MIT | build | @tailwindcss/vite | allowed |
+| @tailwindcss/oxide-linux-x64-gnu | MIT | build | @tailwindcss/oxide | allowed |
+| @tailwindcss/oxide-wasm32-wasi | MIT | build | @tailwindcss/oxide | allowed |
+| @tailwindcss/vite | MIT | build | direct | allowed |
+| tapable | MIT | build | enhanced-resolve | allowed |
 | @testing-library/dom | MIT | dev | direct | allowed |
 | @testing-library/react | MIT | dev | direct | allowed |
 | @testing-library/user-event | MIT | dev | direct | allowed |
-| @playwright/test | Apache-2.0 | dev | direct (end-to-end test against the development stack, step 19d) | allowed |
-| playwright | Apache-2.0 | dev | @playwright/test | allowed |
-| playwright-core | Apache-2.0 | dev | playwright | allowed |
-| Chromium for Playwright (downloaded in CI by `playwright install chromium`; the session's preinstalled build locally) | BSD-3-Clause and the licences of its bundled components | dev (end-to-end test browser; never shipped) | allowed (dev only) |
 | tinybench | MIT | dev | vitest | allowed |
 | tinyexec | MIT | dev | vitest | allowed |
 | tinyglobby | MIT | build | vite, vitest | allowed |
@@ -312,6 +342,7 @@ Shipped with the frontend (runtime):
 | Family | Role | License | Status |
 |---|---|---|---|
 | Noto Sans Bengali 3.011 (variable), `frontend/src/fonts/NotoSansBengali.woff2` | Bangla text on the screens (ADR 0031 addendum) | OFL-1.1, no reserved font name; the licence text ships as `/licenses/NotoSansBengali-OFL.txt` | allowed |
+| Geist 5.3.1 (variable, Latin), from `@fontsource-variable/geist` | Latin text on the screens (ADR 0046) | OFL-1.1, no reserved font name; the licence text ships as `/licenses/Geist-OFL.txt` | allowed |
 
 From github.com/google/fonts (`ofl/notosansbengali`), fetched 2026-12-29, compressed to WOFF2 with
 fonttools and otherwise unmodified. SHA-256 of the source TTF:

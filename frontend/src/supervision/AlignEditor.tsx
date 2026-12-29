@@ -1,7 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import type { Schemas } from "../api/client";
 import { useApi } from "../api/context";
+import { Notice } from "../app/parts";
 import { messageId } from "../i18n/messages";
 import { Text, useText } from "../i18n/Text";
 import { project } from "./homography";
@@ -110,6 +112,9 @@ export function AlignEditor({
       event.preventDefault();
       move(active, [at[0] + d[0], at[1] + d[1]]);
     } else if (event.key === "Enter") {
+      if ((event.target as HTMLElement).closest("[data-cancel]")) {
+        return; // the button does what it says
+      }
       event.preventDefault();
       align.mutate();
     } else if (event.key === "Escape") {
@@ -119,19 +124,24 @@ export function AlignEditor({
   }
 
   return (
-    <figure ref={surface} className="page-view align" tabIndex={-1} onKeyDown={onKeyDown}>
-      <h2>
+    <figure
+      ref={surface}
+      className="flex flex-col gap-3 outline-none"
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+    >
+      <h2 className="text-sm font-medium">
         <Text id="document.align" values={{ number: page.form_page ?? 0 }} />
       </h2>
-      <p className="muted">
+      <p className="text-sm text-muted-foreground">
         <Text id="align.help" />
       </p>
-      <div className="tabs">
+      <div className="flex flex-wrap gap-2">
         {CORNERS.map((corner, i) => (
-          <button
+          <Button
             key={corner}
-            type="button"
-            className="button quiet"
+            variant={i === active ? "secondary" : "outline"}
+            size="sm"
             aria-pressed={i === active}
             onClick={() => setActive(i)}
           >
@@ -143,7 +153,7 @@ export function AlignEditor({
                 y: Math.round(corners[i]?.[1] ?? 0),
               }}
             />
-          </button>
+          </Button>
         ))}
       </div>
       <PageSvg
@@ -154,7 +164,7 @@ export function AlignEditor({
         label={text("align.pageAlt", { number: page.form_page ?? 0 })}
         svgRef={svg}
       >
-        <polygon className="outline" points={corners.map(([x, y]) => `${x},${y}`).join(" ")} />
+        <polygon className="outline-page" points={corners.map(([x, y]) => `${x},${y}`).join(" ")} />
         {corners.map(([x, y], i) => (
           <circle
             // biome-ignore lint/suspicious/noArrayIndexKey: the four corners, in a fixed order
@@ -181,22 +191,17 @@ export function AlignEditor({
         ))}
       </PageSvg>
       {align.isError ? (
-        <p className="notice" role="alert">
+        <Notice>
           <Text id={messageId(`align.error.${codeOf(align.error)}`, "align.error.other")} />
-        </p>
+        </Notice>
       ) : null}
-      <div className="actions">
-        <button
-          type="button"
-          className="button"
-          disabled={align.isPending}
-          onClick={() => align.mutate()}
-        >
+      <div className="flex gap-2">
+        <Button disabled={align.isPending} onClick={() => align.mutate()}>
           <Text id="align.submit" />
-        </button>
-        <button type="button" className="button quiet" onClick={onCancel}>
+        </Button>
+        <Button variant="outline" data-cancel onClick={onCancel}>
           <Text id="align.cancel" />
-        </button>
+        </Button>
       </div>
     </figure>
   );

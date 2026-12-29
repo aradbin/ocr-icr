@@ -257,12 +257,12 @@ Vite's CSS minifier, a build tool used unmodified (ADR 0013).
 - **Catalogue:** `src/i18n/bn.json`. A message missing from it fails the type check. Tests check that
   each translation shows the same values and covers the same `select` cases as English, and is in
   Bangla. The project owner checked the wording on 2026-12-29; texts added later need their own check.
-- **Switch:** in the header and on the signed-out pages, named in the other language. English is the
+- **Switch:** a menu in the top bar and on the signed-out pages, each language named in itself. English is the
   default. The choice is kept in `localStorage` (`ocricr.locale`), because signing in leaves the page;
   it is a language code, never content.
 - **Digits:** Bengali digits for counts, dates, times and page numbers. Field values, IDs and keyboard
   keys stay as they are typed: `৪` and `৭` look like `8` and `9`, so form data is never converted.
 - **Font:** Noto Sans Bengali (OFL-1.1), bundled as one variable WOFF2 (244 KB) and limited by
-  `unicode-range` to Bengali characters, so Latin text and digits keep the system font.
+  `unicode-range` to Bengali characters, so Latin text and digits keep the Latin font (Geist since ADR 0046).
 - **Field and option labels** come from the Form Definition: every screen shows `label.bn` where the form
   has one, else the English label (`useLabel`). The demo form has both.

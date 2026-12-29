@@ -51,7 +51,7 @@ Leave `--host` out if you will only open the demo on the server itself. It ends 
 and the password. Keep ports 8443 and 8444 closed to the internet.
 
 **4. Check that reading is on:** `docker logs ocricr-demo-worker-1 2>&1 | grep model.verified` prints one line. Then
-sign in as `operator1` and open Review: text fields arrive filled in, with the note "Read by machine".
+sign in as `operator1` and open Check: text fields arrive filled in, under "The computer read".
 
 To move to a newer version: `./demo.sh wipe`, delete `/opt/ocricr-demo` and the old file in `out/demo`, run
 `git pull`, and repeat steps 2 and 3.

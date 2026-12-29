@@ -3,10 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { describe, expect, test, vi } from "vitest";
 import { SESSION_KEY } from "../auth/session";
+import { menu } from "../test/actions";
 import { fakeApi, session } from "../test/fakeApi";
 import { makeQueryClient, Providers } from "./App";
 import * as layout from "./Layout";
 import { ROUTES } from "./routes";
+import { THEME_KEY } from "./theme";
 
 function show(replies: Parameters<typeof fakeApi>[0], path = "/") {
   const api = fakeApi(replies);
@@ -32,8 +34,9 @@ describe("signing in", () => {
     show({ "GET /api/v1/auth/session": { status: 200, body: session() } });
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const items = [...nav.querySelectorAll("a")].map((a) => a.textContent);
-    expect(items).toEqual(["Home", "Review", "Upload"]);
-    expect(screen.getByText("Role: Operator")).toBeTruthy();
+    expect(items).toEqual(["Home", "Check", "Upload"]);
+    await userEvent.click(screen.getByRole("button", { name: "Your account" }));
+    expect(await screen.findByText("Role: Operator")).toBeTruthy();
   });
 
   test("an auditor sees configuration and audit, not review or upload", async () => {
@@ -88,7 +91,7 @@ describe("signing out", () => {
         body: { idp_logout_url: "https://idp.example.test/logout" },
       },
     });
-    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await menu("Your account", "Sign out");
     await waitFor(() => expect(leave).toHaveBeenCalledWith("https://idp.example.test/logout"));
     const post = calls.find((c) => c.method === "POST");
     expect(post?.headers.get("X-CSRF-Token")).toBe("csrf-test-token");
@@ -102,7 +105,7 @@ describe("signing out", () => {
       "GET /api/v1/auth/session": { status: 200, body: session() },
       "POST /api/v1/auth/logout": { status: 200, body: { idp_logout_url: "javascript:alert(1)" } },
     });
-    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await menu("Your account", "Sign out");
     expect(await screen.findByRole("heading", { name: "Signed out" })).toBeTruthy();
     expect(router.state.location.pathname).toBe("/signed-out");
     expect(leave).not.toHaveBeenCalled();
@@ -159,5 +162,27 @@ describe("your sessions", () => {
     });
     await screen.findByText("This browser");
     expect(screen.queryByRole("button", { name: "Sign out everywhere else" })).toBeNull();
+  });
+});
+
+describe("the frame", () => {
+  test("the theme is chosen with one button and remembered", async () => {
+    show({ "GET /api/v1/auth/session": { status: 200, body: session() } });
+    await userEvent.click(await screen.findByRole("button", { name: "Use the dark theme" }));
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(window.localStorage.getItem(THEME_KEY)).toBe("dark");
+    await userEvent.click(screen.getByRole("button", { name: "Use the light theme" }));
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    window.localStorage.clear();
+  });
+
+  test("the menu is folded to icons on a work screen, and the top bar says where you are", async () => {
+    show({ "GET /api/v1/auth/session": { status: 200, body: session() } }, "/review");
+    const place = await screen.findByRole("navigation", { name: "Where you are" });
+    expect(place.textContent).toBe("Check");
+    const sidebar = document.querySelector('[data-slot="sidebar"]');
+    await waitFor(() => expect(sidebar?.getAttribute("data-state")).toBe("collapsed"));
+    await userEvent.click(screen.getAllByRole("button", { name: /Open or close/ })[0] as Element);
+    expect(sidebar?.getAttribute("data-state")).toBe("expanded");
   });
 });

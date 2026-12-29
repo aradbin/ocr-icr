@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { describe, expect, test } from "vitest";
 import { makeQueryClient, Providers } from "../app/App";
 import { ROUTES } from "../app/routes";
+import { pick } from "../test/actions";
 import { fakeApi, session } from "../test/fakeApi";
 import { endOfDay, startOfDay } from "./ExportsPage";
 
@@ -63,11 +64,10 @@ describe("bulk exports", () => {
       "/exports",
     );
     const user = userEvent.setup();
-    await screen.findByRole("option", { name: "CBS" });
-    expect(screen.getByText("No bulk exports have been requested.")).toBeTruthy();
+    expect(await screen.findByText("No bulk exports have been requested.")).toBeTruthy();
     const submit = screen.getByRole("button", { name: "Request" });
     expect((submit as HTMLButtonElement).disabled).toBe(true);
-    await user.selectOptions(screen.getByLabelText("Destination"), DEST);
+    await pick("Destination", "CBS");
     await user.type(screen.getByLabelText("Verified from"), "2026-11-01");
     await user.type(screen.getByLabelText("to (inclusive)"), "2026-11-28");
     await user.type(screen.getByLabelText("Reason"), "Before the folder existed");
@@ -137,7 +137,7 @@ describe("bulk exports", () => {
 
   test("the nav offers exports only with export.request", async () => {
     show({}, "/", session({ roles: ["operator"], permissions: ["task.work"] }));
-    await screen.findByRole("link", { name: "Review" });
+    await screen.findByRole("link", { name: "Home" });
     expect(screen.queryByRole("link", { name: "Exports" })).toBeNull();
   });
 
@@ -169,6 +169,7 @@ describe("bulk exports", () => {
       },
       `/supervision/documents/${DOC}`,
     );
+    await userEvent.click(await screen.findByRole("tab", { name: "Deliveries" }));
     const table = (await screen.findByRole("heading", { name: "Deliveries" })).closest(
       "section",
     ) as HTMLElement;

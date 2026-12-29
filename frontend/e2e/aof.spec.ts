@@ -81,7 +81,7 @@ async function fourEyes(maker: Page, checker: Page, body: Record<string, unknown
  */
 async function keyAll(page: Page, path: "review" | "adjudication", wrong?: string) {
   await page.goto(`${APP}/${path}`);
-  const surface = page.locator("section.field-mode");
+  const surface = page.locator("section[data-field]");
   const empty = page.getByText("No fields are waiting for you right now.");
   const warning = page.getByText("press Enter again to keep it", { exact: false });
   const retry = page.getByText("This could not be saved. Please try again.");
@@ -109,8 +109,8 @@ async function keyAll(page: Page, path: "review" | "adjudication", wrong?: strin
       return done;
     }
     if (path === "adjudication") {
-      const keys = await surface.locator("ul.keyed li").allTextContents();
-      const right = keys.findIndex((k) => k.endsWith(`: ${shown(step)}`));
+      const keys = await surface.locator("[data-keyed]").allTextContents();
+      const right = keys.indexOf(shown(step));
       expect(right, `a key equal to the truth among ${keys.join(" | ")}`).toBeGreaterThanOrEqual(0);
       await page.keyboard.press(`Alt+${right + 1}`);
     } else if (step.action === "empty") {
@@ -121,11 +121,11 @@ async function keyAll(page: Page, path: "review" | "adjudication", wrong?: strin
       const text = step.text ?? "";
       await page.keyboard.type(field === wrong ? text.slice(0, -1) + mistyped(text) : text);
     }
-    if (step.action !== "empty" || path === "adjudication") {
+    if (step.action !== "empty" && path === "review") {
       await page.keyboard.press("Enter");
     }
     // The next field, the end, a warning to confirm, or "try again" (Enter again).
-    const next = page.locator(`section.field-mode:not([data-field="${field}"])`);
+    const next = page.locator(`section[data-field]:not([data-field="${field}"])`);
     const advanced = next.or(empty);
     for (let attempt = 0; ; attempt += 1) {
       await expect(advanced.or(warning).or(retry)).toBeVisible();
@@ -305,11 +305,11 @@ test("a synthetic AOF from upload to signed exports", async ({ browser }) => {
   const supervisor = await signIn(browser, "supervisor1");
   await supervisor.goto(`${APP}/supervision`);
   if (!DEMO) {
-    await supervisor.getByRole("button", { name: "Refused pages" }).click();
+    await supervisor.getByRole("tab", { name: "Refused pages" }).click();
     await expect(
       supervisor.getByText("Scanned in black and white only", { exact: false }),
     ).toBeVisible();
   }
-  await supervisor.getByRole("button", { name: "Refused uploads" }).click();
+  await supervisor.getByRole("tab", { name: "Refused uploads" }).click();
   await expect(supervisor.getByText("The file could not be read", { exact: false })).toBeVisible();
 });

@@ -1,8 +1,29 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ChangeEvent, type DragEvent, useEffect, useRef, useState } from "react";
+import { UploadIcon } from "lucide-react";
+import {
+  type ChangeEvent,
+  type DragEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Spinner } from "@/components/ui/spinner";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { ApiError, type Schemas } from "../api/client";
 import { useApi } from "../api/context";
 import { ErrorPanel } from "../app/pages";
+import { Choose, Notice, PageBody, PageTitle, When } from "../app/parts";
 import { messageId } from "../i18n/messages";
 import { Text, useText } from "../i18n/Text";
 import { codeOf, dataOf } from "../supervision/query";
@@ -67,6 +88,7 @@ export function UploadPage() {
   const [batchId, setBatchId] = useState<string | null>(null);
   const [closedId, setClosedId] = useState<string | null>(null);
   const [items, setItems] = useState<Item[]>([]);
+  const [over, setOver] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const counter = useRef(0);
   const queue = useRef<Item[]>([]);
@@ -201,118 +223,136 @@ export function UploadPage() {
 
   function onDrop(event: DragEvent<HTMLElement>): void {
     event.preventDefault();
+    setOver(false);
     add(event.dataTransfer.files);
   }
 
   const busy = items.some((i) => i.state === "waiting" || i.state === "sending");
+  const failed = rows.filter((r) => r.item?.state === "failed").length;
+  const unnamed = [...rows, ...earlier.flatMap((b) => currentRows(b, [], names))].some(
+    (r) => r.name === undefined,
+  );
   return (
-    <section className="upload">
-      <h1>
-        <Text id="upload.title" />
-      </h1>
-      <label className="field-label" htmlFor="form-hint">
-        <Text id="upload.hint" />
-      </label>
-      <select
-        id="form-hint"
-        value={batch?.form_hint ?? hint}
-        disabled={current !== null}
-        onChange={(event) => setHint(event.target.value)}
-      >
-        <option value="">{text("upload.hint.none")}</option>
-        {hints.map((h) => (
-          <option key={`${h.form_id}@${h.version}`} value={h.form_id}>
-            {h.title}
-          </option>
-        ))}
-      </select>
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: drop target; the file button is the keyboard path */}
-      <div
-        className={submitted ? "dropzone closed" : "dropzone"}
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={onDrop}
-      >
-        <p>
-          <Text id={submitted ? "upload.closed" : "upload.drop"} />
-        </p>
-        {submitted ? (
-          <button type="button" className="button" onClick={startAnother}>
-            <Text id="upload.another" />
-          </button>
-        ) : (
-          <label className="button">
-            <Text id="upload.choose" />
-            <input
-              className="sr-only"
-              type="file"
-              multiple
-              accept="application/pdf,image/png,image/jpeg,image/tiff"
-              onChange={(event: ChangeEvent<HTMLInputElement>) => {
-                add(event.target.files);
-                event.target.value = "";
-              }}
+    <PageBody>
+      <PageTitle title={<Text id="upload.title" />}>
+        <Text id="upload.submit.why" />
+      </PageTitle>
+      <Card>
+        <CardContent className="flex flex-col gap-4">
+          <Field className="max-w-md">
+            <FieldLabel htmlFor="form-hint">
+              <Text id="upload.hint" />
+            </FieldLabel>
+            <Choose
+              id="form-hint"
+              value={batch?.form_hint ?? hint}
+              placeholder={text("upload.hint.none")}
+              disabled={current !== null}
+              choices={[
+                { value: "", label: text("upload.hint.none") },
+                ...hints.map((h) => ({ value: h.form_id, label: h.title })),
+              ]}
+              onChange={setHint}
             />
-          </label>
-        )}
-      </div>
-      {problem !== null ? (
-        <p className="notice" role="alert">
-          <Text id={messageId(`upload.problem.${problem}`, "upload.problem.other")} />
-        </p>
-      ) : null}
-      {recent.isError && recent.data === undefined ? (
-        <ErrorPanel error={recent.error} retry={() => void recent.refetch()} />
-      ) : null}
-      {rows.length > 0 ? <Files rows={rows} /> : null}
-      {rows.length > 0 && !busy ? (
-        <p className="muted" aria-live="polite">
-          <Text
-            id={
-              pending
-                ? "upload.processing"
-                : rows.some(refused)
-                  ? "upload.done.refused"
-                  : "upload.done"
-            }
-          />
-        </p>
-      ) : null}
-      {current !== null && !submitted ? (
-        <>
-          <p>
-            <Text id="upload.submit.why" />
-          </p>
-          <button type="button" className="button" disabled={busy} onClick={() => void submit()}>
-            <Text
-              id="upload.submit"
-              values={{ count: rows.filter((r) => r.item?.state !== "failed").length }}
-            />
-          </button>
-        </>
-      ) : null}
+          </Field>
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: drop target; the file button is the keyboard path */}
+          <div
+            className={`flex flex-col items-center gap-3 rounded-xl border border-dashed p-8 text-center transition-colors ${over ? "border-ring bg-muted" : "bg-muted/30"}`}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setOver(!submitted);
+            }}
+            onDragLeave={() => setOver(false)}
+            onDrop={onDrop}
+          >
+            <span className="flex size-9 items-center justify-center rounded-lg bg-muted">
+              <UploadIcon className="size-4" />
+            </span>
+            <p className="text-sm text-muted-foreground">
+              <Text id={submitted ? "upload.closed" : "upload.drop"} />
+            </p>
+            {submitted ? (
+              <Button onClick={startAnother}>
+                <Text id="upload.another" />
+              </Button>
+            ) : (
+              <label
+                className={buttonVariants({
+                  className:
+                    "cursor-pointer has-focus-visible:border-ring has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
+                })}
+              >
+                <Text id="upload.choose" />
+                <input
+                  className="sr-only"
+                  type="file"
+                  multiple
+                  accept="application/pdf,image/png,image/jpeg,image/tiff"
+                  onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                    add(event.target.files);
+                    event.target.value = "";
+                  }}
+                />
+              </label>
+            )}
+          </div>
+          {problem !== null ? (
+            <Notice>
+              <Text id={messageId(`upload.problem.${problem}`, "upload.problem.other")} />
+            </Notice>
+          ) : null}
+          {recent.isError && recent.data === undefined ? (
+            <ErrorPanel error={recent.error} retry={() => void recent.refetch()} />
+          ) : null}
+          {rows.length > 0 ? <Files rows={rows} /> : null}
+          {rows.length > 0 && !busy ? (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
+              {pending ? <Spinner aria-hidden="true" /> : null}
+              <Text
+                id={
+                  pending
+                    ? "upload.processing"
+                    : rows.some(refused)
+                      ? "upload.done.refused"
+                      : "upload.done"
+                }
+              />
+            </p>
+          ) : null}
+          {current !== null && !submitted ? (
+            <Button className="w-fit" disabled={busy} onClick={() => void submit()}>
+              <Text id="upload.submit" values={{ count: rows.length - failed }} />
+            </Button>
+          ) : null}
+        </CardContent>
+      </Card>
       {earlier.length > 0 ? (
-        <section aria-labelledby="earlier-title">
-          <h2 id="earlier-title">
-            <Text id="upload.earlier" />
-          </h2>
-          {earlier.map((b) => (
-            <div key={b.id}>
-              <h3>
-                <Text id="supervision.when" values={{ at: new Date(b.created_at) }} />
-              </h3>
-              <Files rows={currentRows(b, [], names)} />
-            </div>
-          ))}
-        </section>
+        <Card>
+          <CardHeader>
+            <h2>
+              <CardTitle>
+                <Text id="upload.earlier" />
+              </CardTitle>
+            </h2>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            {earlier.map((b) => (
+              <div key={b.id}>
+                <h3 className="text-xs font-medium text-muted-foreground">
+                  <When at={b.created_at} />
+                </h3>
+                <Files rows={currentRows(b, [], names)} />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
       ) : null}
-      {[...rows, ...earlier.flatMap((b) => currentRows(b, [], names))].some(
-        (r) => r.name === undefined,
-      ) ? (
-        <p className="muted">
+      {unnamed ? (
+        <p className="text-xs text-muted-foreground">
           <Text id="upload.unnamed.why" />
         </p>
       ) : null}
-    </section>
+    </PageBody>
   );
 }
 
@@ -345,21 +385,21 @@ function currentRows(
 
 function Files({ rows }: { rows: Row[] }) {
   return (
-    <table className="files">
-      <thead>
-        <tr>
-          <th>
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead className="w-2/5">
             <Text id="upload.file" />
-          </th>
-          <th>
+          </TableHead>
+          <TableHead>
             <Text id="upload.status" />
-          </th>
-        </tr>
-      </thead>
-      <tbody>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
         {rows.map((row) => (
-          <tr key={row.key}>
-            <td>
+          <TableRow key={row.key}>
+            <TableCell className="align-top font-medium break-words whitespace-normal">
               {row.name ?? (
                 <Text
                   id="upload.unnamed"
@@ -369,14 +409,33 @@ function Files({ rows }: { rows: Row[] }) {
                   }}
                 />
               )}
-            </td>
-            <td>
+            </TableCell>
+            <TableCell className="whitespace-normal">
               <Status row={row} />
-            </td>
-          </tr>
+            </TableCell>
+          </TableRow>
         ))}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
+  );
+}
+
+type Tone = "blue" | "green" | "amber" | "red" | "gray";
+const DOTS: Readonly<Record<Tone, string>> = {
+  blue: "bg-blue-500",
+  green: "bg-green-600",
+  amber: "bg-amber-500",
+  red: "bg-red-600",
+  gray: "bg-muted-foreground",
+};
+
+/** An outcome and its reason: a coloured dot, and words that wrap on a phone. */
+function Outcome({ tone, children }: { tone: Tone; children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-2">
+      <span className={`mt-1.5 size-2 shrink-0 rounded-full ${DOTS[tone]}`} aria-hidden="true" />
+      <span className={tone === "red" ? "text-destructive" : undefined}>{children}</span>
+    </div>
   );
 }
 
@@ -384,51 +443,67 @@ function Status({ row: { item, upload } }: { row: Row }) {
   if (upload === undefined) {
     if (item?.state === "failed") {
       return (
-        <span className="refused">
+        <Outcome tone="red">
           <Text
             id={messageId(`upload.problem.${item.problem ?? "other"}`, "upload.problem.other")}
           />
-        </span>
+        </Outcome>
       );
     }
     return (
-      <Text id={item?.state === "sending" ? "upload.state.sending" : "upload.state.waiting"} />
+      <Outcome tone="gray">
+        <Text id={item?.state === "sending" ? "upload.state.sending" : "upload.state.waiting"} />
+      </Outcome>
     );
   }
   if (upload.status === "rejected" || upload.status === "failed") {
     return (
-      <span className="refused">
+      <Outcome tone="red">
         <Text
           id={messageId(`upload.refused.${upload.reason ?? "other"}`, "upload.refused.other")}
         />
-      </span>
+      </Outcome>
     );
   }
   if (upload.pages.length === 0) {
-    return <Text id="upload.state.received" />;
+    return (
+      <Outcome tone="blue">
+        <Text id="upload.state.received" />
+      </Outcome>
+    );
   }
   return (
-    <ul className="outcomes">
+    <ul className="flex flex-col gap-1">
       {upload.pages.map((pages) => (
-        <li key={`${pages.outcome}:${pages.reason}`} className={pages.outcome}>
-          <Text id={PAGES[pages.outcome]} values={{ pages: pages.count }} />
-          {pages.reason === null ? null : (
-            <>
-              {" "}
-              <Text
-                id={
-                  pages.outcome === "accepted"
-                    ? "upload.pages.bitonal"
-                    : messageId(`reason.${pages.reason}`, "reason.page_failed")
-                }
-              />
-            </>
-          )}
+        <li key={`${pages.outcome}:${pages.reason}`}>
+          <Outcome tone={TONES[pages.outcome]}>
+            <Text id={PAGES[pages.outcome]} values={{ pages: pages.count }} />
+            {pages.reason === null ? null : (
+              <>
+                {" "}
+                <Text
+                  id={
+                    pages.outcome === "accepted"
+                      ? "upload.pages.bitonal"
+                      : messageId(`reason.${pages.reason}`, "reason.page_failed")
+                  }
+                />
+              </>
+            )}
+          </Outcome>
         </li>
       ))}
     </ul>
   );
 }
+
+const TONES: Readonly<Record<Pages["outcome"], Tone>> = {
+  processing: "blue",
+  accepted: "green",
+  supervisor: "amber",
+  refused: "red",
+  blank: "gray",
+};
 
 const PAGES = {
   processing: "upload.pages.processing",

@@ -1,6 +1,32 @@
-/* No inline styles anywhere: the CSP allows stylesheets from 'self' only (ADR 0031). */
+/* No inline styles anywhere: the CSP allows stylesheets from 'self' only (ADR 0031). The look is
+ * shadcn/ui's default Nova style with its neutral colours (ADR 0046). */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./styles/shadcn.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Geist (OFL, public/licenses/): Latin only. */
+@font-face {
+  font-family: "Geist Variable";
+  src: url("@fontsource-variable/geist/files/geist-latin-ext-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Geist Variable";
+  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* Bangla (OFL, public/licenses/): only the Bengali characters, so Latin text and the digits people
- * key keep the system font. */
+ * key keep the Latin font. */
 @font-face {
   font-family: "Noto Sans Bengali UI";
   src: url("./fonts/NotoSansBengali.woff2") format("woff2");
@@ -10,369 +36,153 @@
 }
 
 :root {
-  --ink: #1b1f24;
-  --muted: #57606a;
-  --line: #d0d7de;
-  --paper: #ffffff;
-  --page: #f6f8fa;
-  --accent: #1f4e79;
-  --focus: #e8a400;
-  --danger: #b42318;
-  font-family:
-    "Noto Sans Bengali UI", system-ui, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Bengali",
-    sans-serif;
-  font-size: 16px;
-  line-height: 1.5;
-  color: var(--ink);
-  background: var(--page);
+  color-scheme: light;
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
 }
 
-* {
-  box-sizing: border-box;
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
 }
 
-body {
-  margin: 0;
+@theme inline {
+  --font-sans:
+    "Geist Variable", "Noto Sans Bengali UI", system-ui, "Segoe UI", Roboto, "Noto Sans",
+    "Noto Sans Bengali", sans-serif;
+  --font-heading: var(--font-sans);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
 }
 
-:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
 }
 
-.skip-link {
-  position: absolute;
-  left: -999px;
+/* Drawn on a scan, in page pixels: strokes stay thin at every zoom. */
+@layer components {
+  .region {
+    fill: rgb(245 158 11 / 0.18);
+    stroke: #f59e0b;
+    stroke-width: 3px;
+    vector-effect: non-scaling-stroke;
+  }
+  .outline-page {
+    fill: rgb(59 130 246 / 0.08);
+    stroke: #3b82f6;
+    stroke-width: 2px;
+    vector-effect: non-scaling-stroke;
+  }
+  .corner {
+    fill: rgb(255 255 255 / 0.8);
+    stroke: #3b82f6;
+    stroke-width: 2px;
+    vector-effect: non-scaling-stroke;
+    cursor: grab;
+    touch-action: none;
+  }
+  .corner.active {
+    fill: #f59e0b;
+  }
 }
 
-.skip-link:focus {
-  left: 1rem;
-  top: 1rem;
-  background: var(--paper);
-  padding: 0.5rem 1rem;
-}
-
-.shell {
-  display: grid;
-  grid-template-columns: 14rem 1fr;
-  grid-template-rows: auto 1fr;
-  min-height: 100vh;
-}
-
-.header {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.75rem 1.5rem;
-  background: var(--accent);
-  color: var(--paper);
-}
-
-.brand {
-  font-weight: 600;
-  margin-right: auto;
-}
-
-.nav {
-  display: flex;
-  flex-direction: column;
-  padding: 1rem 0;
-  background: var(--paper);
-  border-right: 1px solid var(--line);
-}
-
-.nav a {
-  padding: 0.5rem 1.5rem;
-  color: var(--ink);
-  text-decoration: none;
-}
-
-.nav a.active {
-  font-weight: 600;
-  border-left: 4px solid var(--accent);
-  padding-left: calc(1.5rem - 4px);
-}
-
-.main {
-  padding: 1.5rem 2rem;
-}
-
-.card {
-  max-width: 32rem;
-  padding: 2rem;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-
-.centered {
-  margin: 10vh auto;
-  text-align: center;
-}
-
-.muted {
-  color: var(--muted);
-}
-
-.button {
-  display: inline-block;
-  padding: 0.5rem 1.25rem;
-  border: 1px solid var(--accent);
-  border-radius: 6px;
-  background: var(--accent);
-  color: var(--paper);
-  font: inherit;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.button.secondary {
-  background: transparent;
-  border-color: var(--paper);
-}
-
-.button:disabled {
-  opacity: 0.6;
-  cursor: progress;
-}
-
-/* Field mode (ADR 0030): the crop large, the input right under it. */
-.field-mode {
-  max-width: 60rem;
-}
-
-.field-mode:focus {
-  outline: none; /* the focus ring belongs on the inputs inside */
-}
-
-.crop {
-  display: block;
-  max-width: 100%;
-  max-height: 14rem;
-  border: 1px solid var(--line);
-  background: var(--paper);
-  image-rendering: pixelated;
-}
-
-.card-strip {
-  margin: 0;
-}
-
-.crop.zoomed {
-  max-height: none;
-  width: 100%;
-}
-
-.field-label {
-  display: block;
-  margin: 1rem 0 0.25rem;
-  font-weight: 600;
-}
-
-.field-input {
-  width: 100%;
-  padding: 0.5rem 0.75rem;
-  font: inherit;
-  font-size: 1.5rem;
-  letter-spacing: 0.08em;
-  border: 2px solid var(--accent);
-  border-radius: 6px;
-}
-
-.choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  border: 0;
-  padding: 0;
-  font-size: 1.25rem;
-}
-
-.choice kbd,
-.keys kbd {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 0 0.3rem;
-  font-size: 0.85em;
-}
-
-.keyed {
-  padding-left: 1.25rem;
-  font-size: 1.25rem;
-}
-
-.notice {
-  margin: 0.75rem 0;
-  padding: 0.5rem 0.75rem;
-  border-left: 4px solid var(--focus);
-  background: #fff8e1;
-}
-
-.actions {
-  display: flex;
-  gap: 0.75rem;
-  margin-top: 1rem;
-}
-
-.button.quiet {
-  background: transparent;
-  color: var(--accent);
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
-/* Upload (plan §5.14). */
-.dropzone {
-  margin: 1rem 0;
-  padding: 2rem;
-  border: 2px dashed var(--line);
-  border-radius: 8px;
-  background: var(--paper);
-  text-align: center;
-}
-
-.dropzone.closed {
-  border-style: solid;
-  color: var(--muted);
-}
-
-.files {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 1rem 0;
-  background: var(--paper);
-}
-
-.files th,
-.files td {
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-}
-
-/* Upload: what became of each file's pages. */
-.outcomes {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.files .refused {
-  color: var(--danger);
-}
-
-/* Supervision (ADR 0040) and document mode (ADR 0030). */
-.supervision section,
-.document > section {
-  margin-bottom: 2rem;
-}
-
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0.75rem 0;
-}
-
-.files code {
-  font-size: 0.85em;
-  word-break: break-all;
-}
-
-.row-actions {
-  white-space: nowrap;
-}
-
-.value.revealed {
-  font-weight: 600;
-}
-
-.decisions .actions {
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.page-view {
-  margin: 1rem 0;
-}
-
-.page {
-  display: block;
-  width: 100%;
-  max-width: 50rem;
-  height: auto;
-  border: 1px solid var(--line);
-  background: var(--paper);
-}
-
-.region {
-  fill: rgb(232 160 0 / 0.15);
-  stroke: var(--focus);
-  stroke-width: 3px;
-  vector-effect: non-scaling-stroke;
-}
-
-.button.danger {
-  background: var(--danger);
-  border-color: var(--danger);
-}
-
-/* Manual alignment (ADR 0040): handles and outline in page pixels, strokes kept thin. */
-.align:focus {
-  outline: none;
-}
-
-.outline {
-  fill: rgb(31 78 121 / 0.08);
-  stroke: var(--accent);
-  stroke-width: 2px;
-  vector-effect: non-scaling-stroke;
-}
-
-.corner {
-  fill: rgb(255 255 255 / 0.8);
-  stroke: var(--accent);
-  stroke-width: 2px;
-  vector-effect: non-scaling-stroke;
-  cursor: grab;
-  touch-action: none;
-}
-
-.corner.active {
-  fill: var(--focus);
-}
-
-img.page {
-  max-height: 80vh;
-  width: auto;
-}
-
-.files tr.current {
-  background: #fff8e1;
-}
-
-/* The page beside the choices it needs (classification). */
-.split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem);
-  gap: 1.5rem;
-  align-items: start;
-}
-
-.split img.page {
-  width: 100%;
-  max-height: none;
-}
-
-@media (max-width: 60rem) {
-  .split {
-    grid-template-columns: 1fr;
+/* People who ask their system for less motion get none of the transitions. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    /* biome-ignore lint/complexity/noImportantStyles: it must win over every component */
+    animation-duration: 1ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: it must win over every component */
+    transition-duration: 1ms !important;
   }
 }

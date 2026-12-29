@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useApi } from "../api/context";
+import { Loading } from "../app/pages";
+import { Notice } from "../app/parts";
 import { useLabel } from "../i18n/locale";
 import { messageId } from "../i18n/messages";
 import { Text, useText } from "../i18n/Text";
-import { Code } from "../supervision/codes";
+import { FieldValue } from "../supervision/FieldValue";
 import { regionPoints } from "../supervision/homography";
 import { PageSvg, usePageImage } from "../supervision/pageImage";
 import { CONTENT_QUERY, codeOf, dataOf } from "../supervision/query";
@@ -28,67 +30,49 @@ export function DocumentPanel({ taskId, fieldName }: { taskId: string; fieldName
   );
   if (doc.isError) {
     return (
-      <p className="notice" role="alert">
-        <Text id={messageId(`document.error.${codeOf(doc.error)}`, "document.error.other")} />
-      </p>
+      <div className="p-4">
+        <Notice>
+          <Text id={messageId(`document.error.${codeOf(doc.error)}`, "document.error.other")} />
+        </Notice>
+      </div>
     );
   }
   if (!doc.data) {
-    return <Text id="app.loading" />;
+    return <Loading />;
   }
   const field = doc.data.fields.find((f) => f.name === fieldName) ?? null;
   const page = doc.data.pages.find((p) => p.form_page === field?.page) ?? null;
   const region =
     field !== null && page?.homography ? regionPoints(page.homography, field.region) : null;
   return (
-    <section className="document-panel" aria-labelledby="document-panel-title">
-      <h2 id="document-panel-title">
-        <Text id="review.document.title" />
-      </h2>
-      <table className="files">
-        <thead>
-          <tr>
-            <th>
-              <Text id="document.field" />
-            </th>
-            <th>
-              <Text id="document.value" />
-            </th>
-            <th>
-              <Text id="document.state" />
-            </th>
-          </tr>
-        </thead>
-        <tbody>
+    <section
+      className="flex min-h-0 flex-col-reverse lg:grid lg:grid-cols-[14rem_minmax(0,1fr)]"
+      aria-labelledby="document-panel-title"
+    >
+      <div className="relative border-t bg-sidebar p-2 lg:overflow-y-auto lg:border-t-0 lg:border-r">
+        <h2
+          id="document-panel-title"
+          className="px-2 py-1 text-xs font-medium text-muted-foreground"
+        >
+          <Text id="review.document.title" />
+        </h2>
+        <ul>
           {doc.data.fields.map((f) => (
-            <tr
+            <li
               key={f.name}
-              className={f.name === fieldName ? "current" : undefined}
+              className="rounded-md px-2 py-1.5 text-sm aria-current:bg-amber-100 dark:aria-current:bg-amber-950"
               aria-current={f.name === fieldName ? "true" : undefined}
             >
-              <td>{labelOf(f)}</td>
-              <td>
-                {f.mark !== null ? (
-                  <Code prefix="mark" code={f.mark} />
-                ) : f.value === null ? (
-                  <span className="muted">
-                    <Text id="document.notFinal" />
-                  </span>
-                ) : typeof f.value === "boolean" ? (
-                  <Text id={f.value ? "review.flag.ticked" : "review.flag.notTicked"} />
-                ) : (
-                  f.value
-                )}
-              </td>
-              <td>
-                <Code prefix="fieldState" code={f.state} />
-              </td>
-            </tr>
+              <p>{labelOf(f)}</p>
+              <p className="text-xs break-words text-muted-foreground">
+                <FieldValue field={f} />
+              </p>
+            </li>
           ))}
-        </tbody>
-      </table>
+        </ul>
+      </div>
       {page !== null ? (
-        <figure className="page-view">
+        <figure className="relative flex flex-col gap-2 bg-muted/60 p-4 lg:overflow-y-auto">
           <PageSvg
             url={url}
             error={error}
@@ -99,7 +83,7 @@ export function DocumentPanel({ taskId, fieldName }: { taskId: string; fieldName
             {region !== null ? <polygon className="region" points={region} /> : null}
           </PageSvg>
           {field !== null ? (
-            <figcaption className="muted">
+            <figcaption className="text-center text-xs text-muted-foreground">
               {region !== null ? (
                 <Text id="document.regionShown" values={{ label: labelOf(field) }} />
               ) : (

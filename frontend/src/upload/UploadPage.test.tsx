@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { makeQueryClient, Providers } from "../app/App";
+import { pick } from "../test/actions";
 import { fakeApi } from "../test/fakeApi";
 import { UploadPage } from "./UploadPage";
 
@@ -68,8 +69,7 @@ describe("upload", () => {
         return { status: 201, body: upload(`upl_${sent}`, "received") };
       },
     });
-    await screen.findByRole("option", { name: "Account opening" });
-    await userEvent.selectOptions(screen.getByLabelText(/Form/), "demo_bank.aof_individual");
+    await pick(/Form/, "Account opening");
     await userEvent.upload(screen.getByLabelText(/Choose files/), [
       file("আবেদন ১.pdf", "one"),
       file("form 2.pdf", "two"),

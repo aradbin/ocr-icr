@@ -1,9 +1,9 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { makeQueryClient, Providers } from "../app/App";
 import { ROUTES } from "../app/routes";
+import { menu } from "../test/actions";
 import { fakeApi, session } from "../test/fakeApi";
 import { LOCALE_KEY } from "./locale";
 
@@ -29,9 +29,7 @@ test("the switch changes every string, the page language and title, and is remem
   const first = show();
   await screen.findByRole("navigation", { name: "Main" });
   expect(document.documentElement.lang).toBe("en");
-  const button = screen.getByRole("button", { name: "বাংলা" });
-  expect(button.lang).toBe("bn");
-  await userEvent.click(button);
+  await menu("Language", "বাংলা", "menuitemradio");
   const nav = screen.getByRole("navigation", { name: "প্রধান মেনু" });
   expect([...nav.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["হোম", "যাচাই", "আপলোড"]);
   expect(document.documentElement.lang).toBe("bn");
@@ -40,14 +38,14 @@ test("the switch changes every string, the page language and title, and is remem
   first.unmount();
 
   show();
-  await userEvent.click(await screen.findByRole("button", { name: "English" }));
+  await menu("ভাষা", "English", "menuitemradio");
   expect(screen.getByRole("navigation", { name: "Main" })).toBeTruthy();
   expect(window.localStorage.getItem(LOCALE_KEY)).toBe("en");
 });
 
 test("the sign-in page offers the language before anyone signs in", async () => {
   show(false);
-  await userEvent.click(await screen.findByRole("button", { name: "বাংলা" }));
+  await menu("Language", "বাংলা", "menuitemradio");
   expect(screen.getByRole("link", { name: "সাইন ইন করুন" })).toBeTruthy();
 });
 
@@ -62,6 +60,6 @@ test("an unknown stored value, or blocked storage, falls back to English", async
     throw new Error("blocked");
   });
   show(false);
-  await userEvent.click(await screen.findByRole("button", { name: "বাংলা" }));
+  await menu("Language", "বাংলা", "menuitemradio");
   expect(screen.getByRole("link", { name: "সাইন ইন করুন" })).toBeTruthy();
 });
