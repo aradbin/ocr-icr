@@ -48,11 +48,14 @@ from ocricr.pipeline.pages import (
 from ocricr.pipeline.preview import render_preview
 from ocricr.pipeline.quality import QaThresholds
 from ocricr.pipeline.queues import (
+    PageOutcome,
+    PageOutcomeCount,
     RefusedPage,
     StateCount,
     StoppedDocument,
     WaitingPage,
     document_counts,
+    page_outcomes,
     refused_page_count,
     refused_pages,
     stopped_documents,
@@ -110,6 +113,8 @@ __all__ = [
     "ManualError",
     "PageKind",
     "PageNotFoundError",
+    "PageOutcome",
+    "PageOutcomeCount",
     "PageRecord",
     "PageRegistry",
     "PageStatus",
@@ -134,6 +139,7 @@ __all__ = [
     "export_job",
     "load_card_definitions",
     "load_catalog_form",
+    "page_outcomes",
     "refused_page_count",
     "refused_pages",
     "render_preview",

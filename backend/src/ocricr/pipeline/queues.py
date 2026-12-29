@@ -4,13 +4,17 @@ Read-only views for the supervisor screens, oldest first: documents the pipeline
 reason (``in_review`` with ``form_unknown``, ``page_missing``, ``alignment_failed``, ...) or that
 failed, and pages waiting for classification. Newest first: pages refused (QA: ``bitonal_scan``,
 ``resolution_too_low``) or failed before they joined a document, which no other queue shows.
+``page_outcomes`` tells the person who uploaded a file what became of its pages.
 Callers run them in a tenant transaction.
 """
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 
 from sqlalchemy import Connection, and_, func, or_, select
 
@@ -158,3 +162,77 @@ def waiting_page_count(conn: Connection) -> tuple[int, datetime | None]:
         )
     ).one()
     return int(row[0]), row[1]
+
+
+class PageOutcome(StrEnum):
+    """What became of an uploaded page, for the person who uploaded it."""
+
+    PROCESSING = "processing"
+    ACCEPTED = "accepted"
+    """On its way as part of a document: being reviewed, or already verified."""
+    SUPERVISOR = "supervisor"
+    """Waits for a supervisor's decision."""
+    REFUSED = "refused"
+    BLANK = "blank"
+
+
+@dataclass(frozen=True, slots=True)
+class PageOutcomeCount:
+    outcome: PageOutcome
+    reason: SafeStr | None
+    count: int
+
+
+_MOVING_DOCUMENTS = frozenset(
+    {DocumentState.RECEIVED, DocumentState.PREPROCESSED, DocumentState.CLASSIFIED}
+)
+
+
+def _outcome(
+    status: PageStatus, reason: str | None, state: DocumentState | None, stopped: str | None
+) -> tuple[PageOutcome, str | None]:
+    """``state`` and ``stopped`` are the page's document's state and reason, if it has one."""
+    if status is PageStatus.BLANK:
+        return PageOutcome.BLANK, None
+    if status in (PageStatus.REJECTED, PageStatus.FAILED):
+        return PageOutcome.REFUSED, reason
+    if status is PageStatus.NEEDS_CLASSIFICATION:
+        return PageOutcome.SUPERVISOR, "needs_classification"
+    if state is None or state in _MOVING_DOCUMENTS:
+        return PageOutcome.PROCESSING, None
+    if state is DocumentState.REJECTED:
+        return PageOutcome.REFUSED, stopped
+    if state is DocumentState.FAILED or (state is DocumentState.IN_REVIEW and stopped is not None):
+        return PageOutcome.SUPERVISOR, stopped
+    return PageOutcome.ACCEPTED, None
+
+
+def page_outcomes(
+    conn: Connection, uploads: Collection[UploadId]
+) -> dict[UploadId, list[PageOutcomeCount]]:
+    """How many pages of each upload ended how, and why. Uploads without pages are left out."""
+    if not uploads:
+        return {}
+    p = pipeline_pages
+    rows = conn.execute(
+        select(p.c.upload_id, p.c.status, p.c.reason, _D.c.state, _D.c.reason, func.count())
+        .select_from(p.outerjoin(_D, _D.c.id == p.c.document_id))
+        .where(p.c.upload_id.in_(uploads))
+        .group_by(p.c.upload_id, p.c.status, p.c.reason, _D.c.state, _D.c.reason)
+    ).all()
+    counts: dict[UploadId, Counter[tuple[PageOutcome, str | None]]] = {}
+    for upload_id, status, reason, state, stopped, count in rows:
+        outcome = _outcome(
+            PageStatus(status), reason, None if state is None else DocumentState(state), stopped
+        )
+        counts.setdefault(upload_id, Counter())[outcome] += count
+    order = list(PageOutcome)
+    return {
+        upload_id: [
+            PageOutcomeCount(outcome, None if reason is None else SafeStr(reason), count)
+            for (outcome, reason), count in sorted(
+                found.items(), key=lambda item: (order.index(item[0][0]), item[0][1] or "")
+            )
+        ]
+        for upload_id, found in counts.items()
+    }

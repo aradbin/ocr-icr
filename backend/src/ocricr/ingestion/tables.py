@@ -33,6 +33,7 @@ ingestion_batches = Table(
     Column("source_id", TypedId(SourceId)),  # the watched-folder source it came from
     CheckConstraint("channel IN ('upload', 'api', 'watched_folder')", name="channel"),
     CheckConstraint("status IN ('open', 'submitted')", name="status"),
+    Index("ix_ingestion_batches_owner", "tenant_id", "created_by", "created_at", "id"),
     comment="A set of files received together (Phase 1 plan 5.4).",
 )
 

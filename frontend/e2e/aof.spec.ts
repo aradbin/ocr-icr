@@ -261,12 +261,25 @@ test("a synthetic AOF from upload to signed exports", async ({ browser }) => {
   await operator1
     .locator('input[type="file"]')
     .setInputFiles(["aof.tif", "bitonal.tif", "corrupt.tif"].map((f) => join(BATCH, f)));
+  // Each file's outcome shows before the batch is submitted, and again after a refresh.
+  const finished = "Some files or pages were not accepted";
+  const outcomes = [
+    "2 pages read",
+    "2 blank pages skipped",
+    "1 page refused. Scanned in black and white only (scan in greyscale)",
+    "Refused: the file could not be read.",
+  ];
+  await expect(operator1.getByText(finished)).toBeVisible({ timeout: 180_000 });
+  await expect(operator1.getByRole("cell", { name: "bitonal.tif" })).toBeVisible();
+  for (const outcome of outcomes) {
+    await expect(operator1.getByText(outcome)).toBeVisible();
+  }
+  await operator1.reload();
+  for (const outcome of outcomes) {
+    await expect(operator1.getByText(outcome)).toBeVisible();
+  }
   await operator1.getByRole("button", { name: "Submit the batch (3 files)" }).click();
-  await expect(operator1.getByText("Every file is accounted for.")).toBeVisible({
-    timeout: 180_000,
-  });
-  await expect(operator1.getByText("4 pages read")).toBeVisible();
-  await expect(operator1.getByText("Refused", { exact: false })).toBeVisible();
+  await expect(operator1.getByRole("button", { name: "Upload more files" })).toBeVisible();
 
   // Blind double keying: operator1 keys every field; operator2 the second keys, one wrong.
   const first = await keyAll(operator1, "review");

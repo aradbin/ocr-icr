@@ -104,12 +104,14 @@ def test_every_page_ends_in_a_result_or_a_reasoned_exception(
     files |= refusals()
 
     batch = loop.call("op1", Role.OPERATOR, "POST", "/api/v1/batches", json={}).json()
-    for data in files.values():
+    sent_as: dict[str, str] = {}
+    for case, data in files.items():
         sent = loop.call(
             "op1", Role.OPERATOR, "POST", f"/api/v1/batches/{batch['id']}/files", content=data,
             headers={"Content-Type": "application/octet-stream"},
         )  # fmt: skip
         assert sent.status_code == 201, sent.text
+        sent_as[sent.json()["id"]] = case
     loop.call("op1", Role.OPERATOR, "POST", f"/api/v1/batches/{batch['id']}/submit")
     loop.run_worker()
 
@@ -177,6 +179,26 @@ def test_every_page_ends_in_a_result_or_a_reasoned_exception(
         if state in ("rejected", "failed"):
             assert reason, f"document {document_id} {state} without a reason"
     assert dead == [], f"dead jobs: {dead}"
+
+    # The person who uploaded the files sees the same: nothing still "being checked", every page
+    # counted, and a reason wherever a page was refused or waits for a supervisor.
+    (mine,) = loop.call("op1", Role.OPERATOR, "GET", "/api/v1/batches").json()["items"]
+    shown = {sent_as[u["id"]]: u for u in mine["uploads"]}
+    assert set(shown) == set(files)
+    for case, upload in shown.items():
+        assert sum(p["count"] for p in upload["pages"]) == (upload["page_count"] or 0), case
+        for p in upload["pages"]:
+            assert p["outcome"] != "processing", (case, p)
+            assert (p["reason"] is not None) == (p["outcome"] in ("refused", "supervisor")), case
+    assert shown["bitonal"]["pages"] == [
+        {"outcome": "refused", "reason": "bitonal_scan", "count": 1}
+    ]
+    assert shown["unidentifiable"]["pages"] == [
+        {"outcome": "supervisor", "reason": "form_unknown", "count": 1}
+    ]
+    assert (shown["corrupt"]["reason"], shown["corrupt"]["pages"]) == ("decode_failed", [])
+    assert {p["outcome"] for p in shown["stamp"]["pages"]} <= {"accepted", "blank"}
+    assert "blank" in {p["outcome"] for p in shown["blank_back"]["pages"]}
 
     # The batch covered what it should.
     expected = {
