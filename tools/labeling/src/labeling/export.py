@@ -12,19 +12,54 @@ import hashlib
 import io
 import json
 import random
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 from pydantic import TypeAdapter
 
-from evalharness.imaging import field_crop, match_pages, page_view
+from evalharness.imaging import PageView, field_crop, match_pages, page_view
 from labeling.models import GUIDE_VERSION, Bundle, CollectedItem, Option, ScanItem, Task
+from ocricr.core.schemas.common import Rect
 from ocricr.core.schemas.dataset import DatasetManifest, Split
-from ocricr.core.schemas.formdef import FormDefinition, RadioGroupSpec
+from ocricr.core.schemas.formdef import FieldDef, FormDefinition, RadioGroupSpec
+from ocricr.pipeline.cropping import picture_reach
 
 CROP_MARGIN_MM = 3.0
-"""Context around the field, so writing just outside the box is visible."""
+"""Least context around the field, so writing just outside the box is visible."""
+
+
+def task_region(f: FieldDef, fields: Sequence[FieldDef]) -> Rect:
+    """The part of the template page an annotator sees for ``f``: as an operator does, with the
+    space around the field where people write corrections."""
+    reach = picture_reach(f, fields, CROP_MARGIN_MM)
+    x, y = max(0.0, f.region.x - reach.left), max(0.0, f.region.y - reach.above)
+    return Rect(
+        x=x, y=y, width=f.region.right + reach.right - x, height=f.region.bottom + reach.below - y
+    )
+
+
+def task_picture(view: PageView, f: FieldDef, fields: Sequence[FieldDef]) -> Image.Image:
+    """``task_region`` cut from the scan. The scan isn't straightened, so on a tilted page the
+    crop's corners reach further than the region: they are left white, as they can hold the
+    writing of another field."""
+    seen = task_region(f, fields)
+    crop = field_crop(view, seen, margin_mm=0.0, refine_on=f.region)
+    corners = [
+        view.to_px(x, y)
+        for x, y in (
+            (seen.x, seen.y),
+            (seen.right, seen.y),
+            (seen.right, seen.bottom),
+            (seen.x, seen.bottom),
+        )
+    ]
+    left, top = crop.origin
+    dx, dy = crop.shift
+    inside = Image.new("L", crop.scan.size, 0)
+    ImageDraw.Draw(inside).polygon([(x + dx - left, y + dy - top) for x, y in corners], fill=255)
+    return Image.composite(crop.scan, Image.new("L", crop.scan.size, 255), inside)
 
 
 def scan_items(manifest_path: Path) -> list[ScanItem]:
@@ -90,7 +125,7 @@ def export_bundle(
             view = views.get(f.page)
             if view is None or f.name in masked.get(item.item_id, []):
                 continue  # page missing from the scan, or masked: nothing to label
-            crop = field_crop(view, f.region, margin_mm=CROP_MARGIN_MM).scan
+            crop = task_picture(view, f, form.fields)
             task_id = f"t{len(tasks):06d}"
             rel = f"crops/{task_id}.png"
             data = _png(crop)

@@ -245,16 +245,19 @@ def _refine(view: PageView, rect: Rect) -> tuple[int, int]:
     return best
 
 
-def field_crop(view: PageView, rect: Rect, margin_mm: float = 1.0) -> FieldCrop:
+def field_crop(
+    view: PageView, rect: Rect, margin_mm: float = 1.0, refine_on: Rect | None = None
+) -> FieldCrop:
     """Crop ``rect`` (plus margin) from the scan, refined to where the printed lines around the
-    field actually are, and subtract the template."""
+    field actually are, and subtract the template. A ``rect`` wider than the field needs the
+    field's own region in ``refine_on``: its border is what aligns the crop."""
     h, w = view.scan.shape
+    dx, dy = _refine(view, refine_on or rect)
     left, top, right, bottom = _box(view, rect, margin_mm)
-    left, top = max(0, left), max(0, top)
-    right, bottom = min(w, right), min(h, bottom)
+    # Both the crop and its shifted counterpart in the scan stay on the page.
+    left, top = max(0, left, -dx), max(0, top, -dy)
+    right, bottom = min(w, right, w - dx), min(h, bottom, h - dy)
     tmpl = view.template[top:bottom, left:right]
-    best = _refine(view, rect)
-    dx, dy = best
     patch = view.scan[top + dy : top + dy + tmpl.shape[0], left + dx : left + dx + tmpl.shape[1]]
     # Dilate the template's lines a little so slight blur and residual skew don't leave edges.
     padded = np.pad(tmpl, 1, mode="edge")

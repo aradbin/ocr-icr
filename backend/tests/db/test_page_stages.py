@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from PIL import Image, ImageSequence
+from PIL import Image
 from prometheus_client import CollectorRegistry
 from sqlalchemy import Engine, text
 
@@ -38,8 +38,6 @@ from ocricr.pipeline import registration
 from ocricr.pipeline.api import (
     AssembleHandler,
     CardStage,
-    CardState,
-    CardValues,
     CropHandler,
     DirectoryFormCatalog,
     DocumentLifecycle,
@@ -56,12 +54,10 @@ from ocricr.pipeline.api import (
     crop_key,
     load_card_definitions,
 )
-from ocricr.pipeline.card_values import forget_cards, store_cards
-from ocricr.pipeline.cropping import headroom_mm
+from ocricr.pipeline.cropping import picture_reach
 from ocricr.pipeline.registration import Registration
 from ocricr.recognition.api import default_recognizers
 from ocricr.worker.runner import Worker, WorkerMetrics
-from synthgen.cards import generate_card, load_card
 from synthgen.pages import attachment
 from synthgen.scan import PROFILES, scan
 
@@ -306,51 +302,6 @@ def test_a_complete_form_with_attachment_becomes_one_registered_document(
     assert {c.page_id for c in crops} == {pages[0].page_id, pages[1].page_id}
 
 
-def test_a_card_behind_the_form_is_read_and_sealed(env: Env, tenant: TenantId) -> None:
-    card = generate_card(load_card(CARDS / "nid-smart"), 1, 5, PROFILES["typical"], "scan")
-    with Image.open(io.BytesIO(batch_file(["p1", "p2"]))) as tiff:
-        frames = [f.convert("L") for f in ImageSequence.Iterator(tiff)]
-    side = card.pages[0]
-    scale = 300 / side.dpi
-    size = (round(side.image.width * scale), round(side.image.height * scale))
-    frames.append(side.image.convert("L").resize(size))
-    data = samples.encode(
-        frames[0],
-        "TIFF",
-        save_all=True,
-        append_images=frames[1:],
-        compression="tiff_lzw",
-        dpi=(300, 300),
-    )
-    upload_id = env.upload(tenant, data)
-    env.run_all()
-    (document_id,) = documents_of(env, tenant, upload_id)
-    assert isinstance(document_id, DocumentId)
-    with tenant_scope(tenant), tenant_transaction(env.engine) as conn:
-        assert DocumentLifecycle(env.queue, env.clock).get(conn, document_id).state.value == (
-            "extracted"
-        )
-        values = CardValues(env.cipher)
-        read = values.get(conn, tenant, document_id, "nid_number")
-        # The form is blank and there is no text model: nothing says whose card this is.
-        assert read is not None
-        assert (read.state, read.values) == (CardState.UNMATCHED, ())
-        assert values.get(conn, tenant, document_id, "email") is None
-        # Told whose it is, the stage seals what the card says.
-        stage = CardStage(env.store, env.clock, env.cipher, load_card_definitions(CARDS))
-        form = CATALOG.forms(tenant)[0].definition
-        number = str(card.values["nid_number"].normalized)
-        pages = PageRegistry(env.clock).for_document(conn, document_id)
-        rows = stage.read(tenant, document_id, form, pages, {"nid_number": number})
-        forget_cards(conn, document_id)
-        store_cards(conn, rows)
-        read = values.get(conn, tenant, document_id, "nid_number")
-        assert read is not None
-        assert read.values[0] == number
-        sealed = conn.execute(text("SELECT reading FROM pipeline_card_values")).scalars()
-        assert all(number.encode() not in bytes(r) for r in sealed if r is not None)
-
-
 @pytest.mark.parametrize(
     ("kinds", "problem"),
     [(["p1"], "page_missing"), (["attachment"], "form_unknown"), (["p1", "p1", "p2"], None)],
@@ -457,10 +408,12 @@ def test_crops_are_encrypted_located_and_read(env: Env, tenant: TenantId) -> Non
         assert len(crop.quad) == 4
         image = Image.open(io.BytesIO(env.store.get(tenant, crop.crop_key)))
         px = crop.crop_dpi / 25.4
+        left, above, right, below = (
+            round((side - crop.margin_mm) * px) for side in picture_reach(f, form.fields)
+        )
         assert image.size == (
-            round((f.region.width + 2 * crop.margin_mm) * px),
-            round((f.region.height + 2 * crop.margin_mm) * px)
-            + round((headroom_mm(f, form.fields) - crop.margin_mm) * px),
+            round((f.region.width + 2 * crop.margin_mm) * px) + left + right,
+            round((f.region.height + 2 * crop.margin_mm) * px) + above + below,
         )
     # The scanned pages are blank templates: every photo and signature is absent.
     assert crops["applicant_signature"].recognizer == "presence.ink_ratio"

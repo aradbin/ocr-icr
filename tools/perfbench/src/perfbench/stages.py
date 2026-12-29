@@ -27,7 +27,7 @@ from ocricr.ingestion.decoding import DecodedPage, decode
 from ocricr.ingestion.limits import DEFAULT_LIMITS
 from ocricr.ingestion.sniff import FileKind
 from ocricr.pipeline.catalog import CatalogForm, TemplatePage
-from ocricr.pipeline.cropping import CROP_DPI, crop_field, headroom_mm
+from ocricr.pipeline.cropping import CROP_DPI, crop_field, picture_reach
 from ocricr.pipeline.fields import _PRESENCE  # the crop stage's own rule for crop resolution
 from ocricr.pipeline.identify import IdentifyOutcome, identify
 from ocricr.pipeline.quality import DEFAULT_THRESHOLDS, QaOutcome, assess, normalize
@@ -121,7 +121,7 @@ def crop_page(page: Page, recognizers: Recognizers) -> int:
         dpi = max(CROP_DPI, round(DPI)) if field.type in _PRESENCE else CROP_DPI
         crop = crop_field(
             original, page.normalized, page.template.image, page.template.dpi,
-            page.mm_to_px, field.region, dpi, above_mm=headroom_mm(field, page.fields),
+            page.mm_to_px, field.region, dpi, reach=picture_reach(field, page.fields),
         )  # fmt: skip
         out = io.BytesIO()
         crop.image.save(out, format="PNG", compress_level=3)
