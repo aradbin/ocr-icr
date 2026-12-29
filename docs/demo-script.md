@@ -25,7 +25,7 @@ out. All of it runs on the bank's own server.
 4. Run `sudo ./demo.sh reset`, then prepare two things:
    - Take `live-4.tif` through every step to a finished result. This is your spare if something fails.
    - Upload `live-3.tif`. It is a poor scan that the system stops on purpose.
-5. Print pages 1 and 3 of `live-1.tif` (the others are blank backs and a dummy card copy) and `blank-form.pdf`.
+5. Print pages 1 and 3 of `live-1.tif`, to hold up at the start (the others are blank backs and a dummy card copy), and `blank-form.pdf`.
 6. As `operator1` and `operator2`, open Review and check that no fields are waiting.
 
 Sign in again shortly before you start. Home shows when each session ends.
@@ -56,8 +56,8 @@ after "Every file is accounted for."
 Open Review. Each screen shows the piece of the form and, under it, the value the computer read.
 
 - **A right value:** press Enter. Do a few quickly, so that they see the pace.
-- **Monthly income:** the applicant crossed out the second digit and wrote a 1 above the box. The picture on the screen
-  cuts off that 1, so show it on the printed form. The computer read 125000. Correct it to 115000.
+- **Monthly income:** the applicant crossed out the second digit and wrote a 1 above it. The computer read 125000.
+  Correct it to 115000.
 
   > "It makes mistakes, and handwriting is hard. That is why a person confirms every value. Nothing is accepted
   > automatically."
