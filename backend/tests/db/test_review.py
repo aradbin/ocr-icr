@@ -16,7 +16,7 @@ from sqlalchemy import Engine, insert, select, text
 from ocricr.admin import cli
 from ocricr.core.audit import AuditLog
 from ocricr.core.clock import FakeClock
-from ocricr.core.config import Environment, KeySettings, Settings
+from ocricr.core.config import Environment, KeySettings, Settings, StorageSettings
 from ocricr.core.crypto import AesKek, DataKeyRing, EncryptedObjectStore, KekRing, ValueCipher
 from ocricr.core.db import tenant_transaction
 from ocricr.core.fsstore import FilesystemObjectStore
@@ -677,7 +677,10 @@ def test_the_report_command(
     kek.write_bytes(base64.b64encode(os.urandom(32)))
     kek.chmod(0o600)
     settings = Settings(
-        environment=Environment.TEST, database=migrated.settings, keys=KeySettings(kek_file=kek)
+        environment=Environment.TEST,
+        database=migrated.settings,
+        storage=StorageSettings(filesystem_root=tmp_path / "objects"),
+        keys=KeySettings(kek_file=kek),
     )
     monkeypatch.setattr(cli, "load_settings", lambda: settings)
     monkeypatch.setattr(cli, "configure_logging", lambda **_: None)
