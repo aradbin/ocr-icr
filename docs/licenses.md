@@ -274,8 +274,8 @@ Testing Library). lightningcss (MPL-2.0) is Vite's CSS minifier, a build tool us
 | Distribution registry 2 (`registry:2` via mirror.gcr.io, digest-pinned) | Apache-2.0 | dev (throwaway registry in the signing test) | allowed |
 | Node.js 26.13.1 LTS (official Linux x64 build; bundles ICU, OpenSSL, V8 and others under permissive licenses) | MIT | build (frontend build and tests only; the product ships static files) | allowed |
 | pnpm 12.20.0 (`@pnpm/exe.linux-x64` native build) | MIT | build | allowed |
-| Tesseract OCR 5.3.4 (`tesseract-ocr`, Ubuntu 24.04 package) | Apache-2.0 | dev (CI, baseline evaluation only) | allowed |
-| Tesseract English model (`tesseract-ocr-eng`, tessdata) | Apache-2.0 | dev (CI, baseline evaluation only) | allowed |
+| Tesseract OCR 5.3.4 (`tesseract-ocr`, Ubuntu 24.04 package) | Apache-2.0 | dev (CI, baseline evaluation, reading printed labels in `formsetup`) | allowed |
+| Tesseract English model (`tesseract-ocr-eng`, tessdata) | Apache-2.0 | dev (CI, baseline evaluation, reading printed labels in `formsetup`) | allowed |
 | Leptonica 1.82 (Tesseract dependency) | BSD-2-Clause | dev (CI) | allowed |
 
 ## Not adopted (license reasons)
