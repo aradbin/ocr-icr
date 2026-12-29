@@ -12,7 +12,51 @@ never use this kit for real work (ADR 0043).
 - Ubuntu 24.04. Another Linux works if Docker Engine 27 or later with the Compose plugin is already there.
 - No internet. Ports 8443 and 8444 free, and the network range 172.30.1.0/24 unused.
 
-## Install
+## From this repository to a running demo, on one machine
+
+For a test server that has internet. It builds the bundle with automatic reading, then installs it on the same
+machine. It needs Ubuntu 24.04 on an Intel or AMD processor, 8 GB of memory and 20 GB of free disk space.
+
+**1. Install the tools**, in a root shell:
+
+```bash
+sudo -i
+apt-get update
+apt-get install -y git make curl docker.io docker-buildx docker-compose-v2
+curl -LsSf https://astral.sh/uv/0.11.32/install.sh | sh
+. "$HOME/.local/bin/env"
+```
+
+**2. Build the bundle:**
+
+```bash
+git clone https://github.com/aradbin/ocr-icr.git
+cd ocr-icr
+make demo-bundle DEMO_FLAGS=--reading
+```
+
+It ends with a line that starts with `bundle:`. `--reading` downloads the reading model and signs it for this
+bundle. Without it, people key every field.
+
+**3. Install it.** Use the server's own fixed address in place of `192.168.1.50`:
+
+```bash
+mkdir -p /opt/ocricr-demo
+tar -C /opt/ocricr-demo --strip-components=1 -xf out/demo/ocricr-demo-*.tar
+cd /opt/ocricr-demo
+./demo.sh install --host 192.168.1.50
+```
+
+Leave `--host` out if you will only open the demo on the server itself. It ends with the address, the user names
+and the password. Keep ports 8443 and 8444 closed to the internet.
+
+**4. Check that reading is on:** `docker logs ocricr-demo-worker-1 2>&1 | grep model.verified` prints one line. Then
+sign in as `operator1` and open Review: text fields arrive filled in, with the note "Read by machine".
+
+To move to a newer version: `./demo.sh wipe`, delete `/opt/ocricr-demo` and the old file in `out/demo`, run
+`git pull`, and repeat steps 2 and 3.
+
+## Install a finished bundle, without internet
 
 Copy the `.tar` file to the server, for example with a USB stick. Then:
 
@@ -44,8 +88,8 @@ Everyone has the same password. Use a separate browser profile or private window
 | Key the critical fields a second time, without seeing the first value | `operator2` |
 | Decide where the two differ | `senior1` |
 | Follow the work, see refused files and pages | `supervisor1` |
-| Change the configuration, approved by a second person | `config1`, then `config2` |
-| Read the audit log | `auditor1` |
+
+The Configuration and Audit pages (`config1`, `config2`, `sysadmin1`, `auditor1`) are not built yet and say so.
 
 Then `sudo ./demo.sh results` copies the finished forms, as JSON and as a CSV that opens in Excel, to `results/`.
 Six sample forms are already waiting after an install. `samples/blank-form.pdf` is the empty form.
@@ -72,7 +116,8 @@ delete the folder.
 
 On a machine with internet and this repository: `make demo-bundle`. The file is written to `out/demo/`.
 
-Signed reading models go in with
+`make demo-bundle DEMO_FLAGS=--reading` adds automatic reading: it downloads the pinned model (ADR 0045) and signs
+it with a key made for that bundle, whose private half is deleted. To use a model you signed yourself:
 `make demo-bundle DEMO_FLAGS="--models DIR --model ID@VERSION --model-key PUBLIC.pem"`. The worker checks the
 signature before it opens a model. Without models, people key every field.
 
