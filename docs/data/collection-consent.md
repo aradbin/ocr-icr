@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | **Draft v0.1 for review. Not for use yet.** Needs legal review under the Personal Data Protection Ordinance 2025 and a Bangla translation before any session. Bracketed items are filled in once decided (`docs/data/handwriting-collection.md` §11). |
-| **Date** | 2026-11-30 |
+| **Status** | **Draft v0.2 for review (2026-12-29). Not for use yet.** Needs legal review under the Personal Data Protection Act 2026 and a Bangla translation before any session. Bracketed items are filled in once decided (`docs/data/handwriting-collection.md` §11). |
+| **Date** | 2026-11-30, revised 2026-12-29 |
 | **Used by** | `docs/data/handwriting-collection.md` §6 |
 
 The writer keeps a copy of the information sheet. The signed consent form is kept by the data
@@ -18,6 +18,10 @@ forms for banks and other organizations in Bangladesh.
 
 **What we are asking you to do.** Fill in some blank bank-style forms by hand, copying made-up
 details from printed sheets we give you. A session takes about 90 minutes, with breaks.
+
+- **If you write as a customer:** one session, 3–5 forms.
+- **If you write as a bank officer:** 20–40 forms over about [number] sessions on different days. You can
+  stop after any session, and you are paid for each one you attend.
 
 **Use only the made-up details.** Never write your own name, address, phone number, NID number or
 any other real details about yourself or anyone else. **Do not use your real signature** on the
@@ -52,20 +56,22 @@ which is installed at customers' sites. The models do not contain your forms, bu
 from them.
 
 **How long we keep it.**
-- **Scans and labels:** [for as long as the product uses them, at most N years].
+- **Scans and labels:** at most [5 years] after your last session, then deleted.
 - **Paper forms:** [destroyed after scanning and checking].
 - **Your contact and payment details:** [as long as accounting law requires].
 
-**Payment.** [Amount] for the session, paid even if you stop part-way.
+**Payment.** [Amount] for each session, paid even if you stop part-way.
 
 **Taking part is your choice.** You can stop at any time during the session without giving a
 reason. Afterwards you can ask us to delete your forms by contacting [contact]:
 - We remove them from all data that is still being worked on, within [N days].
-- Test sets that are already frozen are replaced by a new version without your forms.
+- Test sets that are already frozen are replaced by a new version without your forms, and the old
+  versions, with their backups, are deleted within [N days]. Only summary figures already reported stay.
 - Models already trained before your request are not retrained, but no new model will use your forms.
 
 **Your rights.** You may ask what we hold about you, ask for corrections, or complain to [contact],
-and to the authority named under the Personal Data Protection Ordinance 2025 [name once confirmed].
+and to the authority named under the Personal Data Protection Act 2026 (the National Data Management Authority)
+[contact once it is taking complaints].
 
 **Questions.** [Contact name, phone, e-mail.]
 
@@ -83,9 +89,10 @@ Please tick each box you agree with.
 - [ ] I will write only the made-up details I am given, and I will not use my real signature on the
       forms.
 - [ ] I agree that [company] collects my handwriting on these forms and the range facts about me, and
-      uses them to test, train and demonstrate its software as described.
+      uses them to test and train its software as described.
 - [ ] I understand that models trained partly on my handwriting are installed at customers' sites,
       without my forms.
+- [ ] I know how many sessions I am asked to attend, and that I can stop after any of them.
 - [ ] I understand that I can stop at any time and later ask for my forms to be deleted, with the
       limits described.
 
@@ -97,10 +104,17 @@ Staff member: ______________________ Signature: ______________________
 
 ## Notes for the reviewer (not shown to writers)
 
-- Handwriting is personal data. Depending on the final text of the Ordinance and its rules,
-  handwriting used for recognition may count as biometric data with enhanced protection, so
-  **confirm with counsel** which category applies and whether explicit written consent, as drafted,
-  is enough.
-- Confirm that the trained-models clause (no retraining after withdrawal) is acceptable.
-- Confirm the retention periods and the withdrawal response time.
+- The law is the **Personal Data Protection Act 2026** (Act 63 of 2026, http://bdlaws.minlaw.gov.bd/act-print-1692.html, read
+  2026-12-29). It repealed the 2025 Ordinance (s.44) and counts as in force from 2025-11-06, except
+  s.23 and ss.31–35. The Bangla text is authoritative; the readings below are ours, not legal advice.
+- **Is handwriting biometric data?** The definition (s.2(14)) covers measured behavioural traits that
+  can identify a person. It doesn't name handwriting. Biometric data is sensitive data (s.2(21)), which
+  needs specific consent (s.7). **Confirm with counsel** whether it applies and whether this form is
+  enough.
+- **Notice:** consent must state the purpose, the retention period, any transfer and how to withdraw
+  (s.5(2)), and we must be able to prove it (s.5(4)).
+- **Withdrawal** requires erasing the person's data (s.13(2)); processing done before it stays lawful
+  (s.13(4)). That is why old frozen test sets are deleted, not only replaced.
+- Confirm that the trained-models clause (no retraining after withdrawal) is acceptable under s.13.
+- Confirm the retention periods (5 years proposed; regulations under s.18 may set a limit) and the withdrawal response time.
 - The Bangla translation should be checked by back-translation.

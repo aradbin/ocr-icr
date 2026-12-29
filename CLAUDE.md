@@ -11,7 +11,7 @@ agencies. Scanned paper forms → validated structured data, with human verifica
   (`docs/plans/phase-0.md` steps 14–17) and Phase 1b (steps 21–23) now run on our own handwriting
   collection (`docs/data/handwriting-collection.md`), reference server and hired operators. The revised
   steps, the protocol, the consent form and `docs/security/data-handling.md` §12 are **drafts awaiting
-  approval**. Collected data is handled like real data and stays out of cloud sessions (BUILD_PLAN §11 question 9). Do not write product
+  approval**. Collected data is handled like real data and never enters cloud sessions (decided 2026-12-29). Do not write product
   code for a phase before its plan is approved. Update this line when the phase or plan status changes.
 
 ## Hard rules (never break these)

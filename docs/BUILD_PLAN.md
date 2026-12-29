@@ -13,7 +13,7 @@
 
 - **What we are building:** an on-premise OCR (printed text) + ICR (handwritten text) data-capture platform that turns scanned paper forms into validated, structured data, with a human verification loop.
 - **Customers:** Bangladeshi banks first, then Bangladeshi government agencies.
-- **First use case (MVP):** Bangladeshi banks' **account opening forms (AOF)**, **English only**, scanned on flatbed/ADF scanners. We start from the public blank forms of several banks and the BFIU uniform account opening form, if the current BFIU circular confirms it (§0.2).
+- **First use case (MVP):** Bangladeshi banks' **account opening forms (AOF)**, **English only**, scanned on flatbed/ADF scanners. We start from the public blank forms of several banks and the BFIU uniform account opening form, whose content is mandatory for all scheduled banks (ADR 0042).
 - **MVP = Phases 0–3** (ends market-ready in 3a, then live at the first customer in 3b).
 - **Planned growth directions:** more forms per bank → more banks → KYC/identity documents and other bank forms → **Bangla (printed, then handwritten)** → government documents with variable layouts and large back-file digitization.
 - **Design goal:** start small, but every early decision must keep all those directions open. New document types and languages are *added*, not *re-architected*.
@@ -100,7 +100,7 @@ These are product and architecture decisions, not research questions. They exist
 | Accuracy of auto-accepted **critical** fields (NID, account type, mobile, DOB, nominee details, amounts) | ≥ 99.5% |
 | Accuracy of auto-accepted non-critical fields | ≥ 98% |
 | Final accuracy after human review | ≥ 99.9% |
-| Field automation rate at first go-live | ≥ 50% (grows with the learning loop) |
+| Field automation rate at first go-live | ≥ 50% of the fields the MVP can read, i.e. without Bangla fields (grows with the learning loop). The rate over **all** fields is always reported beside it |
 | Operator handling time | at least 40% lower than the manual baseline: our own timed manual keying of collected forms until a customer measures theirs |
 
 For reference, the market leader Hyperscience claims over 80% automation at over 98% accuracy on day one. We should not promise that in an RFP or a PoC.
@@ -170,7 +170,7 @@ Strike-throughs and overwritten characters; writing outside boxes; ticks vs cros
 - Bank Companies Act 1991, s.12: banks need Bangladesh Bank permission to move business records outside Bangladesh.
 - Bangladesh Bank *Guidelines on Cloud Computing* (2023): financial institutions steered toward private cloud.
 - Bangladesh Bank **Guideline on ICT Security v4.0** (April 2023): minimum controls for banks and their IT systems. Map our controls to it in `docs/security/bb-ict-mapping.md`.
-- **Personal Data Protection Ordinance 2025** and **National Data Governance Ordinance 2025** (gazetted): consent, enhanced protection for financial and biometric data, cross-border transfer restrictions, breach consequences, data subject rights.
+- **Personal Data Protection Act 2026** (Act 63 of 2026, replaced the 2025 Ordinance; in force from 2025-11-06 except s.23 and ss.31–35) and **National Data Management Act 2026** (sets up the authority; not yet reviewed by us): consent, enhanced protection for financial and biometric data, cross-border transfer restrictions, breach consequences, data subject rights.
 - Government agencies: Government of Bangladesh Information Security Manual and agency-specific hosting rules.
 
 ### 5.2 Security requirements
@@ -307,7 +307,7 @@ Each phase lists goal, scope, exit criteria and research. Timelines are omitted;
 - Pre-filled values in the verification UI.
 - Signed model artifacts; model optimization for CPU within performance budgets.
 
-**Exit criteria (v3):** on the collected golden set, critical fields meet their accuracy targets, including on at least one **form layout held out of training and calibration** (a PoC is always a new form); automation, calibration error and handling time reported; no critical field auto-accepted without passing validators; Phase 2 security gate passed. The shadow run on live data moves to 3b.
+**Exit criteria (v3):** on the collected golden set, critical fields meet their accuracy targets, including on at least one **form layout held out of training and calibration** (a PoC is always a new form; sizes in `docs/data/handwriting-collection.md` §9); automation, with and without Bangla fields, calibration error and handling time reported; no critical field auto-accepted without passing validators; Phase 2 security gate passed. The shadow run on live data moves to 3b.
 
 **Agent research:** current open models for handwritten English line recognition and printed OCR suitable for CPU (as of mid-2026, the PP-OCRv6 family and TrOCR-style models are starting candidates; benchmark them against newer options); boxed-handprint character classifiers; calibration for sequence recognizers; selective prediction methods.
 
@@ -471,16 +471,16 @@ Always report **per field type and per critical field**, never only averages.
 
 ## 11. Open questions for the human
 
-1. ~~Pilot bank, AOF version(s), number of sample forms, data-sharing terms (Phase 0).~~ v3: replaced by the handwriting collection (§0.2, ADR 0042). Open: **budget, who runs it, consent terms after legal review, and which public bank forms to start with.**
+1. ~~Pilot bank, AOF version(s), number of sample forms, data-sharing terms (Phase 0).~~ v3: replaced by the handwriting collection (§0.2, ADR 0042). Who runs it, the first bank forms and the staged budget were chosen on 2026-12-29 (`docs/data/handwriting-collection.md` §11). Open: **the amounts, a named engineer for the controlled environment, and the consent terms after legal review.**
 2. Confirm provisional quality targets (2.6) and the critical-field list (Phase 2). v3: provisional on collected data; the first customer confirms them in 3b.
 3. Can the bank add QR codes or redesign the form (Phase 1)? v3: asked of the first customer; `docs/bank/form-recommendations.md` goes into the RFP pack.
 4. Reference hardware, OS, container platform, storage and IdP available at the bank (Phase 0). v3: our reference server (approved 2026-11-30); the customer's in 3b.
 5. Core banking system and integration method (Phase 3b).
 6. Operator team size, daily and peak volumes, RPO/RTO requirements. v3: assumed for 3a (provisional RPO/RTO in Phase 3), confirmed by the first customer.
 7. Commercial model (per page, per seat, license) to shape metering (Phase 3a).
-8. **Where model training runs** (affects Phases 2 and 4): training needs GPUs, but real bank data can't leave the bank. Options: (a) a GPU training server inside the bank, (b) training in your own secured lab on collected/synthetic data only, (c) a mix, with base models trained in your lab and fine-tuned inside the bank. v3: collected data makes (b) workable for base models, within the volunteers' consent. The decision for bank data is still open. The agent must not assume an answer.
-9. **May collected data ever enter cloud sessions?** Recommended: no; only aggregate reports and synthetic-replacement derivatives leave the controlled environment (`docs/security/data-handling.md` §12).
-10. **Target customers for 3a:** which banks' public forms to support first, and whether to approach smaller institutions or partners alongside (§0.2).
+8. **Where model training runs** (affects Phases 2 and 4): training needs GPUs, but real bank data can't leave the bank. Options: (a) a GPU training server inside the bank, (b) training in your own secured lab on collected/synthetic data only, (c) a mix, with base models trained in your lab and fine-tuned inside the bank. v3: collected data makes (b) workable for base models, within the volunteers' consent, but our lab then needs a GPU training machine before Phase 2 (the reference server has none). The decision for bank data is still open. The agent must not assume an answer.
+9. ~~May collected data ever enter cloud sessions?~~ **Decided 2026-12-29: no.** Only aggregate reports and synthetic-replacement derivatives leave the controlled environment (`docs/security/data-handling.md` §12).
+10. **Target customers for 3a:** the first bank forms are chosen (question 1). Open: whether to approach smaller institutions or partners alongside (§0.2).
 
 ---
 
@@ -495,7 +495,7 @@ Always report **per field type and per critical field**, never only averages.
 - Gold Standard Bangla OCR Dataset (EMNLP 2023 Industry Track) — https://aclanthology.org/people/hasmot-ali
 - BornoDrishti, unified Bangla OCR (EACL 2026 Industry Track) — https://preview.aclanthology.org/credits/2026.eacl-industry.20
 - Bangladesh Bank Guideline on ICT Security v4.0; Guidelines on Cloud Computing (2023) — https://www.bb.org.bd
-- Personal Data Protection Ordinance 2025 overview — https://www.thedailystar.net/tech-startup/news/bangladeshs-personal-data-protection-ordinance-2025-key-takeaways-4015401
+- Personal Data Protection Act 2026 (Bangla text) — http://bdlaws.minlaw.gov.bd/act-print-1692.html
 - OWASP ASVS — https://owasp.org/www-project-application-security-verification-standard/
 - MinIO Community Edition status (2025–26) — https://github.com/minio/minio
 - Valkey (BSD-licensed Redis fork) — https://valkey.io

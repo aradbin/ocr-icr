@@ -2,7 +2,7 @@
 
 - **Status:** Accepted in principle by the human on 2026-11-30 (direction and decisions 1–4 below).
   The protocol, consent form and procedure amendment it introduces are drafts for review.
-- **Date:** 2026-11-30
+- **Date:** 2026-11-30, revised 2026-12-29
 - **Deciders:** human approver; agent
 - **Related:** BUILD_PLAN v3 (§0.2, §2.6, §5.3, §6.1, §7, §11); `docs/plans/phase-0.md` §12;
   `docs/plans/phase-1.md` §13; `docs/data/handwriting-collection.md`;
@@ -54,12 +54,15 @@ Options 4 and 5 complement option 3; they don't replace it.
   Uttara Bank's KYC form for deposit accounts
   (https://www.uttarabank-bd.com/downloads/KYC_-_Fixed_Deposit,_Savings_Scheme,_Special_Scheme_Account.pdf).
   Accessed 2026-11-30.
-- **The forms may share one structure.** A secondary copy of BFIU Master Circular 26
-  (https://www.scribd.com/document/515145945/Document-3, accessed 2026-11-30) says new accounts must
-  use, or align with, a **uniform account opening form issued by BFIU**, and the e-KYC or KYC profile
-  form in its appendix. That copy is garbled OCR and also cites a Bangladesh Bank form, so the
-  current rule must be checked against the official circulars on bfiu.org.bd before we rely on it.
-  If it holds, Form Definitions built from public forms cover most of the market's layout.
+- **The forms share their content, not their layout.** BFIU Circular Letter 01/2017
+  (https://www.bfiu.org.bd/pdf/circular/aml/jan162017bfiul01.pdf, read 2026-12-29) issues a **Uniform Account
+  Opening Form and KYC Profile Form** for all scheduled banks. Every bank's form must contain its
+  information; a bank may add more (paragraph 5). The form may be printed in Bangla, English or both, but
+  **mandatory fields must be collected in both languages** (paragraph 6). Its template uses dotted
+  lines, not character boxes. Circular Letter 03/2017 only amends one definition, and BFIU's list of
+  circular letters showed no replacement on 2026-12-29. So the fields can be reused across banks, but each
+  bank's layout still needs its own Form Definition, and Bangla fields limit what the English-only MVP can
+  automate.
 - **Bank tenders ask for OCR with Bangla and English.** Meghna Bank's RFP for an NID verification
   system lists OCR extraction with Bangla and English support
   (https://www.meghnabank.com.bd/public/images/392538_RFP%20Notice%20of%20NID%20Varification%20System.docx,
@@ -92,9 +95,10 @@ Option 3, with options 4 and 5 pursued alongside where they help. The human appr
 4. **We buy a reference server** to the Tier S spec in phase-0 §4.10 and measure performance budgets
    on it.
 
-Still open, for the human (BUILD_PLAN §11): the collection budget, who runs it, the final consent
-terms after legal review, which public forms to start with, and whether collected data may ever
-enter cloud sessions (recommended: no).
+On 2026-12-29 the human chose the recommended answers on the staged budget, who runs the sessions, the
+venue, the bank forms, retention and cloud sessions (never): `docs/data/handwriting-collection.md` §11.
+Still open: the amounts, a named engineer for the controlled environment, and the final consent terms
+after legal review.
 
 BUILD_PLAN becomes v3. Phase 3 is split: **3a market readiness**, no bank needed, and **3b first
 customer go-live** after contract award. Fast onboarding of a new form moves forward from Phase 5
@@ -115,7 +119,8 @@ Phase 6 into 3a.
   PoC rehearsal, because each form can be new only once (`handwriting-collection.md` §3).
 - Form Definitions of public bank forms carry template images, so they and any synthetic-replacement
   derivatives of collected forms on them stay in the controlled environment (decision 3).
-- The volunteers' handwriting is personal data under the Personal Data Protection Ordinance 2025. We
+- The volunteers' handwriting is personal data under the Personal Data Protection Act 2026 (Act 63 of
+  2026), which replaced the 2025 Ordinance. We
   become its controller. The data-handling procedure gains §12, the consent form needs legal review
   and a Bangla version, and the threat model gains the collection data as an asset before the first
   session.
@@ -124,7 +129,9 @@ Phase 6 into 3a.
   the procedure's §7.
 - New tooling, built only after the revised phase steps are approved: an instruction-sheet generator
   in `synthgen`, and pairing of scanned forms with their sheets.
-- Costs: volunteer payments, printing, a few scanners, the reference server, hired operators and a
-  third-party penetration test in Phase 3a.
+- Costs: volunteer payments, printing, a few scanners, the reference server, hired operators, an engineer
+  to run the controlled environment (AI coding agents never see collected data), a **GPU training
+  machine** there before Phase 2, and a third-party penetration test in Phase 3a. Only collection waves 0
+  and 1 are budgeted first; the rest follows from their timings.
 - Revisit this decision if a bank or other customer offers real forms before the RFP stage. A real
   customer golden set would then take precedence for acceptance claims.

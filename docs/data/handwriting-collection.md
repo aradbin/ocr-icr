@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | **Draft v0.1 for review.** The programme was approved in principle by the human on 2026-11-30 (ADR 0042). This text, the consent form (`docs/data/collection-consent.md`) and the procedure amendment (`docs/security/data-handling.md` §12) need approval before the first session. The consent form also needs legal review. |
-| **Date** | 2026-11-30 |
+| **Status** | **Draft v0.2 for review (2026-12-29).** The programme was approved in principle by the human on 2026-11-30 (ADR 0042). This text, the consent form (`docs/data/collection-consent.md`) and the procedure amendment (`docs/security/data-handling.md` §12) need approval before the first session. The consent form also needs legal review. |
+| **Date** | 2026-11-30, revised 2026-12-29 |
 | **Replaces** | The pilot bank's sample forms in Phase 0b (phase-0 §12) and the pilot operators in Phase 1b (phase-1 §13) |
-| **Open decisions** | §11 |
+| **Decisions** | §11 |
 
 ## 1. Purpose
 
@@ -35,9 +35,19 @@ becomes mostly confirmation instead of typing. Everything happens inside our con
 | Form | Source | Use |
 |---|---|---|
 | Demo AOF (`forms/demo-aof`) | Ours, fictional | Training and rehearsal; may appear in the repository as a blank |
-| BFIU uniform account opening / KYC profile form | BFIU circular appendix, if the current circular confirms it | The common structure across banks |
-| Public blank AOFs and KYC forms of 4–6 banks | Banks' websites | The bank layouts a PoC is likely to bring |
+| BFIU uniform account opening / KYC profile form | [BFIU Circular Letter 01/2017](https://www.bfiu.org.bd/pdf/circular/aml/jan162017bfiul01.pdf), annexes | The common **content** across banks. Not a common layout: banks may add fields and design their own form |
+| Public blank individual AOFs of BRAC Bank, Prime Bank and Mutual Trust Bank | Banks' websites | Training, calibration and test: the bank layouts a PoC is likely to bring |
+| Eastern Bank's individual AOF | Bank's website | Phase 2 held-out form (below) |
+| Standard Chartered Bangladesh's personal AOF | Bank's website | Phase 3a rehearsal form (below) |
 
+- **Check the forms first.** The custodian confirms that each is the bank's current individual account
+  form, not a product variant, before it is registered. If one isn't usable, the custodian picks another
+  bank's form and records why. The people who will onboard the rehearsal form don't open it.
+- **Bangla fields.** The circular requires mandatory fields to be collected in both Bangla and English
+  (paragraph 6), so bank forms will carry many Bangla entries. The MVP routes them to people; reports give
+  automation with and without them (BUILD_PLAN §2.6).
+- **Free lines, not only boxes.** The BFIU template uses dotted lines where our demo form has character
+  boxes. Results are reported per field type, so weak line reading isn't hidden by boxed fields.
 - **Two forms kept back,** because each can be "new" only once:
   - **Phase 2 held-out form.** Collected, but never used for training, tuning or calibration: its
     items go only into the test split, and thresholds are calibrated on the other layouts. Phase 2
@@ -54,7 +64,8 @@ becomes mostly confirmation instead of typing. Everything happens inside our con
 - **Their Form Definitions stay inside too.** A Form Definition carries template images of the form
   (as `forms/demo-aof/template/` does), so the definitions of bank forms, and the instruction sheets
   generated from them, are made and kept only in the controlled environment, never under `forms/` in
-  the repository.
+  the repository. They are printed on the environment's dedicated printer (`docs/security/data-handling.md`
+  §12).
 - **Printing.** Forms are printed on ordinary office paper, at the bank's original size. A share are
   printed from **photocopies of a printed copy**, as branches often photocopy blank forms.
 
@@ -70,8 +81,9 @@ becomes mostly confirmation instead of typing. Everything happens inside our con
   Not only students.
 - **Two writer roles,** because at many branches the account officer, not the customer, fills in the
   form:
-  - **customers** fill in 3–5 forms each, at their own pace;
-  - **officers** fill in 20–40 forms each, for different fictional customers, at a working pace.
+  - **customers** fill in 3–5 forms each, at their own pace, in one session;
+  - **officers** fill in 20–40 forms each, for different fictional customers, at a working pace, over
+    **several sessions**. Wave 0 times this, and the timing sets the number of sessions.
 - **What we record about a writer:**
   - **Kept with the samples:** an opaque writer ID and bands (age band, gender, education band,
     region, handedness, role). No names.
@@ -129,7 +141,8 @@ plan is in phase-0 §12 step 14.
 4. Forms stay in sheet order: sheet, then that form's pages. Each finished bundle goes straight into
    a locked tray.
 
-A session is about 90 minutes, with breaks.
+A session is about 90 minutes, with breaks. An officer's sessions are on different days, each paid, and
+the officer may stop after any of them. The consent form states how many are planned.
 
 ## 7. Scanning
 
@@ -197,8 +210,17 @@ split, not moved to another split. Golden v1 is too small for the cap and makes 
 | 2: golden v2 | Phase 2 calibration and acceptance claims | Test ≥ 1,500 forms from ≥ 150 writers; calibration ≥ 1,000 forms from ≥ 100 writers |
 | 3: training data | Phase 2 recognizers | Other writers, as many forms as budget allows |
 
-Wave 2 includes the Phase 2 held-out form (§3) in the test split only. The Phase 3a rehearsal form is
-collected in wave 2 too, kept apart, and used in no split until the rehearsal.
+**Held-out form size.** At least **400 of the 1,500 test forms** are on the Phase 2 held-out form (§3), which
+is in the test split only. Showing 99.5% needs about 600 auto-accepted values without an error (phase-0
+§11). At 50% automation, 400 forms give about 600 values for three pooled fields of the same kind (e.g.
+NID, mobile and nominee NID), if they behave alike. A claim for one field alone on that layout would need
+about 1,200 forms, so it is made only if that many are collected.
+
+The Phase 3a rehearsal form is collected in wave 2 too, kept apart, and used in no split until the
+rehearsal.
+
+**Approval by stages.** Only waves 0 and 1 are covered by the first budget. Wave 0's measured time per form,
+spoilage and cost are used to get quotes for waves 2 and 3, which need a separate approval.
 
 The numbers follow phase-0 §11 and change once Phase 2 knows the real automation rate and pooling of
 field types.
@@ -216,30 +238,38 @@ field types.
 - **Pay:** operators are paid staff or contractors under a confidentiality agreement, and are named
   in the data-handling roles (`docs/security/data-handling.md` §2).
 
-## 11. Open decisions (for the human)
+## 11. Decisions
 
-1. **Budget, and who runs the sessions:** our staff or a research or survey firm under contract. A
-   firm's staff who handle forms are named in the data-handling roles, sign the confidentiality
-   agreement and are listed in the consent's information sheet.
-2. **Payment amount** per writer session and for operators.
-3. **Venue:** our office, or partner sites (universities, community organizations) for writer spread.
-   Scanning always happens in the controlled environment, and forms travel there in sealed, logged
-   boxes.
-4. **Which banks' public forms** to use first, and which two are kept back (§3).
-5. **Retention** of paper originals and scans: recommended, scans for the life of the product unless
-   consent is withdrawn; paper destroyed after scanning and checking.
-6. **Cloud sessions:** recommended, collected data never enters them. Only aggregate reports and
-   synthetic-replacement derivatives leave, as for bank data (`docs/security/data-handling.md` §7).
-7. **Legal review** of the consent form under the Personal Data Protection Ordinance 2025, and its
-   Bangla translation.
+The human chose the recommended answers on 2026-12-29. They take effect when this protocol is approved.
+
+| Topic | Decision |
+|---|---|
+| **Budget** | Waves 0 and 1 only. Waves 2 and 3 are approved later, on quotes based on wave 0's timings (§9). |
+| **Who runs the sessions** | Our own staff for waves 0 and 1. Quotes from research or survey firms for wave 2; a firm's staff who handle forms are named in the data-handling roles, sign the confidentiality agreement and are listed in the consent's information sheet. |
+| **Payment** | A fixed amount per session, set after wave 0 is timed. Wave 0 writers get a fixed amount set beforehand. |
+| **Venue** | Our office for waves 0 and 1. Scanning always happens in the controlled environment; forms from any other venue travel there in sealed, logged boxes. |
+| **Bank forms** | BRAC, Prime and Mutual Trust first; Eastern Bank held out for Phase 2; Standard Chartered for the Phase 3a rehearsal (§3). |
+| **Retention** | Scans and labels: 5 years after the writer's last session, if counsel agrees. Paper: destroyed after scanning and checking. |
+| **Cloud sessions** | Collected data never enters them. |
+
+**Still needed from the human:**
+
+1. The amounts: the budget for waves 0 and 1, the wave 0 payment and the operators' pay.
+2. **A named engineer** to run the controlled environment. AI coding agents never see collected data
+   (`docs/security/data-handling.md` §2), so a person runs the pipelines, evaluations and, from Phase 2,
+   the training there.
+3. **A GPU training machine** inside the controlled environment before Phase 2. The reference server has no
+   GPU (phase-0 §4.10). Its specification comes with the Phase 2 plan.
+4. **Legal review** of the consent form under the Personal Data Protection Act 2026, and its Bangla translation.
 
 ## 12. Before the first session (checklist)
 
 - [ ] This protocol, the consent form and `data-handling.md` §12 approved; consent form reviewed by a
       lawyer and translated into Bangla.
-- [ ] Data custodian, session staff and annotators named, briefed, acknowledgements signed.
+- [ ] Data custodian, controlled-environment engineer, session staff and annotators named, briefed, acknowledgements signed.
 - [ ] Controlled environment ready (`data-handling.md` §3) and the synthetic rehearsal passed
       (phase-0 §12 step 14).
 - [ ] Threat model updated with the collection data and paper handling.
 - [ ] `synthgen sheets` and the pairing step built and tested on synthetic batches.
-- [ ] Forms register filled in; forms printed; pens, stamps, placeholders and scanners in place.
+- [ ] Budget for waves 0 and 1 and the wave 0 payment set.
+- [ ] Forms checked as current and registered (§3); forms printed; pens, stamps, placeholders and scanners in place.
