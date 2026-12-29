@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
+import { FormattedNumber } from "react-intl";
 import { Link, useOutletContext } from "react-router";
 import type { Schemas } from "../api/client";
 import { useApi } from "../api/context";
@@ -122,7 +123,9 @@ function Overview() {
           {rows.map((row) => (
             <tr key={row.key}>
               <td>{row.label}</td>
-              <td>{row.count}</td>
+              <td>
+                <FormattedNumber value={row.count} />
+              </td>
               <td>
                 <When at={row.oldest} />
               </td>

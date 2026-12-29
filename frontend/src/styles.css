@@ -1,4 +1,14 @@
 /* No inline styles anywhere: the CSP allows stylesheets from 'self' only (ADR 0031). */
+/* Bangla (OFL, public/licenses/): only the Bengali characters, so Latin text and the digits people
+ * key keep the system font. */
+@font-face {
+  font-family: "Noto Sans Bengali UI";
+  src: url("./fonts/NotoSansBengali.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FF, U+200C-200D, U+25CC;
+}
+
 :root {
   --ink: #1b1f24;
   --muted: #57606a;
@@ -8,7 +18,9 @@
   --accent: #1f4e79;
   --focus: #e8a400;
   --danger: #b42318;
-  font-family: system-ui, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Bengali", sans-serif;
+  font-family:
+    "Noto Sans Bengali UI", system-ui, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Bengali",
+    sans-serif;
   font-size: 16px;
   line-height: 1.5;
   color: var(--ink);

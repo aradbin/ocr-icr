@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { FormattedNumber } from "react-intl";
 import { useOutletContext } from "react-router";
 import type { Schemas } from "../api/client";
 import { useApi } from "../api/context";
@@ -260,7 +261,7 @@ function Request({ change, mine }: { change: Change; mine: boolean }) {
     <tr>
       <td>{scope?.destination ?? ""}</td>
       <td>
-        {scope?.documents ?? ""}
+        {scope?.documents !== undefined ? <FormattedNumber value={scope.documents} /> : null}
         {scope?.include_exported ? (
           <span className="muted">
             {" · "}
