@@ -1,5 +1,6 @@
 import type { RouteObject } from "react-router";
 import { ExportsPage } from "../exports/ExportsPage";
+import { FormsPage } from "../forms/FormsPage";
 import { FieldMode } from "../review/FieldMode";
 import { ClassifyPage } from "../supervision/ClassifyPage";
 import { DocumentPage } from "../supervision/DocumentPage";
@@ -32,6 +33,7 @@ export const ROUTES: RouteObject[] = [
         handle: { ...at({ label: "nav.adjudication" }), work: true },
       },
       { path: "upload", element: <UploadPage />, handle: at({ label: "nav.upload" }) },
+      { path: "forms", element: <FormsPage />, handle: at({ label: "nav.forms" }) },
       {
         path: "supervision",
         element: <SupervisionPage />,

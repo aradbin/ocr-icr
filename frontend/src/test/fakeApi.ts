@@ -4,6 +4,7 @@ import type { Session } from "../auth/session";
 export interface Call {
   method: string;
   path: string;
+  query: Record<string, string>;
   headers: Headers;
   body: unknown;
 }
@@ -15,11 +16,12 @@ export function fakeApi(replies: Record<string, Reply | (() => Reply)>) {
   const calls: Call[] = [];
   const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const request = input instanceof Request ? input : new Request(input, init);
-    const path = new URL(request.url).pathname;
+    const { pathname: path, searchParams } = new URL(request.url);
     const text = request.method === "GET" ? "" : await request.text();
     calls.push({
       method: request.method,
       path,
+      query: Object.fromEntries(searchParams),
       headers: request.headers,
       body: text ? parsed(text) : undefined,
     });

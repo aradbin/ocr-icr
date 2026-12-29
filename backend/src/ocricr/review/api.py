@@ -5,6 +5,7 @@ Other feature modules may import from this file only (ADR 0002).
 
 from ocricr.review.definitions import CatalogDefinitions, Definitions
 from ocricr.review.documents import DocumentDetail, DocumentViews, FieldView
+from ocricr.review.following import FollowedForm, Following, Stage
 from ocricr.review.proposals import ProposalReport, proposal_report, render_proposals
 from ocricr.review.records import ActionRecord, FinalField, ReviewRecord, review_record
 from ocricr.review.routing import RouteHandler, keys_needed
@@ -48,6 +49,8 @@ __all__ = [
     "DocumentViews",
     "FieldView",
     "FinalField",
+    "FollowedForm",
+    "Following",
     "FormPages",
     "Keyed",
     "LeasedTask",
@@ -62,6 +65,7 @@ __all__ = [
     "ReviewRecord",
     "ReviewService",
     "RouteHandler",
+    "Stage",
     "Submission",
     "Supervision",
     "TaskDetail",

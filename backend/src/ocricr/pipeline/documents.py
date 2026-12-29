@@ -13,9 +13,10 @@ from datetime import datetime
 from typing import Protocol
 
 from sqlalchemy import Connection, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from ocricr.core.clock import Clock
-from ocricr.core.ids import BatchId, DocumentId, JobId
+from ocricr.core.ids import BatchId, DocumentId, JobId, TenantId
 from ocricr.core.queue import JobSpec
 from ocricr.core.safe import SafeStr
 from ocricr.core.schemas.lifecycle import (
@@ -24,7 +25,12 @@ from ocricr.core.schemas.lifecycle import (
     check_document_transition,
 )
 from ocricr.core.tenancy import require_tenant
-from ocricr.pipeline.tables import pipeline_document_events, pipeline_documents, pipeline_stage_runs
+from ocricr.pipeline.tables import (
+    pipeline_document_events,
+    pipeline_document_numbers,
+    pipeline_documents,
+    pipeline_stage_runs,
+)
 
 
 class DocumentNotFoundError(LookupError):
@@ -43,6 +49,8 @@ class DocumentView:
     batch_id: BatchId | None
     form_id: SafeStr | None
     form_version: SafeStr | None
+    number: int
+    """What people call the document: 1, 2, ... within its tenant (ADR 0047)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +89,7 @@ class DocumentLifecycle:
                 tenant_id=tenant,
                 batch_id=batch_id,
                 state=DocumentState.RECEIVED.value,
+                number=self._next_number(conn, tenant),
                 created_at=now,
                 updated_at=now,
             )
@@ -88,6 +97,19 @@ class DocumentLifecycle:
         self._event(conn, document_id, None, DocumentState.RECEIVED, None, actor, now)
         for spec in next_jobs:
             self._enqueue(conn, spec)
+
+    @staticmethod
+    def _next_number(conn: Connection, tenant: TenantId) -> int:
+        """The tenant's next document number. The counter row stays locked until this transaction
+        ends, so numbers are given out in order and a rolled-back document leaves no gap."""
+        n = pipeline_document_numbers
+        statement = pg_insert(n).values(tenant_id=tenant, last=1)
+        number: int = conn.execute(
+            statement.on_conflict_do_update(
+                index_elements=[n.c.tenant_id], set_={"last": n.c.last + 1}
+            ).returning(n.c.last)
+        ).scalar_one()
+        return number
 
     def get(self, conn: Connection, document_id: DocumentId) -> DocumentView:
         row = conn.execute(
@@ -102,6 +124,7 @@ class DocumentLifecycle:
             row.batch_id,
             _opt(row.form_id),
             _opt(row.form_version),
+            row.number,
         )
 
     def transition(

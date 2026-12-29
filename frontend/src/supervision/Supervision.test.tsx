@@ -219,6 +219,7 @@ function documentOut(over: Partial<Schemas["DocumentOut"]> = {}): Schemas["Docum
     id: DOC,
     form_id: "demo_bank.aof_individual",
     form_version: "1.0.0",
+    number: 1042,
     state: "in_review",
     review_status: "exception",
     reason: "required_field_illegible",
