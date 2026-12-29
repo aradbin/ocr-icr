@@ -1,6 +1,17 @@
 # Trivy exceptions for the official ClamAV image (ADR 0041). Rules:
 # docs/security/vulnerability-policy.md §4 (reason, scope, expiry at most 93 days away), checked by
-# tools/ci/check_vuln_exceptions.py. None today. ClamAV itself is not an Alpine package in the
+# tools/ci/check_vuln_exceptions.py. ClamAV itself is not an Alpine package in the
 # image, so Trivy cannot see its version: it is checked against ClamAV advisories at the monthly
 # update.
-vulnerabilities: []
+vulnerabilities:
+  - id: CVE-2026-124747
+    purls:
+      - pkg:apk/alpine/busybox@1.38.0-r9
+      - pkg:apk/alpine/busybox-binsh@1.38.0-r9
+      - pkg:apk/alpine/ssl_client@1.38.0-r9
+    statement: >-
+      Heap overflow in BusyBox wget when it resumes an FTP download, HIGH. Not reachable here: both
+      ClamAV containers run without a network and never call wget. Alpine has the fix (1.38.0-r12),
+      but the newest official image (built 2026-12-14) does not. We take the next digest that has
+      it. First reported on 2026-12-18; expires at the end of the 30-day time frame.
+    expired_at: 2027-01-17

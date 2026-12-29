@@ -55,7 +55,7 @@ x-migration-secrets: &migration-secrets
 services:
   postgres:
     # The official image, approved 2026-11-29 as the one image with a shell (ADR 0033 addendum).
-    image: ${OCRICR_POSTGRES_IMAGE:-mirror.gcr.io/library/postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328}
+    image: ${OCRICR_POSTGRES_IMAGE:-mirror.gcr.io/library/postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc}
     entrypoint: ["/etc/ocricr/entrypoint.sh"]
     environment:
       POSTGRES_PASSWORD_FILE: /run/secrets/db_superuser_password
@@ -116,7 +116,7 @@ services:
   # unmodified program. Its own user, no network, signatures read-only from clamav-db.
   clamav:
     <<: *hardened
-    image: &clamav-image ${OCRICR_CLAMAV_IMAGE:-clamav/clamav:1.5.5_base@sha256:92bf5569b64d3a51cfd5f660b1556b8855e082e0c2e551d1ed7be39304f53d67}
+    image: &clamav-image ${OCRICR_CLAMAV_IMAGE:-clamav/clamav:1.5.5_base@sha256:ee425afd8686954aa1cb6588d92d38ede7b26323e8a1c16b4a9fa1d05032463a}
     entrypoint: ["clamd", "--config-file=/etc/ocricr/clamd.conf"]
     user: "100:101"  # the image's clamav user, owner of /var/lib/clamav (the socket volume)
     network_mode: none
