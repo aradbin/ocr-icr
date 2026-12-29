@@ -66,7 +66,7 @@ reasons are permanent.
 - `file_too_large`, `too_many_pages`, `image_too_large`;
 - `decode_failed`, `decode_timeout`, `decoder_memory_exceeded`;
 - `image_mode_unsupported`;
-- `pdf_encrypted`, `pdf_empty`;
+- `pdf_encrypted`, `pdf_empty`, `pdf_form_answers` (ADR 0023);
 - `decoder_protocol_error`, `decoder_unavailable`.
 
 **Fuzzing:**
