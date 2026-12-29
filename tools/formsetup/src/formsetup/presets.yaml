@@ -29,6 +29,13 @@ presets:
     pii: personal
     validators: [{name: valid_date}]
   date: {kinds: [date], match: [], pii: personal, validators: [{name: valid_date}]}
+  identity_number:  # one box for an NID, passport or birth certificate number: critical like an NID
+    kinds: [char_boxes, text_line]
+    match: ["\\bnid\\b ?/", "identification n(o|um)"]
+    charset: latin_upper_digits
+    critical: true
+    pii: government_id
+    normalizers: [{name: collapse_whitespace}, {name: uppercase}]
   nid:
     kinds: [char_boxes, text_line]
     match: ["\\bnid\\b", "national id", "smart card"]
@@ -110,6 +117,25 @@ presets:
     kinds: [char_boxes, text_line]
     match: [name, "title of account", father, mother, spouse]
     charset: latin_text
+    pii: personal
+    normalizers: [{name: collapse_whitespace}, {name: uppercase}]
+  bangla_text:  # typed by a person: automatic reading skips it
+    kinds: [char_boxes, text_line]
+    match: ["\\(bangla\\)", "in bangla"]
+    script: bengali
+    charset: any
+    pii: personal
+    normalizers: [{name: collapse_whitespace}]
+  number:
+    kinds: [char_boxes, text_line]
+    match: ["no\\.? of", "number of"]
+    charset: digits
+    pii: personal
+    normalizers: [{name: digits_only}]
+  code:
+    kinds: [char_boxes, text_line]
+    match: ["\\bcode\\b"]
+    charset: latin_upper_digits
     pii: personal
     normalizers: [{name: collapse_whitespace}, {name: uppercase}]
   text:

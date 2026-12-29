@@ -5,6 +5,7 @@
 #   sudo ./demo.sh status             # the address, the users and their password
 #   sudo ./demo.sh stop | start       # keeps all data
 #   sudo ./demo.sh results [DIR]      # copy the finished forms' JSON and CSV files to DIR
+#   sudo ./demo.sh add-form FILE      # publish another form (made by ocricr-admin formdef bundle)
 #   sudo ./demo.sh reset [--yes]      # delete all forms and start again with the samples
 #   sudo ./demo.sh wipe [--yes]       # delete everything this kit put on the server
 #
@@ -28,7 +29,7 @@ roles=(
 
 say() { echo "==> $*"; }
 die() { echo "error: $*" >&2; exit 1; }
-usage() { sed -n '2,14p' "$0"; exit 2; }
+usage() { sed -n '2,15p' "$0"; exit 2; }
 
 read_state() { cat "${state}/$1" 2>/dev/null || true; }
 
@@ -134,6 +135,16 @@ create_secrets() {
 
 admin() { compose run --rm --no-deps -T migrate ocricr.admin.cli "$@"; }
 
+seed() {  # FOLDER_WITH_FORM_JSON [ARG...]: publish its form through the app, as the demo's users
+  local folder="$1"
+  shift
+  python --network host -v "${secrets}/ca.crt:/secrets/ca.crt:ro" \
+    -v "${secrets}/dev_password:/secrets/dev_password:ro" -v "${folder}:/samples:ro" \
+    -v "${compose_dir}/dev_seed.py:/opt/ocricr/deploy/compose/dev_seed.py:ro" -- \
+    /opt/ocricr/deploy/compose/dev_seed.py --secrets /secrets --app "https://$(read_state host):8443" \
+    --form-bundle /samples/form.json --results-folder results "$@"
+}
+
 setup() {  # from empty volumes to a seeded demo; `ready` marks the end
   rm -f "${state}/ready" "${state}/tenant"
   touch "${state}/unfinished"
@@ -157,11 +168,7 @@ setup() {  # from empty volumes to a seeded demo; `ready` marks the end
   say "Publishing the demo form and uploading the samples, through the app itself"
   local files=(--count 0)
   if [[ ! -f "${state}/no-samples" ]]; then files=(--files /samples/first-batch); fi
-  python --network host -v "${secrets}/ca.crt:/secrets/ca.crt:ro" \
-    -v "${secrets}/dev_password:/secrets/dev_password:ro" -v "${kit}/samples:/samples:ro" \
-    -v "${compose_dir}/dev_seed.py:/opt/ocricr/deploy/compose/dev_seed.py:ro" -- \
-    /opt/ocricr/deploy/compose/dev_seed.py --secrets /secrets --app "https://$(read_state host):8443" \
-    --form-bundle /samples/form.json --results-folder results "${files[@]}"
+  seed "${kit}/samples" "${files[@]}"
   rm -f "${state}/unfinished"
   touch "${state}/ready"
 }
@@ -200,7 +207,7 @@ TEXT
 
 command="${1:-}"
 [[ $# -eq 0 ]] || shift
-case "${command}" in install|start|stop|status|results|reset|wipe) ;; *) usage ;; esac
+case "${command}" in install|start|stop|status|results|add-form|reset|wipe) ;; *) usage ;; esac
 [[ "$(id -u)" == 0 ]] || die "run it as root: sudo ./demo.sh ${command}"
 
 case "${command}" in
@@ -258,6 +265,16 @@ case "${command}" in
       die "no finished forms yet"
     fi
     say "$(find "${target}" -type f | wc -l) files in ${target}"
+    ;;
+  add-form)
+    require_installed
+    [[ $# -eq 1 && -f "$1" ]] || usage
+    added="$(mktemp -d)"
+    trap 'rm -rf "${added}"' EXIT
+    chmod 0755 "${added}"
+    install -m 0644 "$1" "${added}/form.json"  # readable by the app image's user
+    seed "${added}" --count 0
+    say "Added: scans of this form are recognised from now on. A reset removes it; then add it again"
     ;;
   reset)
     require_docker

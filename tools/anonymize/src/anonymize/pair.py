@@ -328,7 +328,7 @@ class _Pairer:
         elif blank or form not in self.by_key:
             entry = _Page(queued, blank, () if blank else warnings, None)
         else:
-            result = identify(flat, qa.skew_degrees, self.forms)
+            result = identify(flat, dpi, qa.skew_degrees, self.forms)
             found_form = (
                 (result.form_id, result.form_version)
                 if result.form_id is not None and result.form_version is not None

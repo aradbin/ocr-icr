@@ -128,7 +128,13 @@ on ./demo.sh reset --yes >/dev/null || fail "reset"
 wait_for 120 "six sample forms after the reset" in_review 6
 [[ "$(psql "select min(id::text) from pipeline_documents")" != "${before}" ]] || fail "reset kept old forms"
 
+# Another form is published into the running demo, which keeps its data.
+on sh -c 'sed "s/demo_bank.aof_individual/other_bank.aof/" samples/form.json > /tmp/other.json'
+on ./demo.sh add-form /tmp/other.json || fail "adding a form"
+[[ "$(psql "select count(distinct form_id) from admin_form_definitions where status = 'published'")" == 2 ]] || fail "the added form is not published"
+in_review 6 || fail "forms lost when adding a form"
+
 on ./demo.sh wipe --yes || fail "wipe"
 left="$(on sh -c 'docker ps -aq; docker volume ls -q; docker image ls -q; ls -d compose/secrets .state ca.crt 2>/dev/null' || true)"
 [[ -z "${left}" ]] || fail "left after the wipe: ${left}"
-echo "demo kit test passed: offline install on a clean machine, restart, stop, start, reset and wipe"
+echo "demo kit test passed: offline install on a clean machine, restart, stop, start, reset, added form and wipe"

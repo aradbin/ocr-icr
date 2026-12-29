@@ -185,7 +185,7 @@ def _field(rows: Sequence[Row], preset: Preset) -> dict[str, Any]:
         "page": row.page,
         "region": _region(_around(rows)),
         "spec": _spec(row.kind, rows),
-        "script": "latin" if text else "none",
+        "script": preset.script.value if text else "none",
     }
     if text and row.kind != "date":
         entry["charset"] = (preset.charset or Charset.ANY).value
