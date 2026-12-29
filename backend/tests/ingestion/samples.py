@@ -156,6 +156,20 @@ def pdf_drawn_with_bitonal_image(width: int, height: int, *, nested: bool = Fals
     )
 
 
+def pdf_fillable(widget: bytes, appearance: bytes = b"") -> bytes:
+    """A page with one fillable field: ``widget`` are its entries, ``appearance`` what it draws."""
+    return raw_pdf(
+        [
+            b"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Annots [4 0 R] >>",
+            b"<< /Type /Annot /Subtype /Widget /T (f) /F 4 /Rect [100 100 300 120]"
+            b" /AP << /N 5 0 R >> " + widget + b" >>",
+            stream(b"/Type /XObject /Subtype /Form /BBox [0 0 200 20]", appearance),
+        ]
+    )
+
+
 def pdf_strips() -> bytes:
     """A page built from two image strips (some scanners do this)."""
     top = np.asarray(form_image("L", (600, 388)))

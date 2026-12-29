@@ -153,6 +153,31 @@ def test_a_page_sized_bitonal_image_is_a_scan_even_with_drawings(nested: bool) -
     assert page.source_bits == 1
 
 
+@pytest.mark.parametrize(
+    ("widget", "appearance", "refused"),
+    [
+        (b"/FT /Tx /V (Synthetic Name)", b"", True),
+        (b"/FT /Ch /V (Savings)", b"", True),
+        (b"/FT /Btn /AS /Yes", b"", True),
+        (b"", b"BT (Synthetic Name) Tj ET", True),  # type and value kept by a parent field
+        (b"/FT /Tx", b"", False),
+        (b"/FT /Tx /V ()", b"/Tx BMC EMC", False),
+        (b"/FT /Btn /AS /Off", b"", False),
+        (b"/FT /Btn", b"BT (Print) Tj ET", False),
+        (b"/FT /Sig", b"", False),
+    ],
+)
+def test_answers_in_fillable_fields_are_never_dropped_silently(
+    widget: bytes, appearance: bytes, refused: bool
+) -> None:
+    data = samples.pdf_fillable(widget, appearance)
+    if refused:
+        with pytest.raises(DecodeRejected, match="pdf_form_answers"):
+            run(data)
+    else:
+        assert len(run(data)) == 1
+
+
 def test_pdf_built_from_strips_renders_both() -> None:
     (page,) = run(samples.pdf_strips())
     array = pixels(page)

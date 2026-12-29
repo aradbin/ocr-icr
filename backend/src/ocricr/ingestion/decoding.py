@@ -24,7 +24,7 @@ import io
 import warnings
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Final
+from typing import Any, Final
 
 import numpy as np
 from PIL import Image, ImageFile
@@ -201,6 +201,62 @@ def _scan_quality(page: object) -> tuple[float, int]:
     return min(max(best_dpi, low), high), best_bits
 
 
+def _annotation_text(annotation: Any, key: bytes) -> str:
+    """A text or name entry of an annotation, empty if there is none."""
+    import ctypes
+
+    import pypdfium2.raw as pdfium_c
+
+    size = pdfium_c.FPDFAnnot_GetStringValue(annotation, key, None, 0)
+    buffer = ctypes.create_string_buffer(size)
+    pdfium_c.FPDFAnnot_GetStringValue(
+        annotation, key, ctypes.cast(buffer, ctypes.POINTER(pdfium_c.FPDF_WCHAR)), size
+    )
+    return buffer.raw[:size].decode("utf-16-le", "replace").rstrip("\0")
+
+
+def _draws_text(annotation: Any) -> bool:
+    import ctypes
+
+    import pypdfium2.raw as pdfium_c
+
+    normal = pdfium_c.FPDF_ANNOT_APPEARANCEMODE_NORMAL
+    size = pdfium_c.FPDFAnnot_GetAP(annotation, normal, None, 0)
+    buffer = ctypes.create_string_buffer(size)
+    pdfium_c.FPDFAnnot_GetAP(
+        annotation, normal, ctypes.cast(buffer, ctypes.POINTER(pdfium_c.FPDF_WCHAR)), size
+    )
+    drawn = buffer.raw[:size].decode("utf-16-le", "replace")
+    return "Tj" in drawn or "TJ" in drawn
+
+
+def _has_form_answers(page: Any) -> bool:
+    """Whether a fillable PDF field on the page holds an answer. Fields are never drawn (ADR 0023),
+    so the answer would be missing from the page image and nobody would know. Only read as data:
+    PDFium's form engine stays off."""
+    import pypdfium2.raw as pdfium_c
+
+    for index in range(pdfium_c.FPDFPage_GetAnnotCount(page.raw)):
+        annotation = pdfium_c.FPDFPage_GetAnnot(page.raw, index)
+        if not annotation:
+            continue
+        try:
+            if pdfium_c.FPDFAnnot_GetSubtype(annotation) != pdfium_c.FPDF_ANNOT_WIDGET:
+                continue
+            if _annotation_text(annotation, b"AS") not in ("", "Off"):
+                return True  # a ticked box
+            kind = _annotation_text(annotation, b"FT")
+            if kind in ("Tx", "Ch") and _annotation_text(annotation, b"V").strip():
+                return True
+            # A field shown in several places keeps its type and value elsewhere: look at what
+            # it draws. Buttons and signatures name their type and hold no answer.
+            if kind in ("", "Tx", "Ch") and _draws_text(annotation):
+                return True
+        finally:
+            pdfium_c.FPDFPage_CloseAnnot(annotation)
+    return False
+
+
 def _decode_pdf(data: bytes, limits: IntakeLimits) -> Iterator[DecodedPage]:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # see _decode_image
@@ -228,6 +284,8 @@ def _render_pdf(data: bytes, limits: IntakeLimits) -> Iterator[DecodedPage]:
         for index in range(count):
             page = pdf[index]
             try:
+                if _has_form_answers(page):
+                    raise DecodeRejected("pdf_form_answers")
                 width_pt, height_pt = page.get_size()
                 dpi, bits = _scan_quality(page)
                 scale = dpi / 72.0
