@@ -75,3 +75,44 @@ def test_production_refuses_plain_http_off_loopback(
             load_settings()
     monkeypatch.setenv("OCRICR_ENVIRONMENT", "dev")
     assert load_settings().api.address == address  # development may do as it likes
+
+
+ML = {
+    "OCRICR_ML__MODELS_DIR": "/var/lib/ocricr/models",
+    "OCRICR_ML__TRUSTED_KEY_FILES": '["/run/ocricr/model-keys/model.pub"]',
+    "OCRICR_ML__TEXT_MODEL": "ppocr_v6_medium_rec@6.0.0",
+}
+
+
+def test_reading_models_are_off_by_default_and_configured_together(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert load_settings().ml.text_model is None
+    for name, value in ML.items():
+        monkeypatch.setenv(name, value)
+    assert load_settings().ml.text_model == "ppocr_v6_medium_rec@6.0.0"
+    for name, value in ML.items():
+        monkeypatch.delenv(name)
+        with pytest.raises(ValidationError):
+            load_settings()
+        monkeypatch.setenv(name, value)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("OCRICR_ML__MODELS_DIR", "models"),
+        ("OCRICR_ML__TRUSTED_KEY_FILES", '["/var/lib/ocricr/models/model.pub"]'),
+        ("OCRICR_ML__TEXT_MODEL", "../elsewhere@6.0.0"),
+        ("OCRICR_ML__TEXT_MODEL", "ppocr_v6_medium_rec@.."),
+        ("OCRICR_ML__TEXT_MODEL", "ppocr_v6_medium_rec"),
+    ],
+)
+def test_unsafe_model_settings_are_refused(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    for key, good in ML.items():
+        monkeypatch.setenv(key, good)
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValidationError):
+        load_settings()

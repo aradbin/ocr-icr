@@ -52,6 +52,7 @@ COPY tools/evalharness/pyproject.toml tools/evalharness/
 COPY tools/perfbench/pyproject.toml tools/perfbench/
 COPY tools/labeling/pyproject.toml tools/labeling/
 COPY tools/anonymize/pyproject.toml tools/anonymize/
+COPY tools/modelkit/pyproject.toml tools/modelkit/
 RUN --mount=type=secret,id=build_ca,required=false \
     if [ -s /run/secrets/build_ca ]; then export SSL_CERT_FILE=/run/secrets/build_ca; fi \
  && uv sync --frozen --no-dev --no-install-workspace --package ocricr \

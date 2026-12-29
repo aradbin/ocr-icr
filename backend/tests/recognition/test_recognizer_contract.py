@@ -16,15 +16,23 @@ from ocricr.core.schemas.formdef import FieldDef, FormDefinition, load_form_defi
 from ocricr.recognition.api import (
     MAX_CANDIDATES,
     FieldImage,
+    MarkRecognizer,
     PresenceRecognizer,
     Recognition,
     Recognizer,
+    TextRecognizer,
     UnsupportedFieldError,
     default_recognizers,
 )
 
+from .fakes import fake_reader
+
 FORM = Path(__file__).resolve().parents[3] / "forms" / "demo-aof" / "form.yaml"
-RECOGNIZERS: dict[str, Recognizer] = {"presence": PresenceRecognizer()}
+RECOGNIZERS: dict[str, Recognizer] = {
+    "presence": PresenceRecognizer(),
+    "marks": MarkRecognizer(),
+    "text": TextRecognizer(fake_reader()),
+}
 DPI = 300.0
 MARGIN_MM = 2.0
 
@@ -70,7 +78,7 @@ def recognizer(request: pytest.FixtureRequest) -> Recognizer:
 
 
 def test_every_shipped_recognizer_is_under_contract() -> None:
-    shipped = {r.component.name for r in default_recognizers()}
+    shipped = {r.component.name for r in default_recognizers(fake_reader())}
     assert shipped <= {r.component.name for r in RECOGNIZERS.values()}
 
 

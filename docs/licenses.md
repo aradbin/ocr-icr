@@ -55,17 +55,20 @@ decision; see the linked question), `rejected`.
 | click | BSD-3-Clause | runtime | uvicorn; also import-linter (dev) | allowed |
 | cryptography | Apache-2.0 OR BSD-3-Clause; wheels bundle OpenSSL (Apache-2.0) | runtime | direct (envelope encryption, ADR 0021) | allowed |
 | fastapi | MIT | runtime | direct (HTTP API, BUILD_PLAN §2; ADR 0037) | allowed |
+| flatbuffers | Apache-2.0 | runtime | onnxruntime | allowed |
 | h11 | MIT | runtime | uvicorn | allowed |
 | idna | BSD-3-Clause | runtime | anyio | allowed |
 | jmespath | MIT | runtime | botocore | allowed |
 | joserfc | BSD-3-Clause | runtime | direct (ID-token validation, ADR 0026) | allowed |
 | Mako | MIT | runtime | alembic (migration templates) | allowed |
 | MarkupSafe | BSD-3-Clause | runtime | Mako | allowed |
+| onnxruntime | MIT; the binary contains Eigen (MPL-2.0, unmodified, header-only) and permissive libraries (abseil, protobuf, re2, ONNX, cpuinfo and others, `ThirdPartyNotices.txt`). Pinned below 1.29: later Linux builds contain Microsoft's telemetry client | runtime | direct (model inference, ADR 0045) | approved 2026-12-29 (MPL-2.0 for the unmodified Eigen in the binary, ADR 0045) |
 | opentelemetry-api | Apache-2.0 | runtime | direct (tracing, ADR 0034); also fastapi | allowed |
 | opentelemetry-sdk | Apache-2.0 | runtime | direct (tracing, ADR 0034) | allowed |
 | opentelemetry-semantic-conventions | Apache-2.0 | runtime | opentelemetry-sdk | allowed |
 | pg8000 | BSD-3-Clause | runtime | direct (PostgreSQL driver, ADR 0020) | allowed |
 | prometheus_client | Apache-2.0 AND BSD-2-Clause | runtime | direct (metrics, ADR 0034) | allowed |
+| protobuf | BSD-3-Clause | runtime | onnxruntime | allowed |
 | pycparser | BSD-3-Clause | runtime | cffi | allowed |
 | pypdfium2 | Apache-2.0 OR BSD-3-Clause; bundles PDFium (BSD-3-Clause) and its libraries (libjpeg-turbo, libpng, zlib, libtiff, OpenJPEG, lcms2, FreeType, HarfBuzz, abseil, highway, simdutf, fast_float, ICU (Unicode-3.0), dragonbox (Apache-2.0 WITH LLVM-exception or BSL-1.0), llvm-libc, AGG 2.3); CC-BY-4.0 data files. No V8/JavaScript in the build | runtime | direct (PDF rasterization, ADR 0023) | allowed (bundled licenses approved 2026-11-24, ADR 0019) |
 | pydantic | MIT | runtime | direct (ADR 0012) | allowed |
@@ -306,7 +309,13 @@ Used only for rendering synthetic forms and instruction sheets (dev scope).
 
 ## Models and datasets
 
-None yet.
+Never committed: `modelkit fetch` downloads each at a pinned revision and checks its SHA-256
+(`tools/modelkit/src/modelkit/sources.py`).
+
+| Model | Source and revision | License | Scope | Status |
+|---|---|---|---|---|
+| PP-OCRv6_medium_rec (ONNX) | huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx @ `50c7eac` | Apache-2.0 | benchmark only (ADR 0045) | allowed |
+| PP-OCRv6_small_rec (ONNX) | huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx @ `b8f84f0` | Apache-2.0 | runtime (ADR 0045) | allowed |
 
 ## Source documents (not in the repository)
 

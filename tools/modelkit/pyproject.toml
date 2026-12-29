@@ -1,0 +1,19 @@
+[project]
+name = "modelkit"
+version = "0.1.0"
+description = "Fetches, packages and signs reading models for a release (never shipped)"
+requires-python = ">=3.13,<3.14"
+dependencies = ["ocricr", "cryptography>=50.0.2,<51", "pyyaml>=6.0.4,<7"]
+
+[project.scripts]
+modelkit = "modelkit.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/modelkit"]
+
+[tool.uv.sources]
+ocricr = { workspace = true }

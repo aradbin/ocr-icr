@@ -30,12 +30,21 @@ def _baseline(args: argparse.Namespace) -> int:
 
 
 def _system(args: argparse.Namespace) -> int:
-    from evalharness.systems import tesseract
+    from evalharness.systems import product, tesseract
 
     found = load_form_dirs(args.forms)
     forms = {k: f for k, (f, _) in found.items()}
     dirs = {k: d for k, (_, d) in found.items()}
-    count = tesseract.write_predictions(args.dataset, dirs, forms, args.out, args.limit)
+    if args.name == "tesseract":
+        count = tesseract.write_predictions(args.dataset, dirs, forms, args.out, args.limit)
+    else:
+        if not (args.models and args.text_model and args.trusted):
+            sys.stderr.write("--name product needs --models, --text-model and --trusted\n")
+            return 2
+        recognizers = product.load(args.models, args.text_model, args.trusted, args.threads)
+        count = product.write_predictions(
+            args.dataset, dirs, forms, args.out, recognizers, args.limit
+        )
     sys.stdout.write(f"wrote {count} {args.name} predictions to {args.out}\n")
     return 0
 
@@ -105,12 +114,16 @@ def build_parser() -> argparse.ArgumentParser:
     baseline.add_argument("--out", type=Path, required=True)
     baseline.add_argument("--seed", type=int, default=0)
     baseline.set_defaults(handler=_baseline)
-    system = sub.add_parser("system", help="run an off-the-shelf baseline system")
-    system.add_argument("--name", choices=["tesseract"], required=True)
+    system = sub.add_parser("system", help="run the product's recognizers or a baseline")
+    system.add_argument("--name", choices=["tesseract", "product"], required=True)
     system.add_argument("--dataset", type=Path, required=True, help="manifest.json")
     system.add_argument("--forms", type=Path, required=True)
     system.add_argument("--out", type=Path, required=True)
     system.add_argument("--limit", type=int, help="only the first N items")
+    system.add_argument("--models", type=Path, help="product: directory of signed models")
+    system.add_argument("--text-model", help="product: <model id>@<version>")
+    system.add_argument("--trusted", type=Path, action="append", help="product: public key (PEM)")
+    system.add_argument("--threads", type=int, default=2, help="product: CPU threads per model run")
     system.set_defaults(handler=_system)
     verify = sub.add_parser("verify", help="check a dataset's files against its manifest hashes")
     verify.add_argument("--dataset", type=Path, required=True, help="manifest.json")
