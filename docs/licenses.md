@@ -301,6 +301,17 @@ Used only for rendering synthetic forms (dev scope).
 | Architects Daughter, Caveat, Gochi Hand, Indie Flower, Kalam, Nothing You Could Do, Patrick Hand, Reenie Beanie, Shadows Into Light | synthetic Latin handwriting | OFL-1.1 | allowed |
 | Atma, Galada | synthetic Bangla handwriting (Bangla written in English-only fields) | OFL-1.1 | allowed |
 
+Shipped with the frontend (runtime):
+
+| Family | Role | License | Status |
+|---|---|---|---|
+| Noto Sans Bengali 3.011 (variable), `frontend/src/fonts/NotoSansBengali.woff2` | Bangla text on the screens (ADR 0031 addendum) | OFL-1.1, no reserved font name; the licence text ships as `/licenses/NotoSansBengali-OFL.txt` | allowed |
+
+From github.com/google/fonts (`ofl/notosansbengali`), fetched 2026-12-29, compressed to WOFF2 with
+fonttools and otherwise unmodified. SHA-256 of the source TTF:
+`dcd42978094e584a849c84a51450eeac40c8826057d566ea6d4b9627a403a05a`; of the WOFF2:
+`c213cda58fe85a19e5327c51768b15431439fff2482d7e25898e69e22e12ba3f`.
+
 ## Models and datasets
 
 None yet.

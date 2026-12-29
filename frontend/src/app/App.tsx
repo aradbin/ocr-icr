@@ -1,10 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { IntlProvider } from "react-intl";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import type { ApiClient } from "../api/client";
 import { ApiProvider } from "../api/context";
-import { CATALOGS, DEFAULT_LOCALE } from "../i18n/messages";
+import { LocaleProvider } from "../i18n/locale";
 import { ROUTES } from "./routes";
 
 export function makeQueryClient(): QueryClient {
@@ -22,11 +21,11 @@ export function Providers({
   children: ReactNode;
 }) {
   return (
-    <IntlProvider locale={DEFAULT_LOCALE} messages={CATALOGS[DEFAULT_LOCALE]}>
+    <LocaleProvider>
       <ApiProvider client={api}>
         <QueryClientProvider client={queries}>{children}</QueryClientProvider>
       </ApiProvider>
-    </IntlProvider>
+    </LocaleProvider>
   );
 }
 
