@@ -1,0 +1,27 @@
+[project]
+name = "formsetup"
+version = "0.1.0"
+description = "Drafts a Form Definition from a blank form (engineer tool, never shipped)"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "ocricr",
+    "synthgen",
+    "numpy>=2.5.5,<3",
+    "pillow>=13.0.0,<14",
+    "pyyaml>=6.0.4,<7",
+    "zxing-cpp>=3.2.0,<4",
+]
+
+[project.scripts]
+formsetup = "formsetup.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/formsetup"]
+
+[tool.uv.sources]
+ocricr = { workspace = true }
+synthgen = { workspace = true }

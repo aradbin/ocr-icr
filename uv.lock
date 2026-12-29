@@ -6,6 +6,7 @@ requires-python = "==3.13.*"
 members = [
     "anonymize",
     "evalharness",
+    "formsetup",
     "labeling",
     "ocr-icr-workspace",
     "ocricr",
@@ -353,6 +354,29 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/e6/86/a5b9ec254b90efb180e390e31a4fa50a93b714d6e4174fa9a4ee25607159/filelock-4.3.1.tar.gz", hash = "sha256:4c5ee627c401f1863ac6a0de9a14a28d3bb5f8c730b45e2fd6e5dbc79cf34b9e", size = 742330, upload-time = "2026-11-23T18:01:13.656Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/53/7b/678c8fbd372ff96375ac0bbdd20b78f20ef8ba6ca5966c49548fa5886557/filelock-4.3.1-py3-none-any.whl", hash = "sha256:79e43df8e9fe509cd83a3899a7c186c8077cbbe4d200a1ed3705c2f3bb6bc487", size = 244559, upload-time = "2026-11-23T18:01:12.261Z" },
+]
+
+[[package]]
+name = "formsetup"
+version = "0.1.0"
+source = { editable = "tools/formsetup" }
+dependencies = [
+    { name = "numpy" },
+    { name = "ocricr" },
+    { name = "pillow" },
+    { name = "pyyaml" },
+    { name = "synthgen" },
+    { name = "zxing-cpp" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "numpy", specifier = ">=2.5.5,<3" },
+    { name = "ocricr", editable = "backend" },
+    { name = "pillow", specifier = ">=13.0.0,<14" },
+    { name = "pyyaml", specifier = ">=6.0.4,<7" },
+    { name = "synthgen", editable = "tools/synthgen" },
+    { name = "zxing-cpp", specifier = ">=3.2.0,<4" },
 ]
 
 [[package]]
@@ -715,6 +739,7 @@ dev = [
     { name = "anonymize" },
     { name = "atheris" },
     { name = "evalharness" },
+    { name = "formsetup" },
     { name = "httpx2" },
     { name = "hypothesis" },
     { name = "import-linter" },
@@ -738,6 +763,7 @@ dev = [
     { name = "anonymize", editable = "tools/anonymize" },
     { name = "atheris", specifier = ">=3.1.0,<4" },
     { name = "evalharness", editable = "tools/evalharness" },
+    { name = "formsetup", editable = "tools/formsetup" },
     { name = "httpx2", specifier = ">=2.16.2,<3" },
     { name = "hypothesis", specifier = ">=6.170.17,<7" },
     { name = "import-linter", specifier = ">=2.17,<3" },
