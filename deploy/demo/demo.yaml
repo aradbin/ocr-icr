@@ -21,6 +21,9 @@ services:
     <<: *from-bundle
     environment:
       KC_HOSTNAME: https://${OCRICR_DEMO_KEYCLOAK_HOST:?run demo.sh}:8444
+      # Only sign-in: the demo needs neither the admin nor the account pages, and `--host` can put
+      # this server on the internet.
+      KC_FEATURES_DISABLED: admin,admin-api,account,account-api
     networks:
       front:
         aliases: ["${OCRICR_DEMO_KEYCLOAK_HOST}"]  # the browser's name for it, inside the stack too
