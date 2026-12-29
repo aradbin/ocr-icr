@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 from dataclasses import replace
 from functools import cache
 
@@ -9,6 +10,8 @@ import numpy as np
 import pytest
 from PIL import Image, ImageFilter
 
+from ocricr.ingestion.api import DEFAULT_LIMITS, FileKind
+from ocricr.ingestion.decoding import decode
 from ocricr.pipeline.quality import assess, normalize
 from ocricr.pipeline.registration import (
     LEVELS,
@@ -21,7 +24,6 @@ from ocricr.pipeline.registration import (
     find_mark,
     fine_print,
     fit_transform,
-    is_black_and_white,
     plausible,
     register,
 )
@@ -178,6 +180,15 @@ def with_strip(image: np.ndarray) -> np.ndarray:
     return out
 
 
+def decoded_one_bit_pdf(image: Image.Image) -> np.ndarray:
+    """What the decoder makes of a 1-bit scan in a PDF: rendering brings greys back."""
+    out = io.BytesIO()
+    image.save(out, "PDF", resolution=300)
+    (page,) = decode(out.getvalue(), FileKind.PDF, DEFAULT_LIMITS)
+    assert page.source_bits == 1
+    return np.asarray(Image.open(io.BytesIO(page.png)))
+
+
 def shrunk(
     index: int, page_no: int, *, size: float, black_and_white: bool
 ) -> tuple[np.ndarray, float, np.ndarray]:
@@ -201,7 +212,7 @@ def shrunk(
     gray = np.asarray(out)
     if black_and_white:
         around = np.asarray(out.filter(ImageFilter.BoxBlur(24)), dtype=np.float64)
-        gray = np.where(gray > 0.7 * around, 255, 0).astype(np.uint8)
+        gray = decoded_one_bit_pdf(Image.fromarray(gray > 0.7 * around))
     return normalize(gray, 300), assess(gray, 300, 8).skew_degrees, move @ page.homography
 
 
@@ -217,9 +228,10 @@ def test_a_page_printed_smaller_is_aligned_whatever_happens_to_its_shading(
     page: int, size: float, black_and_white: bool
 ) -> None:
     gray, skew, truth = shrunk(0, page, size=size, black_and_white=black_and_white)
-    assert is_black_and_white(gray) is black_and_white
     page_def = bundle().form.pages[page - 1]
-    result = register(gray, 300, skew, strip_template(page), 300.0, page_def)
+    result = register(
+        gray, 300, skew, strip_template(page), 300.0, page_def, black_and_white=black_and_white
+    )
     assert corner_error_mm(result.homography, truth, 300) < 0.5
     assert result.accepted
     assert result.measured_dpi == pytest.approx(300 * size, rel=0.005)
@@ -253,7 +265,7 @@ def test_only_a_page_shaped_fit_is_plausible() -> None:
     assert plausible(turned, page_def, 300)
     shrunken = np.diag([0.6 * px, 0.6 * px, 1.0])
     assert not plausible(shrunken, page_def, 300)
-    assert not plausible(np.diag([px, 0.85 * px, 1.0]), page_def, 300)
+    assert not plausible(np.diag([px, 0.75 * px, 1.0]), page_def, 300)
     folded = np.diag([px, px, 1.0])
     folded[2, 1] = -1 / 200  # the bottom of the page lies past the horizon
     assert not plausible(folded, page_def, 300)

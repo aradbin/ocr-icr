@@ -2,14 +2,17 @@
 
 Result: a homography from template millimetres to scan pixels (ADR 0006), and a quality score.
 
-1. **Start.** From the form's corner marks when at least two are found near where the scan's
-   resolution and QA skew predict them (ADR 0018 method). Otherwise: rotate by the QA skew, scale
-   by the resolution, and find the offset by phase correlation.
-2. **Refine** against the template's pixels: Gauss-Newton on a projective transform, on blurred,
-   normalized images at 50 then 100 DPI. Residuals are damped, so handwriting (present on the scan,
-   absent from the template) barely pulls the fit.
+0. Position is judged on **lines and text** only (``fine_print``): shaded areas say little about it,
+   and vanish in many black and white scans.
+1. **Start.** Rotate by the QA skew, scale by the resolution, then search size, rotation and shift
+   around that. Corner marks (ADR 0018 method), when at least two are found nearby and fit the
+   print at least as well, replace it.
+2. **Refine** by Gauss-Newton, coarse to fine: a similarity, then an affine, then a projective
+   transform. Residuals are damped, so handwriting (present on the scan, absent from the template)
+   barely pulls the fit. A fit no sheet of paper could have is dropped (``plausible``).
 3. **Quality:** the share of the template's printed-line pixels that land on dark scan pixels
-   within 0.5 mm. Corner-mark residuals add a second check when three or more marks were found.
+   within 0.5 mm, and that no region would fit clearly better elsewhere (``displacement``).
+   Corner-mark residuals add a check when three or more marks were found.
 
 NumPy and Pillow only. On synthetic scans this beat feature matching with OpenCV or scikit-image
 by a wide margin (ADR 0024).
@@ -63,8 +66,9 @@ SOLID_MM: Final = 2.0
 """Dark areas wider than this both ways are shading, not lines or text."""
 SIZE_RANGE: Final = (0.8, 1.2)
 """Smallest and largest plausible size of the print, against the size the file's DPI implies."""
-MAX_DISTORTION: Final = 1.1
-"""Largest plausible ratio between the print's sizes in different corners and directions."""
+MAX_DISTORTION: Final = 1.2
+"""Largest plausible ratio between the print's sizes in different corners and directions. The
+strongest synthetic keystone reaches 1.12."""
 
 
 class AlignMethod(StrEnum):
@@ -504,31 +508,32 @@ def displacement(template_lines: Gray, scan_lines: Gray, h_tpl_px_to_scan_px: Ma
     return round(worst, 4)
 
 
-def is_black_and_white(scan: Gray) -> bool:
-    """Whether the scan has no grey: a 1-bit scan, whatever file it came in."""
-    dark = int((scan < 128).sum())
-    return int(((scan > 0) & (scan < 255)).sum()) < 0.02 * dark
-
-
 def alignment_score(
-    scan: Gray, dpi: float, template: Gray, template_dpi: float, page: PageDef, mm_to_px: Matrix
+    scan: Gray,
+    dpi: float,
+    template: Gray,
+    template_dpi: float,
+    page: PageDef,
+    mm_to_px: Matrix,
+    *,
+    black_and_white: bool = False,
 ) -> float:
     """``agreement`` of a template-mm → scan-px transform, at the finest working resolution.
 
-    A black and white scan has no shading to find, only the edges of it, so there the lines and
-    text alone are judged; and its thinnest lines are one pixel wide, which is pale once the page
-    is scaled down, so paler pixels count as ink."""
+    ``black_and_white``: the page was scanned with 1 bit per pixel (its decoded image may still
+    hold greys, from resampling). Such a scan has no shading to find, only the edges of it, so there
+    the lines and text alone are judged; and its thinnest lines are one pixel wide, which is pale
+    once the page is scaled down, so paler pixels count as ink."""
     check_dpi = LEVELS[-1]
-    no_grey = is_black_and_white(scan)
     return agreement(
         fine_print(template, template_dpi)
-        if no_grey
+        if black_and_white
         else _resize(template, check_dpi / template_dpi).astype(np.uint8),
         _resize(scan, check_dpi / dpi).astype(np.uint8),
         _scale(check_dpi / dpi) @ mm_to_px @ _scale(25.4 / check_dpi),
         check_dpi,
         [a.region for a in page.anchors if a.kind == "corner_mark"],
-        BLACK_AND_WHITE_INK if no_grey else GREY_INK,
+        BLACK_AND_WHITE_INK if black_and_white else GREY_INK,
     )
 
 
@@ -543,9 +548,17 @@ page to make up for its shift."""
 
 
 def register(
-    scan: Gray, dpi: float, skew: float, template: Gray, template_dpi: float, page: PageDef
+    scan: Gray,
+    dpi: float,
+    skew: float,
+    template: Gray,
+    template_dpi: float,
+    page: PageDef,
+    *,
+    black_and_white: bool = False,
 ) -> Registration:
-    """Register a normalized scan page to its normalized template page."""
+    """Register a normalized scan page to its normalized template page. ``black_and_white``: see
+    ``alignment_score``."""
     finest = LEVELS[-1]
     t_lines, s_lines = fine_print(template, template_dpi), fine_print(scan, dpi)
     # mm → scan px, and the same page at the working resolution
@@ -580,7 +593,9 @@ def register(
                 break
             bent = False  # too little print to tell keystone from noise: keep the page flat
     mm_to_px = start / start[2, 2]
-    score = alignment_score(scan, dpi, template, template_dpi, page, mm_to_px)
+    score = alignment_score(
+        scan, dpi, template, template_dpi, page, mm_to_px, black_and_white=black_and_white
+    )
     moved = displacement(t_lines, s_lines, down @ mm_to_px @ _scale(25.4 / finest))
     residual = None
     if len(src) >= 3:

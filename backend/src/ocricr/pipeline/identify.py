@@ -8,7 +8,8 @@
 3. **Alignment:** without a clear lead, the page is aligned with each of the close templates
    (``pipeline.registration``). The one whose printed lines fit identifies the page, if no other's
    do. Pages of one form often share a coloured margin or header, which
-   dominates a thumbnail, and handwriting narrows the lead further.
+   dominates a thumbnail, and handwriting narrows the lead further. A black and white scan loses
+   that shading and may resemble no thumbnail, so there the best few templates are always tried.
 4. Otherwise the page is ``unidentified`` (nothing looks like it: later an attachment, or the
    document goes to a person), or ``needs_classification`` (two templates look alike: a supervisor
    decides).
@@ -117,34 +118,51 @@ def _align(
     skew: float,
     forms: Sequence[CatalogForm],
     scored: list[tuple[float, TemplatePage]],
+    black_and_white: bool,
 ) -> tuple[float, TemplatePage] | None:
     """The one close match whose printed lines fit the scan clearly better than the others'."""
-    close = [(score, page) for score, page in scored if scored[0][0] - score < MATCH_MARGIN]
+    if black_and_white and scored[0][0] < MATCH_MIN:
+        close = scored[:MAX_ALIGNED]  # thumbnails cannot rank a page that lost its shading
+    else:
+        close = [(score, page) for score, page in scored if scored[0][0] - score < MATCH_MARGIN]
     if len(close) > MAX_ALIGNED:
         return None
     definitions = {f.key: f.definition for f in forms}
 
     def fit(page: TemplatePage) -> Registration:
         definition = definitions[page.form_id, page.form_version].page(page.page)
-        return register(gray, dpi, skew, page.image, page.dpi, definition)
+        return register(
+            gray, dpi, skew, page.image, page.dpi, definition, black_and_white=black_and_white
+        )
 
     fits = sorted(((fit(m[1]), m) for m in close), key=lambda f: f[0].agreement, reverse=True)
-    (best, match), (second, _) = fits[:2]  # a match without a clear lead has company
-    clear = best.agreement - second.agreement >= MATCH_MARGIN
-    return match if best.accepted and not second.accepted and clear else None
+    best, match = fits[0]
+    clear = all(
+        best.agreement - other.agreement >= MATCH_MARGIN and not other.accepted
+        for other, _ in fits[1:2]
+    )
+    return match if best.accepted and clear else None
 
 
 def identify(
-    gray: Gray, dpi: float, skew_degrees: float, forms: Sequence[CatalogForm]
+    gray: Gray,
+    dpi: float,
+    skew_degrees: float,
+    forms: Sequence[CatalogForm],
+    *,
+    black_and_white: bool = False,
 ) -> Identification:
+    """Which form page this is. ``black_and_white``: scanned with 1 bit per pixel."""
     thumb = thumbnail(gray, skew_degrees)
 
     def match(pages: Sequence[TemplatePage], method: Method) -> Identification:
         scored = _scores(thumb, pages)
         result = _decide(scored, method)
-        if result.outcome is not IdentifyOutcome.NEEDS_CLASSIFICATION:
+        if result.outcome is IdentifyOutcome.IDENTIFIED or not scored:
             return result
-        winner = _align(gray, dpi, skew_degrees, forms, scored)
+        if result.outcome is IdentifyOutcome.UNIDENTIFIED and not black_and_white:
+            return result
+        winner = _align(gray, dpi, skew_degrees, forms, scored, black_and_white)
         return result if winner is None else _identified(winner, method)
 
     payloads = set(read_qr_codes(gray))
