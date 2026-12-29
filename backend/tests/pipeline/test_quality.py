@@ -13,6 +13,7 @@ from PIL import Image, ImageFilter
 from ocricr.pipeline.quality import (
     DEFAULT_THRESHOLDS,
     QaOutcome,
+    QaThresholds,
     assess,
     blur_score,
     normalize,
@@ -133,3 +134,19 @@ def test_normalize_survives_a_page_that_is_mostly_ink() -> None:
     dark = np.full((600, 400), 20, dtype=np.uint8)
     dark[:50, :] = 240
     assert normalize(dark, 300).shape == dark.shape
+
+
+@pytest.mark.parametrize(
+    ("dpi", "outcome", "reason", "warnings"),
+    [
+        (300.0, QaOutcome.CHECKED, None, ("bitonal_scan",)),
+        (150.0, QaOutcome.REJECTED, "resolution_too_low", ()),  # the other rules still hold
+    ],
+)
+def test_bitonal_scans_are_accepted_with_a_warning_where_configured(
+    dpi: float, outcome: QaOutcome, reason: str | None, warnings: tuple[str, ...]
+) -> None:
+    gray, _, _ = scanned()
+    result = assess(gray, dpi, 1, QaThresholds(accept_bitonal=True))
+    assert (result.outcome, result.reason) == (outcome, reason)
+    assert result.warnings == warnings

@@ -16,13 +16,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import Connection, and_, func, or_, select
+from sqlalchemy import Connection, and_, any_, func, literal, or_, select, text
 
 from ocricr.core.db import keyset_after
 from ocricr.core.ids import DocumentId, PageId, UploadId
 from ocricr.core.safe import SafeStr
 from ocricr.core.schemas.lifecycle import DocumentState
 from ocricr.pipeline.pages import PageStatus
+from ocricr.pipeline.quality import BITONAL
 from ocricr.pipeline.tables import pipeline_documents, pipeline_pages
 
 _D = pipeline_documents
@@ -169,7 +170,8 @@ class PageOutcome(StrEnum):
 
     PROCESSING = "processing"
     ACCEPTED = "accepted"
-    """On its way as part of a document: being reviewed, or already verified."""
+    """On its way as part of a document: being reviewed, or already verified. With the reason
+    ``bitonal_scan``, its values are more often read wrongly."""
     SUPERVISOR = "supervisor"
     """Waits for a supervisor's decision."""
     REFUSED = "refused"
@@ -189,7 +191,11 @@ _MOVING_DOCUMENTS = frozenset(
 
 
 def _outcome(
-    status: PageStatus, reason: str | None, state: DocumentState | None, stopped: str | None
+    status: PageStatus,
+    reason: str | None,
+    state: DocumentState | None,
+    stopped: str | None,
+    bitonal: bool,
 ) -> tuple[PageOutcome, str | None]:
     """``state`` and ``stopped`` are the page's document's state and reason, if it has one."""
     if status is PageStatus.BLANK:
@@ -204,7 +210,7 @@ def _outcome(
         return PageOutcome.REFUSED, stopped
     if state is DocumentState.FAILED or (state is DocumentState.IN_REVIEW and stopped is not None):
         return PageOutcome.SUPERVISOR, stopped
-    return PageOutcome.ACCEPTED, None
+    return PageOutcome.ACCEPTED, BITONAL if bitonal else None
 
 
 def page_outcomes(
@@ -214,16 +220,23 @@ def page_outcomes(
     if not uploads:
         return {}
     p = pipeline_pages
+    bitonal = func.coalesce(literal(BITONAL) == any_(p.c.qa_warnings), False).label("bitonal")
     rows = conn.execute(
-        select(p.c.upload_id, p.c.status, p.c.reason, _D.c.state, _D.c.reason, func.count())
+        select(
+            p.c.upload_id, p.c.status, p.c.reason, _D.c.state, _D.c.reason, bitonal, func.count()
+        )
         .select_from(p.outerjoin(_D, _D.c.id == p.c.document_id))
         .where(p.c.upload_id.in_(uploads))
-        .group_by(p.c.upload_id, p.c.status, p.c.reason, _D.c.state, _D.c.reason)
+        .group_by(p.c.upload_id, p.c.status, p.c.reason, _D.c.state, _D.c.reason, text("bitonal"))
     ).all()
     counts: dict[UploadId, Counter[tuple[PageOutcome, str | None]]] = {}
-    for upload_id, status, reason, state, stopped, count in rows:
+    for upload_id, status, reason, state, stopped, is_bitonal, count in rows:
         outcome = _outcome(
-            PageStatus(status), reason, None if state is None else DocumentState(state), stopped
+            PageStatus(status),
+            reason,
+            None if state is None else DocumentState(state),
+            stopped,
+            is_bitonal,
         )
         counts.setdefault(upload_id, Counter())[outcome] += count
     order = list(PageOutcome)

@@ -415,7 +415,13 @@ function Status({ row: { item, upload } }: { row: Row }) {
           {pages.reason === null ? null : (
             <>
               {" "}
-              <Text id={messageId(`reason.${pages.reason}`, "reason.page_failed")} />
+              <Text
+                id={
+                  pages.outcome === "accepted"
+                    ? "upload.pages.bitonal"
+                    : messageId(`reason.${pages.reason}`, "reason.page_failed")
+                }
+              />
             </>
           )}
         </li>

@@ -48,6 +48,7 @@ from ocricr.pipeline.api import (
     PageRegistry,
     PreprocessHandler,
     QaHandler,
+    QaThresholds,
     RegisterHandler,
     RegistryFormCatalog,
     load_card_definitions,
@@ -73,6 +74,7 @@ class Services:
     recognizers: Recognizers
     exporters: tuple[Exporter, ...] = field(default=())
     cards: CardStage | None = None
+    qa: QaThresholds = field(default=QaThresholds())
 
 
 def build_decoder(settings: Settings) -> Decoder:
@@ -135,6 +137,7 @@ def build_services(settings: Settings, engine: Engine, clock: Clock) -> Services
         default_recognizers(reader),
         build_exporters(settings, clock),
         cards,
+        QaThresholds(accept_bitonal=settings.pipeline.accept_bitonal_scans),
     )
 
 
@@ -165,7 +168,7 @@ def handlers(
     return (
         SafetyCheckHandler(services.intake, services.scanner, registry),
         DecodeHandler(services.intake, services.decoder, PageRegistry(clock)),
-        QaHandler(engine, store, queue, clock),
+        QaHandler(engine, store, queue, clock, services.qa),
         PreprocessHandler(engine, store, queue, clock),
         IdentifyHandler(engine, store, queue, clock, services.catalog),
         AssembleHandler(engine, queue, clock, services.catalog),

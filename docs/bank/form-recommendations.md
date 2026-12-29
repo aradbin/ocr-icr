@@ -110,7 +110,8 @@ Worth doing at the next large reprint, not before the pilot.
   a warning.
 - **Never black-and-white (1-bit, "TIFF G4") scans** of handwritten forms. They destroy faint
   handwriting, and the platform refuses them: such a page appears in the supervisors' "Refused
-  pages" queue as *"Scanned in black and white only (scan in greyscale)"*.
+  pages" queue as *"Scanned in black and white only (scan in greyscale)"*. A setting can accept them with a warning,
+  but in our test on made-up forms far more values were then read wrongly. Use it only where greyscale is impossible.
 - **File formats:** lossless PNG or TIFF (LZW), or JPEG at quality 90 or more. PDF from the scanner
   is fine.
 - **Duplex is fine:** blank backs are detected and dropped.

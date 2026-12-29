@@ -166,6 +166,8 @@ class Loop:
         owner: Engine,
         root: Path,
         monkeypatch: pytest.MonkeyPatch,
+        *,
+        accept_bitonal_scans: bool = False,
     ) -> None:
         self.clock = FakeClock(datetime(2026, 11, 28, 9, 0, tzinfo=UTC))
         self.tenant = TenantId.new()
@@ -185,7 +187,11 @@ class Loop:
             keys=KeySettings(kek_file=kek),
             storage=StorageSettings(backend="filesystem", filesystem_root=root / "objects"),
             ingestion=IngestionSettings(decoder="local", clamd_socket=self.clamd.path),
-            pipeline=PipelineSettings(forms_source="directory", forms_dir=FORMS),
+            pipeline=PipelineSettings(
+                forms_source="directory",
+                forms_dir=FORMS,
+                accept_bitonal_scans=accept_bitonal_scans,
+            ),
             export=ExportSettings(drop_root=self.drop),
         )
         services = build_services(settings, engine, self.clock)

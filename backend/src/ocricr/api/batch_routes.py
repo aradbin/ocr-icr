@@ -71,7 +71,8 @@ class BatchOut(BaseModel):
 class PagesOut(BaseModel):
     outcome: PageOutcome
     reason: str | None
-    """Why the pages were refused or wait for a supervisor, as a code (``bitonal_scan``, ...)."""
+    """Why the pages were refused or wait for a supervisor, as a code (``bitonal_scan``, ...).
+    Accepted pages have one only as a caution: ``bitonal_scan``, read less reliably."""
     count: int
 
 

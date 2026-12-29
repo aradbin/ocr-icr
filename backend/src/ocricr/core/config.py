@@ -133,6 +133,9 @@ class PipelineSettings(BaseModel):
     cards_dir: Path | None = None
     """Definitions of identity cards (``<card>/form.yaml``) to read behind forms. They ship with
     the release; set by the image. Unset: attachments are not searched for cards."""
+    accept_bitonal_scans: bool = False
+    """Accept 1-bit black-and-white scans, with a warning. Far more of their values are read wrongly
+    (ADR 0035 addendum), so they are refused unless an installation asks for them."""
 
 
 class MlSettings(BaseModel):

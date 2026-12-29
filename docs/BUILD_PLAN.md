@@ -94,7 +94,7 @@ These are product and architecture decisions, not research questions. They exist
 
 ### 2.4 Capture standard (shared with the bank)
 - 300 DPI (reject below 200, warn below 300), 8-bit grayscale or 24-bit color.
-- Lossless (PNG/TIFF-LZW) or JPEG quality ≥ 90. **No 1-bit bitonal (e.g. TIFF G4) scans** for handwritten forms.
+- Lossless (PNG/TIFF-LZW) or JPEG quality ≥ 90. **No 1-bit bitonal (e.g. TIFF G4) scans** for handwritten forms: they are refused, unless an installation's settings accept them with a warning, as the demo's do (approved by the human on 2026-12-29).
 - Duplex scanning allowed; blank backs are auto-detected and dropped.
 - Recommend to the bank: a **QR code per form version**, character boxes for critical fields, and (longer term) drop-out ink for box lines.
 

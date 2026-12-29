@@ -3,9 +3,9 @@
 Pure functions on 8-bit grayscale arrays, so they are easy to test and benchmark.
 
 **QA** rejects a page only for capture-standard violations (BUILD_PLAN §2.4): below 200 DPI, or a
-1-bit bitonal scan. A blank page (duplex back) is kept but not processed. Everything else (low
-resolution, unknown resolution, skew, blur, content at the edge) is a warning, because a person can
-still read such a page.
+1-bit bitonal scan unless the installation accepts those (``accept_bitonal``). A blank page (duplex
+back) is kept but not processed. Everything else (low resolution, unknown resolution, skew, blur,
+content at the edge) is a warning, because a person can still read such a page.
 
 **Preprocessing** produces the page that identification and registration work on: background
 flattened (uneven lighting, paper tone) and contrast stretched. There is no binarization. Operators'
@@ -30,6 +30,8 @@ BLUR_DPI: Final = 150.0
 """Blur is measured at a fixed resolution so scores compare across scan resolutions."""
 ASSUMED_DPI: Final = 300.0
 
+BITONAL: Final = "bitonal_scan"
+
 type Gray = NDArray[np.uint8]
 
 
@@ -43,6 +45,8 @@ class QaOutcome(StrEnum):
 class QaThresholds:
     reject_below_dpi: float = 200.0
     warn_below_dpi: float = 300.0
+    accept_bitonal: bool = False
+    """Let 1-bit scans through with the warning ``bitonal_scan`` instead of refusing them."""
     blank_ink_ratio: float = 0.0015
     """Share of ink pixels below which a page counts as blank."""
     skew_warn_degrees: float = 5.0
@@ -166,8 +170,8 @@ def assess(
     edge = _edge_coverage(ink, max(1, round(1 * WORK_DPI / 25.4)))
 
     reason: str | None = None
-    if source_bits == 1:
-        reason = "bitonal_scan"
+    if source_bits == 1 and not thresholds.accept_bitonal:
+        reason = BITONAL
     elif dpi is not None and dpi < thresholds.reject_below_dpi:
         reason = "resolution_too_low"
     if reason is not None:
@@ -176,6 +180,8 @@ def assess(
         outcome = QaOutcome.BLANK
     else:
         outcome = QaOutcome.CHECKED
+        if source_bits == 1:
+            warnings.append(BITONAL)
         if dpi is not None and dpi < thresholds.warn_below_dpi:
             warnings.append("resolution_low")
         if abs(skew) > thresholds.skew_warn_degrees:
