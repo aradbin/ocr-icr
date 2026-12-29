@@ -119,7 +119,7 @@ Whole-page agreement did not separate them: during development a page 3 mm off a
 - Known limits, all routed to a person, never accepted:
   - pages rotated by more than the skew estimate can recover (QA warns above 5°);
   - upside-down pages (identification handles those first);
-  - scale errors beyond ±5%;
+  - scale errors beyond ±5% (−10% since the 2026-12-29 addendum);
   - forms with very few printed lines, where agreement has little to judge.
 - The per-field ±0.4 mm refinement from printed lines (plan §5.7, ADR 0018) is part of cropping,
   step 8b.
@@ -127,3 +127,48 @@ Whole-page agreement did not separate them: during development a page 3 mm off a
   routed to manual alignment, and a sample of accepted pages checked by eye.
 - The downgrade of migration 0008 (and 0007) returns pages to the last status the older schema
   knows, for every tenant, so a rollback works with live data.
+
+## Addendum (2026-12-29): smaller prints and black and white scans
+
+A real 8-page paper form, printed "to fit" at about 94.5% and scanned with 1 bit per pixel (accepted
+in the demo since the ADR 0035 addendum), was placed correctly on 7 pages but accepted on none. Made-up
+copies showed four causes:
+
+- a line one pixel wide turns pale when the page is scaled to 100 DPI, and no longer counted as ink;
+- shaded areas, part of the "printed lines" being checked, vanish in 1 bit;
+- a coloured strip printed to the template's edge ends early on a smaller print. It outweighed the
+  lines and pulled the fit about 4 mm away, in greyscale too;
+- on a page with little print (a back cover) the projective fit shrank or bent the blank part, and was
+  **accepted** 34 mm out of place.
+
+**Changes**
+
+- **Lines and text only:** the fit uses the page without its solid areas (wider than 2 mm both ways).
+- **Start:** the search covers sizes 0.9 to 1.05, then finer steps in size and rotation. Corner marks
+  replace its result only if they fit the print at least as well, as other solid ink can pass for marks.
+- **Refinement:** similarity, then affine, then projective.
+- **New check, plausible size:** at every page corner the print must be 0.8 to 1.2 times the size the
+  file's DPI implies, and sizes may differ by at most 1.2 times.
+- **New check, displacement:** no region of the 3×3 grid may match its print more than 1.08 times
+  better when moved by up to 3 mm. Agreement alone cannot tell on a densely printed form: 1 mm out of
+  place it scored up to 0.96.
+- **Black and white pages** (stored bit depth 1; the decoded image has greys again after rendering):
+  agreement is taken over lines and text only, and pixels below 230 instead of 170 count as ink.
+- The 0.92 agreement and 0.5 mm mark thresholds are **unchanged**.
+
+**Evidence** (simulated scans; times from a cloud session, indicative only)
+
+| | Correct fits | 1–2 mm out of place |
+|---|---|---|
+| displacement, 8-page form at 94.5%, greyscale and three 1-bit settings | 1.00 | 1.17 or more |
+| the 108 registrations above, repeated | 108/108 under 0.5 mm, 3 refused by the mark residual | agreement 0.862 or less |
+
+- 8-page form at 94.5%: greyscale 8 of 8 accepted (was 7, one of them wrong). In 1 bit, 8 of 8 at three
+  darkness settings and 6 of 8 at the darkest cut-off, which loses much of the print.
+- On the real form, tried in the controlled environment: agreement 0.998 or more on all 8 pages,
+  displacement 1.00, and 1.19 or more when moved by 1 mm.
+- About 2 s per page, as before.
+
+**Limits:** the displacement and size limits were set on simulated scans of two forms. A page with
+print on only one part is proven only there. Creased or stretched paper may be refused more often and
+then goes to a person.

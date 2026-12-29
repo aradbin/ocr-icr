@@ -128,3 +128,16 @@ supervisor.
 - **Not solved:** a page almost covered by dark photos can score higher on another page by a clear
   lead. It then fails registration and goes to a person.
 - `formsetup try` now fills the pages before scanning them; blank ones had hidden the problem.
+
+## Addendum (2026-12-29): black and white pages unlike every thumbnail
+
+A 1-bit scan loses the shading that dominates a thumbnail, and a smaller print shifts the rest. The
+correlation of filled pages then fell below 0.4 (0.27 for a page of the demo form), so they counted as
+attachments.
+
+- **Change:** a page scanned with 1 bit per pixel whose best correlation is below 0.4 is registered
+  against its four best templates. It is identified only if exactly one registration is accepted and
+  leads by 0.1, as for look-alike pages. Greyscale pages, 0.4 and 0.1 are unchanged.
+- **Evidence** (simulated, 8-page form printed at 94.5%): 16 of 16 pages identified at two 1-bit settings,
+  10 of 16 before. Attachments and blank backs stay unidentified.
+- **Cost:** four registrations, up to about 20 s in a cloud session, only for such pages.
