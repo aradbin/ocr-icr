@@ -30,6 +30,9 @@ accessed 2026-12-29), not an official specification. Step 6 checks it on real ca
    A card that can't be found or read goes to a person with a reason.
 3. **Read the printed English fields** with the reader we have (ADR 0045). To find the lines, compare fixed
    positions with the PP-OCRv6 text detector (licence checked first) and keep the better one.
+   *Result (2026-12-29):* neither. Lines found by their darkness and placed by the printed labels read 179 of 180
+   fields right on synthetic cards with shifted print; fixed positions 159, the detector (tiny and small,
+   Apache-2.0) 165 and 160. The SPECIMEN pattern may count against the detector, so step 6 compares again.
 4. **Read the barcode** with zxing-cpp, which we already ship. Its content is untrusted input: size limits, strict
    parsing, only name, date and numbers kept. Fingerprint data is dropped at once, never stored or logged.
 5. **Check and show.** Number length, birth year in 17-digit numbers, valid date, print against barcode, and card

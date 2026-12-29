@@ -20,6 +20,7 @@ from synthgen.cards import (
     generate_cards,
     load_card,
     render_side,
+    shifted,
 )
 from synthgen.cli import main
 from synthgen.fonts import REPO_ROOT
@@ -127,3 +128,14 @@ def test_labels_that_name_the_state_are_refused(text: str) -> None:
 def test_too_few_cards_for_the_splits(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="at least 4"):
         generate_cards(CARDS["nid-smart"], count=3, seed=1, out=tmp_path, command="t")
+
+
+def test_shifted_print_takes_the_truth_along() -> None:
+    bundle = CARDS["nid-smart"]
+    moved = shifted(bundle, np.random.default_rng(3), 2.0)
+    before, after = bundle.form.field("nid_number").region, moved.form.field("nid_number").region
+    assert before != after
+    assert abs(after.x - before.x) <= 2
+    label, was = moved.look.labels[1], bundle.look.labels[1]
+    assert label.x - was.x == pytest.approx(after.x - before.x)
+    assert shifted(bundle, np.random.default_rng(3), 0.0) is bundle

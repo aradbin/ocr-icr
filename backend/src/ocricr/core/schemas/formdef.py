@@ -219,6 +219,15 @@ class Anchor(StrictModel):
     id: Slug
     kind: Literal["corner_mark", "qr_code", "printed_text", "line"]
     region: Rect
+    text: Annotated[NfcText, Field(min_length=1, max_length=200)] | None = None
+    """What a ``printed_text`` anchor says, e.g. ``Date of Birth``. Cards are recognized and their
+    fields placed by such labels."""
+
+    @model_validator(mode="after")
+    def _text_is_printed(self) -> Self:
+        if self.text is not None and self.kind != "printed_text":
+            raise ValueError("only printed_text anchors have a text")
+        return self
 
 
 class TemplateImage(StrictModel):

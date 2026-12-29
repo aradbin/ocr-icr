@@ -16,6 +16,10 @@ qa_sample_rate: 0.02
 pages:
   - number: 1
     size_mm: {width: 85.6, height: 54}
+    anchors:
+      - {id: label_name, kind: printed_text, text: "Name", region: {x: 26.5, y: 19.3, width: 12, height: 2.2}}
+      - {id: label_birth, kind: printed_text, text: "Date of Birth", region: {x: 26.5, y: 41, width: 16, height: 2.4}}
+      - {id: label_number, kind: printed_text, text: "NID No", region: {x: 26.5, y: 46, width: 12, height: 2.4}}
   - number: 2
     size_mm: {width: 85.6, height: 54}
 
