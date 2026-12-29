@@ -30,7 +30,7 @@
    checks the wording.
 8. New form setup: a guide and tool improvements that take a blank form to a published Form Definition; the
    time is measured on each new form.
-9. Demo script, including what we may and may not claim.
+9. Demo script, including what we may and may not claim (`docs/demo-script.md`).
 
 A and B can run in parallel. Item 4 needs 1 and 3.
 
