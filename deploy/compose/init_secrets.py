@@ -18,9 +18,9 @@ With ``--dev`` (the development stack, ``dev.yaml``; never an installation), als
 - ``realm.json``, ``deploy/compose/dev/realm.json`` with the client secret and password filled in.
 
 With ``--demo`` (the demo kit, ``deploy/demo``; synthetic data only), only the Keycloak part of
-that: its certificate, ``oidc_client_secret``, ``dev_password`` and ``realm.json``. ``--web-origin`` and
-``--keycloak-host`` say where browsers reach the app and Keycloak. The CA key is deleted once the
-certificates are issued: people trust this CA in their browsers.
+that: its certificate, ``oidc_client_secret``, ``dev_password`` and ``realm.json``.
+``--web-origin`` and ``--keycloak-host`` say where browsers reach the app and Keycloak. The CA key
+is deleted once the certificates are issued: people trust this CA in their browsers.
 
 The internal CA is for a development or evaluation stack. In a bank, replace ``web.crt`` and
 ``web.key`` with a certificate from the bank's CA, keep the internal CA for service-to-service
