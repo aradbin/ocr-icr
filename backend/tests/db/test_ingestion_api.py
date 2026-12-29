@@ -19,6 +19,7 @@ from ocricr.admin.tables import admin_api_clients
 from ocricr.api.app import ApiConfig, create_app, routers
 from ocricr.api.auth import ApiClientAuthenticator, CombinedAuthenticator
 from ocricr.api.batch_routes import file_name
+from ocricr.api.pagination import encode_cursor
 from ocricr.api.ratelimit import TokenBucketLimiter, Unlimited
 from ocricr.core.audit import AuditLog
 from ocricr.core.clock import FakeClock
@@ -264,6 +265,35 @@ def test_batch_upload_and_submit(env: Env, migrated: PgDatabase) -> None:
     events = env.events(migrated)
     assert events.count("intake.upload_received") == 1
     assert events.count("intake.batch_submitted") == 1
+
+
+def test_own_batches_are_listed_newest_first(env: Env) -> None:
+    """What the Upload page shows after a refresh: the caller's own batches, without file names."""
+    operator = env.as_(env.alice, Role.OPERATOR)
+    created = []
+    for _ in range(3):
+        env.clock.advance(timedelta(minutes=1))
+        created.append(operator.post("/api/v1/batches", json={}).json()["id"])
+    sent = operator.post(
+        f"/api/v1/batches/{created[1]}/files", content=PDF, headers={"X-File-Name": "rahim.pdf"}
+    ).json()
+    first = operator.get("/api/v1/batches", params={"limit": 2})
+    assert [b["id"] for b in first.json()["items"]] == [created[2], created[1]]
+    assert [b["uploads"] for b in first.json()["items"]] == [[], [sent]]
+    assert (sent["status"], sent["pages"]) == ("received", [])
+    assert "rahim" not in first.text
+    rest = operator.get(
+        "/api/v1/batches", params={"limit": 2, "cursor": first.json()["next_cursor"]}
+    ).json()
+    assert ([b["id"] for b in rest["items"]], rest["next_cursor"]) == ([created[0]], None)
+    forged = operator.get("/api/v1/batches", params={"cursor": encode_cursor(("x", "y"))})
+    assert (forged.status_code, forged.json()["code"]) == (400, "invalid_cursor")
+
+    _, token = env.new_client()
+    assert env.machine(token, "GET", "/api/v1/batches").json()["items"] == []
+    assert env.as_(env.bob, Role.OPERATOR).get("/api/v1/batches").json()["items"] == []
+    env.people.who = (TenantId.new(), env.alice, Role.OPERATOR, 1)
+    assert env.client.get("/api/v1/batches").json()["items"] == []
 
 
 def test_too_large_files_are_recorded_as_refused(env: Env) -> None:

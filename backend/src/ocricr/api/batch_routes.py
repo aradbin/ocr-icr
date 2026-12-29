@@ -15,18 +15,19 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Iterable, Iterator
 from datetime import datetime
 from typing import Annotated, Final
 from urllib.parse import unquote
 
 import anyio.from_thread
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection
 from starlette.concurrency import run_in_threadpool
 
 from ocricr.api.db import transaction
+from ocricr.api.pagination import Page, PageParams, page_params
 from ocricr.api.problems import ApiError
 from ocricr.api.ratelimit import RateLimiter
 from ocricr.api.security import Principal, requires
@@ -44,7 +45,7 @@ from ocricr.ingestion.api import (
     UploadStatus,
     UploadView,
 )
-from ocricr.pipeline.api import PageRegistry
+from ocricr.pipeline.api import PageOutcome, PageOutcomeCount, PageRegistry, page_outcomes
 
 router = APIRouter(prefix="/batches", tags=["batches"])
 
@@ -67,6 +68,13 @@ class BatchOut(BaseModel):
     submitted_at: datetime | None
 
 
+class PagesOut(BaseModel):
+    outcome: PageOutcome
+    reason: str | None
+    """Why the pages were refused or wait for a supervisor, as a code (``bitonal_scan``, ...)."""
+    count: int
+
+
 class UploadOut(BaseModel):
     id: str
     status: UploadStatus
@@ -74,6 +82,9 @@ class UploadOut(BaseModel):
     """Why a file was refused, as a code (``file_too_large``, ``file_type_unsupported``, ...)."""
     size: int
     page_count: int | None
+    pages: list[PagesOut]
+    """What became of the pages once the file was decoded. A decoded file is not yet a good one:
+    its pages can still be refused."""
 
 
 class BatchDetail(BatchOut):
@@ -91,14 +102,45 @@ def _batch_out(view: BatchView) -> BatchOut:
     )
 
 
-def _upload_out(view: UploadView) -> UploadOut:
+def _upload_out(view: UploadView, pages: Iterable[PageOutcomeCount] = ()) -> UploadOut:
     return UploadOut(
         id=str(view.upload_id),
         status=view.status,
         reason=None if view.reason is None else str(view.reason),
         size=view.size,
         page_count=view.page_count,
+        pages=[
+            PagesOut(
+                outcome=p.outcome, reason=None if p.reason is None else str(p.reason), count=p.count
+            )
+            for p in pages
+        ],
     )
+
+
+def _details(
+    request: Request, batches: Iterable[tuple[BatchView, list[UploadView]]]
+) -> list[BatchDetail]:
+    found = list(batches)
+    with transaction(request) as conn:
+        pages = page_outcomes(conn, [u.upload_id for _, uploads in found for u in uploads])
+    return [
+        BatchDetail(
+            **_batch_out(view).model_dump(),
+            uploads=[_upload_out(u, pages.get(u.upload_id, ())) for u in uploads],
+        )
+        for view, uploads in found
+    ]
+
+
+def _batch_key(params: PageParams) -> tuple[datetime, BatchId] | None:
+    if params.after is None:
+        return None
+    try:
+        at, batch_id = params.after
+        return datetime.fromisoformat(str(at)), BatchId.parse(str(batch_id))
+    except ValueError:
+        raise ApiError(400, "invalid_cursor") from None
 
 
 def _intake(request: Request) -> Intake:
@@ -290,6 +332,19 @@ def form_hints(
     ]
 
 
+@router.get("")
+def list_batches(
+    request: Request,
+    principal: Annotated[Principal, requires(Permission.BATCH_UPLOAD)],
+    params: Annotated[PageParams, Depends(page_params)],
+) -> Page[BatchDetail]:
+    """The caller's own batches, newest first, with what became of each file; no file names."""
+    batches = _intake(request).recent_batches(
+        principal.tenant, principal.subject, _batch_key(params), params.limit + 1
+    )
+    return params.page(_details(request, batches), lambda b: (b.created_at.isoformat(), b.id))
+
+
 @router.get("/{batch_id}")
 def get_batch(
     request: Request,
@@ -298,9 +353,9 @@ def get_batch(
 ) -> BatchDetail:
     """The batch and each upload's status; no file names."""
     try:
-        view, uploads = _intake(request).batch(
+        found = _intake(request).batch(
             principal.tenant, _batch_id(batch_id), owner=principal.subject
         )
     except BatchNotFoundError:
         raise ApiError(404, "not_found") from None
-    return BatchDetail(**_batch_out(view).model_dump(), uploads=[_upload_out(u) for u in uploads])
+    return _details(request, [found])[0]

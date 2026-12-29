@@ -157,3 +157,19 @@ It also requires quotas: rate limits per user and per API client, and pending pa
   hint) stays with the pipeline. For now the hint is stored, and identification still decides.
 - The watched folder (step 13b) reuses `Intake` and batches, with its own source configuration
   through maker-checker.
+
+## Addendum: what became of each file (2026-12-29)
+
+A tester's black-and-white scan was refused six seconds after the upload, and the Upload page kept
+showing "Received, checking…": it asked for news only after "Submit the batch", called a file whose
+pages were all refused "8 pages read", and forgot everything on a refresh.
+
+- **Each upload carries its pages' outcomes** (`pages`: outcome, reason code, count): `processing`,
+  `accepted`, `supervisor`, `refused` or `blank`. They come from the page and its document
+  (`pipeline.api.page_outcomes`). `decoded` only says that the file could be opened.
+- **`GET /batches`** lists the caller's own batches, newest first, with cursor pagination. Another
+  person's or client's batches never appear (ASVS V8.2.2). Migration 0027 adds the index.
+- **The Upload page** follows every file from the moment it arrives, shows refusals with their reason,
+  goes on with an open batch after a refresh, and lists the ten latest batches.
+- **File names are still never returned** (T06). The page keeps them in memory, until a refresh or
+  sign-out. After that a file is shown by its number in the batch and its size.

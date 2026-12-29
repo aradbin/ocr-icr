@@ -257,6 +257,17 @@ body {
   text-align: left;
 }
 
+/* Upload: what became of each file's pages. */
+.outcomes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.files .refused {
+  color: var(--danger);
+}
+
 /* Supervision (ADR 0040) and document mode (ADR 0030). */
 .supervision section,
 .document > section {
