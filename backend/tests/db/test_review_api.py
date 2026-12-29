@@ -134,7 +134,7 @@ def test_choices_carry_their_labels(api: Api) -> None:
     rules = api.as_(api.env.alice).get(f"/api/v1/review/tasks/{gender['id']}").json()["rules"]
     assert rules["kind"] == "choice"
     assert [o["value"] for o in rules["options"]] == ["male", "female", "third_gender"]
-    assert all(o["label"] for o in rules["options"])
+    assert all(o["label"] and o["label_bn"] for o in rules["options"])
 
 
 def test_adjudication_over_http(api: Api) -> None:

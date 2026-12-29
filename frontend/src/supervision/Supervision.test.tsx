@@ -196,6 +196,7 @@ function field(over: Partial<DocField>): DocField {
   return {
     name: "applicant_name",
     label: "Applicant name",
+    label_bn: null,
     page: 1,
     region: [20, 40, 100, 10],
     type: "char_boxes",
@@ -226,6 +227,7 @@ function documentOut(over: Partial<Schemas["DocumentOut"]> = {}): Schemas["Docum
       field({
         name: "nid_number",
         label: "NID number",
+        label_bn: null,
         pii: "government_id",
         value: "••••••••••789",
         masked: true,
@@ -234,6 +236,7 @@ function documentOut(over: Partial<Schemas["DocumentOut"]> = {}): Schemas["Docum
       field({
         name: "father_name",
         label: "Father's name",
+        label_bn: null,
         state: "reviewed",
         value: null,
         mark: "illegible",

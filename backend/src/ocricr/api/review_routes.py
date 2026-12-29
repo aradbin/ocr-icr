@@ -25,6 +25,7 @@ from ocricr.api.problems import ApiError, FieldError
 from ocricr.api.security import Principal, requires
 from ocricr.core.ids import TaskId, UserId
 from ocricr.core.permissions import Permission
+from ocricr.core.schemas.common import LocalizedText
 from ocricr.core.schemas.formdef import RadioGroupSpec
 from ocricr.review.api import (
     DocumentDetail,
@@ -53,6 +54,7 @@ class TaskOut(BaseModel):
 class OptionOut(BaseModel):
     value: str
     label: str
+    label_bn: str | None
 
 
 class RulesOut(BaseModel):
@@ -138,9 +140,9 @@ def _task_out(view: TaskView) -> TaskOut:
 
 def _detail_out(detail: TaskDetail) -> TaskDetailOut:
     field, rules = detail.field, detail.rules
-    labels = {}
+    labels: dict[str, LocalizedText] = {}
     if isinstance(field.spec, RadioGroupSpec):
-        labels = {o.value: o.label.en for o in field.spec.options}
+        labels = {o.value: o.label for o in field.spec.options}
     return TaskDetailOut(
         **_task_out(detail.task).model_dump(),
         form_id=detail.form_id,
@@ -153,7 +155,14 @@ def _detail_out(detail: TaskDetail) -> TaskDetailOut:
             pattern=rules.pattern,
             max_length=rules.max_length,
             uppercase=rules.uppercase,
-            options=[OptionOut(value=o, label=labels.get(o, o)) for o in rules.options],
+            options=[
+                OptionOut(
+                    value=o,
+                    label=labels[o].en if o in labels else o,
+                    label_bn=labels[o].bn if o in labels else None,
+                )
+                for o in rules.options
+            ],
         ),
         keyed=[KeyedOut(value=k.written, mark=k.mark) for k in detail.keyed],
         proposal=detail.proposal,
@@ -284,6 +293,7 @@ def wrong_crop(
 class DocumentFieldOut(BaseModel):
     name: str
     label: str
+    label_bn: str | None
     page: int
     region: list[float]
     """x, y, width, height in mm on the template page."""
@@ -335,6 +345,7 @@ def document_out(detail: DocumentDetail) -> DocumentOut:
             DocumentFieldOut(
                 name=f.name,
                 label=f.label,
+                label_bn=f.label_bn,
                 page=f.page,
                 region=list(f.region),
                 type=f.type,

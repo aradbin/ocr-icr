@@ -240,8 +240,8 @@ describe("field mode", () => {
             max_length: null,
             uppercase: false,
             options: [
-              { value: "male", label: "Male" },
-              { value: "female", label: "Female" },
+              { value: "male", label: "Male", label_bn: "পুরুষ" },
+              { value: "female", label: "Female", label_bn: null },
             ],
           },
         }),
@@ -261,6 +261,26 @@ describe("field mode", () => {
     await userEvent.keyboard("n{Enter}");
     await waitFor(() => expect(posts(api)).toHaveLength(2));
     expect(posts(api).map((c) => bodyOf(c).value)).toEqual(["female", false]);
+  });
+
+  test("options show their Bangla labels in Bangla, English where there is none", async () => {
+    window.localStorage.setItem(LOCALE_KEY, "bn");
+    const options = [
+      { value: "male", label: "Male", label_bn: "পুরুষ" },
+      { value: "female", label: "Female", label_bn: null },
+    ];
+    const rules = {
+      kind: "choice" as const,
+      pattern: null,
+      max_length: null,
+      uppercase: false,
+      options,
+    };
+    show(backend([detail("tsk_1", { label: "Gender", label_bn: "লিঙ্গ", rules })], () => OK));
+    const group = await screen.findByRole("group", { name: "লিঙ্গ" });
+    expect(within(group).getByRole("radio", { name: /পুরুষ/ })).toBeTruthy();
+    expect(within(group).getByRole("radio", { name: /Female/ })).toBeTruthy();
+    window.localStorage.clear();
   });
 
   test("an empty value is not sent", async () => {

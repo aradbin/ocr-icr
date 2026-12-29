@@ -264,6 +264,5 @@ Vite's CSS minifier, a build tool used unmodified (ADR 0013).
   keys stay as they are typed: `৪` and `৭` look like `8` and `9`, so form data is never converted.
 - **Font:** Noto Sans Bengali (OFL-1.1), bundled as one variable WOFF2 (244 KB) and limited by
   `unicode-range` to Bengali characters, so Latin text and digits keep the system font.
-- **Field labels** come from the Form Definition: field review shows `label.bn` where the form has one,
-  else the English label. The other screens and the options of a choice get only English labels from
-  the API.
+- **Field and option labels** come from the Form Definition: every screen shows `label.bn` where the form
+  has one, else the English label (`useLabel`). The demo form has both.

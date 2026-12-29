@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useApi } from "../api/context";
+import { useLabel } from "../i18n/locale";
 import { messageId } from "../i18n/messages";
 import { Text, useText } from "../i18n/Text";
 import { Code } from "../supervision/codes";
@@ -15,6 +16,7 @@ import { CONTENT_QUERY, codeOf, dataOf } from "../supervision/query";
 export function DocumentPanel({ taskId, fieldName }: { taskId: string; fieldName: string }) {
   const api = useApi();
   const text = useText();
+  const labelOf = useLabel();
   const path = { params: { path: { task_id: taskId } } };
   const doc = useQuery({
     queryKey: ["review", "document", taskId],
@@ -64,7 +66,7 @@ export function DocumentPanel({ taskId, fieldName }: { taskId: string; fieldName
               className={f.name === fieldName ? "current" : undefined}
               aria-current={f.name === fieldName ? "true" : undefined}
             >
-              <td>{f.label}</td>
+              <td>{labelOf(f)}</td>
               <td>
                 {f.mark !== null ? (
                   <Code prefix="mark" code={f.mark} />
@@ -99,7 +101,7 @@ export function DocumentPanel({ taskId, fieldName }: { taskId: string; fieldName
           {field !== null ? (
             <figcaption className="muted">
               {region !== null ? (
-                <Text id="document.regionShown" values={{ label: field.label }} />
+                <Text id="document.regionShown" values={{ label: labelOf(field) }} />
               ) : (
                 <Text id="document.regionUnknown" />
               )}

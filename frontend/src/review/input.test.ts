@@ -39,7 +39,10 @@ test("complete values", () => {
   expect(complete(rules({ kind: "flag" }), null)).toBe(false);
   expect(complete(rules({ kind: "date" }), "05/03/19")).toBe(false);
   expect(complete(rules({ kind: "date" }), "05/03/1990")).toBe(true);
-  const choice = rules({ kind: "choice", options: [{ value: "male", label: "Male" }] });
+  const choice = rules({
+    kind: "choice",
+    options: [{ value: "male", label: "Male", label_bn: null }],
+  });
   expect(complete(choice, "male")).toBe(true);
   expect(complete(choice, "other")).toBe(false);
   expect(complete(rules({}), "  ")).toBe(false);

@@ -1,4 +1,5 @@
 import type { Ref } from "react";
+import { useLabel } from "../i18n/locale";
 import { Text, useText } from "../i18n/Text";
 import { accept, dateMask, type Rules, type Value } from "./input";
 
@@ -16,6 +17,7 @@ const PRESENCE = new Set(["signature", "photo"]);
 /** The value input, constrained by the field's keying rules. */
 export function FieldInput({ rules, fieldType, label, value, onChange, inputRef }: Props) {
   const text = useText();
+  const labelOf = useLabel();
   if (rules.kind === "choice") {
     return (
       <fieldset className="choices">
@@ -28,7 +30,7 @@ export function FieldInput({ rules, fieldType, label, value, onChange, inputRef 
               checked={value === option.value}
               onChange={() => onChange(option.value)}
             />
-            <kbd>{index + 1}</kbd> {option.label}
+            <kbd>{index + 1}</kbd> {labelOf(option)}
           </label>
         ))}
       </fieldset>
