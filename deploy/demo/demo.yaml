@@ -1,0 +1,43 @@
+# Demo kit (docs/plans/demo.md item 6): the Tier S stack plus the development Keycloak with
+# synthetic users, on one server without internet. Used only by demo.sh, on top of compose.yaml and
+# dev.yaml, under its own project name (ocricr-demo), so it never shares data with another stack.
+#
+# Synthetic data only, and no MFA (OCRICR_ENVIRONMENT=dev from dev.yaml): never an installation for
+# real work (ADR 0043, threat model T76). Every image comes from the bundle: nothing is pulled.
+
+x-from-bundle: &from-bundle
+  pull_policy: never
+
+services:
+  postgres: *from-bundle
+  migrate: *from-bundle
+  partitions: *from-bundle
+  decoder: *from-bundle
+  clamav: *from-bundle
+  clamav-import: *from-bundle
+  web: *from-bundle
+
+  keycloak:
+    <<: *from-bundle
+    environment:
+      KC_HOSTNAME: https://${OCRICR_DEMO_KEYCLOAK_HOST:?run demo.sh}:8444
+    networks:
+      front:
+        aliases: ["${OCRICR_DEMO_KEYCLOAK_HOST}"]  # the browser's name for it, inside the stack too
+
+  api:
+    <<: *from-bundle
+    environment:
+      OCRICR_OIDC__ISSUER: https://${OCRICR_DEMO_KEYCLOAK_HOST}:8444/realms/ocricr
+      OCRICR_OIDC__REDIRECT_URI: https://${OCRICR_DEMO_HOST:?run demo.sh}:8443/api/v1/auth/callback
+
+  worker:
+    <<: *from-bundle
+    # The signed models and, apart from them, the public key they are verified with. models.env names
+    # the model to use; without it the worker has no model and people key every field.
+    env_file:
+      - path: ./models.env
+        required: false
+    volumes:
+      - ../models:/var/lib/ocricr/models:ro
+      - ../model-keys:/run/ocricr/model-keys:ro

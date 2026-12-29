@@ -6,6 +6,9 @@
  *
  * Inputs (deploy/compose/e2e-test.sh sets them): OCRICR_E2E_BATCH, the directory written by
  * deploy/compose/dev/e2e_batch.py; OCRICR_E2E_PASSWORD_FILE, the synthetic users' password.
+ *
+ * With OCRICR_E2E_DEMO=1 it runs against the installed demo kit (deploy/demo/test.sh), which has
+ * its file drops already and no webhook receiver: that script checks the exported files itself.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -14,6 +17,7 @@ import { type Browser, expect, type Page, test } from "@playwright/test";
 
 const APP = process.env.OCRICR_E2E_APP ?? "https://localhost:8443";
 const OBSERVER = process.env.OCRICR_E2E_OBSERVER ?? "https://localhost:8446";
+const DEMO = process.env.OCRICR_E2E_DEMO === "1";
 const BATCH = required("OCRICR_E2E_BATCH");
 const PASSWORD = readFileSync(required("OCRICR_E2E_PASSWORD_FILE"), "utf8").trim();
 const FORM_ID = "demo_bank.aof_individual";
@@ -168,8 +172,8 @@ async function poll<T>(read: () => Promise<T | null>, what: string): Promise<T> 
   }
 }
 
-test("a synthetic AOF from upload to signed exports", async ({ browser }) => {
-  // Configuration, four eyes: two file drops and a webhook; the maker picks up its secret.
+/** Configuration, four eyes: two file drops and a webhook; the maker picks up its secret. */
+async function configureExports(browser: Browser): Promise<string> {
   const config1 = await signIn(browser, "config1");
   const config2 = await signIn(browser, "config2");
   await fourEyes(config1, config2, {
@@ -202,36 +206,12 @@ test("a synthetic AOF from upload to signed exports", async ({ browser }) => {
     "POST",
     `/api/v1/export-destinations/${webhook?.id}/secret`,
   )) as { secret: string };
+  return secret;
+}
 
-  // Upload: the AOF (duplex, stamped), a bitonal scan and a corrupt file.
-  const operator1 = await signIn(browser, "operator1");
-  await operator1.goto(`${APP}/upload`);
-  await operator1
-    .locator('input[type="file"]')
-    .setInputFiles(["aof.tif", "bitonal.tif", "corrupt.tif"].map((f) => join(BATCH, f)));
-  await operator1.getByRole("button", { name: "Submit the batch (3 files)" }).click();
-  await expect(operator1.getByText("Every file is accounted for.")).toBeVisible({
-    timeout: 180_000,
-  });
-  await expect(operator1.getByText("4 pages read")).toBeVisible();
-  await expect(operator1.getByText("Refused", { exact: false })).toBeVisible();
-
-  // Blind double keying: operator1 keys every field; operator2 the second keys, one wrong.
-  const first = await keyAll(operator1, "review");
-  expect(new Set(first)).toEqual(new Set(Object.keys(KEYING)));
-  const operator2 = await signIn(browser, "operator2");
-  const second = await keyAll(operator2, "review", MISTYPED);
-  const doubles = Object.keys(KEYING).filter((f) => KEYING[f]?.double);
-  for (const field of doubles) {
-    expect(second).toContain(field);
-  }
-
-  // The mismatch goes to a third person, who keyed neither.
-  const senior = await signIn(browser, "senior1");
-  expect(await keyAll(senior, "adjudication")).toEqual([MISTYPED]);
-
-  // Verified and exported: the signed webhook, then the two file drops.
-  const observer = config1.request;
+/** Verified and exported: the signed webhook, then the two file drops. */
+async function checkExports(page: Page, secret: string): Promise<void> {
+  const observer = page.request;
   const delivery = await poll(async () => {
     const received = (await (await observer.get(`${OBSERVER}/deliveries`)).json()) as {
       headers: Record<string, string>;
@@ -270,6 +250,41 @@ test("a synthetic AOF from upload to signed exports", async ({ browser }) => {
   expect(json.document_id).toBe(result.document_id);
   const csv = await dropped("e2e-csv");
   expect(csv).toContain(KEYING[MISTYPED]?.text ?? "missing");
+}
+
+test("a synthetic AOF from upload to signed exports", async ({ browser }) => {
+  const webhookSecret = DEMO ? "" : await configureExports(browser);
+
+  // Upload: the AOF (duplex, stamped), a bitonal scan and a corrupt file.
+  const operator1 = await signIn(browser, "operator1");
+  await operator1.goto(`${APP}/upload`);
+  await operator1
+    .locator('input[type="file"]')
+    .setInputFiles(["aof.tif", "bitonal.tif", "corrupt.tif"].map((f) => join(BATCH, f)));
+  await operator1.getByRole("button", { name: "Submit the batch (3 files)" }).click();
+  await expect(operator1.getByText("Every file is accounted for.")).toBeVisible({
+    timeout: 180_000,
+  });
+  await expect(operator1.getByText("4 pages read")).toBeVisible();
+  await expect(operator1.getByText("Refused", { exact: false })).toBeVisible();
+
+  // Blind double keying: operator1 keys every field; operator2 the second keys, one wrong.
+  const first = await keyAll(operator1, "review");
+  expect(new Set(first)).toEqual(new Set(Object.keys(KEYING)));
+  const operator2 = await signIn(browser, "operator2");
+  const second = await keyAll(operator2, "review", MISTYPED);
+  const doubles = Object.keys(KEYING).filter((f) => KEYING[f]?.double);
+  for (const field of doubles) {
+    expect(second).toContain(field);
+  }
+
+  // The mismatch goes to a third person, who keyed neither.
+  const senior = await signIn(browser, "senior1");
+  expect(await keyAll(senior, "adjudication")).toEqual([MISTYPED]);
+
+  if (!DEMO) {
+    await checkExports(senior, webhookSecret);
+  }
 
   // Supervisors see the refused page and the refused file, each with its reason.
   const supervisor = await signIn(browser, "supervisor1");
