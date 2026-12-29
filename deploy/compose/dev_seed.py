@@ -203,15 +203,20 @@ def create_file_drops(maker: Browser, checker: Browser, folder: str, form_id: st
     """JSON and CSV file drops for the finished forms, through maker-checker."""
     existing = {d["name"] for d in maker.api("GET", "/api/v1/export-destinations")}
     csv = {"form_id": form_id, "csv_dialect": "excel"}  # every field, one row per form
-    csv_name = "Results CSV" if form_id == DEMO_FORM_ID else f"Results CSV {form_id}"
-    for name, kind, extra in (("Results JSON", "json", {}), (csv_name, "csv", csv)):
+    own = (
+        "" if form_id == DEMO_FORM_ID else f"-{form_id.replace('.', '-')}"
+    )  # folders never overlap
+    for name, kind, subfolder, extra in (
+        ("Results JSON", "json", "json", {}),
+        (f"Results CSV{own}", "csv", f"csv{own}", csv),
+    ):
         if name in existing:
             continue
         payload = {
             "reason": "Demo seed: where finished forms go",
             "name": name,
             "kind": "file_drop",
-            "folder": f"{folder}/{kind}",
+            "folder": f"{folder}/{subfolder}",
             "format": kind,
             **extra,
         }

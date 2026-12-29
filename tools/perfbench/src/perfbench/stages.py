@@ -93,7 +93,7 @@ def preprocess(gray: Gray, dpi: float) -> tuple[Gray, bytes]:
 def identify_page(
     normalized: Gray, skew: float, form: CatalogForm
 ) -> tuple[TemplatePage, PageDef, tuple[FieldDef, ...]]:
-    result = identify(normalized, skew, [form])
+    result = identify(normalized, DPI, skew, [form])
     if result.outcome is not IdentifyOutcome.IDENTIFIED:
         raise StageError(f"identify: {result.outcome}")
     number = result.form_page

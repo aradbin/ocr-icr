@@ -108,3 +108,23 @@ form version.
 - **Similar versions.** Two form versions that differ only in small print can't be told apart by
   thumbnails. Without a QR code they end in `needs_classification`. That supports the
   recommendation to banks: a QR code per form version (BUILD_PLAN §2.4).
+
+## Addendum (2026-12-29): alignment decides between look-alike pages
+
+An 8-page bank form with a wide coloured binding strip on every page showed a gap. The strip dominates
+the thumbnail, so pages 3, 5 and 7 (and 4 and 6) score alike, and handwriting narrows the lead further:
+filled pages led by 0.08 to 0.12 where blank ones led by 0.12 to 0.18. Any page below 0.1 waited for a
+supervisor.
+
+- **Change:** without a clear lead, the page is registered (ADR 0024) against each template within the
+  0.1 margin, four at most. It is identified only if exactly one registration is accepted and its line
+  agreement leads by the same 0.1. Otherwise it is `needs_classification`, as before. Neither 0.4, 0.1
+  nor the registration threshold changed.
+- **Evidence** (simulated scans of filled pages): the right page agreed 0.96 or more in every tie, the
+  similar ones 0.42 or less. All eight pages of the form are now identified in 24 of 24 scans.
+- **Similar versions** still go to a person: both fit.
+- **Cost:** 1 to 6 seconds for each template tried (cloud container, indicative), only for pages that
+  would otherwise wait for a person.
+- **Not solved:** a page almost covered by dark photos can score higher on another page by a clear
+  lead. It then fails registration and goes to a person.
+- `formsetup try` now fills the pages before scanning them; blank ones had hidden the problem.

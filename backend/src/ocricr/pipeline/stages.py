@@ -283,7 +283,12 @@ class IdentifyHandler(_PageStage):
         if page.status is not PageStatus.PREPROCESSED or page.normalized_key is None:
             return  # identified by an earlier attempt
         gray = self._gray(ctx, page.normalized_key)
-        result = identify(gray, page.skew_degrees or 0.0, self.catalog.forms(ctx.tenant))
+        result = identify(
+            gray,
+            page.record.dpi_x or 300.0,
+            page.skew_degrees or 0.0,
+            self.catalog.forms(ctx.tenant),
+        )
         status = {
             IdentifyOutcome.IDENTIFIED: PageStatus.IDENTIFIED,
             IdentifyOutcome.UNIDENTIFIED: PageStatus.UNIDENTIFIED,

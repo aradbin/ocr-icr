@@ -61,7 +61,8 @@ uv run formsetup build ~/forms/abc-aof
 Rules between fields (such as "the applicant is an adult") are added under `cross_field_rules` in `setup.yaml`,
 written as in `forms/demo-aof/form.yaml`.
 
-**5. Try it.** Simulated scans of every page go through the real identification and alignment. Add the customer's
+**5. Try it.** Simulated scans of every page, filled in with made-up writing, go through the real identification
+and alignment. Add the customer's
 other forms with `--with`, so that look-alikes are noticed.
 
 ```bash

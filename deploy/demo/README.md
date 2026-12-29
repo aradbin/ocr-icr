@@ -99,7 +99,7 @@ Six sample forms are already waiting after an install. `samples/blank-form.pdf` 
 | Command | What it does |
 |---|---|
 | `sudo ./demo.sh stop`, `start` | Stops and starts; keeps all data. After a server restart it comes back by itself. |
-| `sudo ./demo.sh add-form FILE` | Adds another form, so that its scans are recognised. Keeps all data. |
+| `sudo ./demo.sh add-form FILE` | Adds another form, so that its scans are recognised. Keeps all data. Its CSV results go to a folder of their own. |
 | `sudo ./demo.sh reset` | Deletes every form and result, also added forms, and loads the samples again. The password and certificate stay. |
 | `sudo ./demo.sh wipe` | Deletes the demo, its data, its keys and its images. This folder and Docker stay. |
 

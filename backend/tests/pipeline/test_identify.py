@@ -12,8 +12,21 @@ import pytest
 from PIL import Image
 
 from ocricr.core.ids import TenantId
-from ocricr.pipeline.catalog import CatalogError, CatalogForm, DirectoryFormCatalog
-from ocricr.pipeline.identify import IdentifyOutcome, Method, identify, read_qr_codes
+from ocricr.pipeline.catalog import (
+    CatalogError,
+    CatalogForm,
+    DirectoryFormCatalog,
+    TemplatePage,
+    thumbnail,
+)
+from ocricr.pipeline.identify import (
+    MATCH_MARGIN,
+    IdentifyOutcome,
+    Method,
+    _scores,
+    identify,
+    read_qr_codes,
+)
 from ocricr.pipeline.quality import assess, normalize
 from synthgen.pages import attachment, blank_back
 from synthgen.scan import PROFILES, scan
@@ -45,7 +58,7 @@ CASES = [(p, d, s) for p in ("typical", "harsh") for d in (200, 300) for s in ra
 @pytest.mark.parametrize(("profile", "dpi", "seed"), CASES)
 def test_page_one_is_identified_by_its_qr_code(profile: str, dpi: int, seed: int) -> None:
     gray, skew = scanned(template(1), profile, dpi, seed)
-    result = identify(gray, skew, forms())
+    result = identify(gray, dpi, skew, forms())
     assert (result.outcome, (result.form_id, result.form_version)) == (
         IdentifyOutcome.IDENTIFIED,
         FORM,
@@ -56,7 +69,7 @@ def test_page_one_is_identified_by_its_qr_code(profile: str, dpi: int, seed: int
 @pytest.mark.parametrize(("profile", "dpi", "seed"), CASES)
 def test_page_two_is_identified_by_template_matching(profile: str, dpi: int, seed: int) -> None:
     gray, skew = scanned(template(2), profile, dpi, seed)
-    result = identify(gray, skew, forms())
+    result = identify(gray, dpi, skew, forms())
     assert (result.outcome, result.form_page, result.method) == (
         IdentifyOutcome.IDENTIFIED,
         2,
@@ -75,7 +88,7 @@ def test_page_one_with_an_unreadable_qr_is_still_identified() -> None:
     page[px(11) : px(33), px(170) : px(192)] = np.where(noise, 0, 255)  # scrambled modules
     gray, skew = scanned(Image.fromarray(page), "typical", 300, 1)
     assert read_qr_codes(gray) == []
-    result = identify(gray, skew, forms())
+    result = identify(gray, 300, skew, forms())
     assert (result.outcome, result.form_page, result.method) == (
         IdentifyOutcome.IDENTIFIED,
         1,
@@ -87,7 +100,7 @@ def test_page_one_with_an_unreadable_qr_is_still_identified() -> None:
 def test_attachments_are_not_mistaken_for_form_pages(seed: int) -> None:
     card = attachment(template(1).size, 300, np.random.default_rng(seed))
     gray, skew = scanned(card, "typical", 300, seed)
-    assert identify(gray, skew, forms()).outcome is IdentifyOutcome.UNIDENTIFIED
+    assert identify(gray, 300, skew, forms()).outcome is IdentifyOutcome.UNIDENTIFIED
 
 
 def test_a_qr_code_of_an_unknown_form_falls_back_to_templates() -> None:
@@ -105,8 +118,49 @@ def test_a_qr_code_of_an_unknown_form_falls_back_to_templates() -> None:
         for f in forms()
     ]
     gray, skew = scanned(template(1), "clean", 300, 0)
-    result = identify(gray, skew, renamed)
+    result = identify(gray, 300, skew, renamed)
     assert (result.form_page, result.method) == (1, Method.TEMPLATE)
+
+
+def alike(*prints: Image.Image) -> CatalogForm:
+    """A form whose pages share a wide grey binding strip, like many bank forms, and no marks."""
+    pages = []
+    for number, printed in enumerate(prints, start=1):
+        page = np.asarray(printed).copy()
+        page[:, :190] = 60
+        gray = normalize(page, 300)
+        pages.append(TemplatePage("strip.form", "1.0.0", number, gray, 300, False, thumbnail(gray)))
+    original = forms()[0].definition
+    defs = tuple(
+        original.pages[0].model_copy(update={"number": n, "anchors": ()})
+        for n in range(1, len(pages) + 1)
+    )
+    changes = {"form_id": "strip.form", "version": "1.0.0", "pages": defs}
+    return CatalogForm(original.model_copy(update=changes), pages)
+
+
+@pytest.mark.parametrize("number", [1, 2])
+def test_pages_with_the_same_strip_are_told_apart_by_their_lines(number: int) -> None:
+    form = alike(template(2), template(2).transpose(Image.Transpose.ROTATE_180))
+    gray, skew = scanned(Image.fromarray(form.pages[number - 1].image), "typical", 200, number)
+    scores = [s for s, _ in _scores(thumbnail(gray, skew), form.pages)]
+    assert scores[0] - scores[1] < MATCH_MARGIN  # the thumbnail alone cannot decide
+    result = identify(gray, 200, skew, [form])
+    assert (result.outcome, result.form_page) == (IdentifyOutcome.IDENTIFIED, number)
+
+
+def test_two_versions_of_the_same_page_still_go_to_a_person() -> None:
+    form = alike(template(2), template(2))
+    gray, skew = scanned(Image.fromarray(form.pages[0].image), "typical", 200, 1)
+    result = identify(gray, 200, skew, [form])
+    assert (result.outcome, result.form_page) == (IdentifyOutcome.NEEDS_CLASSIFICATION, None)
+
+
+def test_a_page_that_fits_no_similar_template_goes_to_a_person() -> None:
+    form = alike(template(2), template(2).transpose(Image.Transpose.ROTATE_180))
+    other = alike(template(1)).pages[0].image
+    gray, skew = scanned(Image.fromarray(other), "typical", 200, 1)
+    assert identify(gray, 200, skew, [form]).outcome is not IdentifyOutcome.IDENTIFIED
 
 
 def test_blank_back_with_show_through_is_blank_before_identification() -> None:
