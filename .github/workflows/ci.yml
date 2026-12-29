@@ -326,7 +326,7 @@ jobs:
       - name: Install (locked, for the synthetic samples)
         run: uv sync --locked --all-groups
       - name: Build the images and the bundle
-        run: make demo-bundle
+        run: make demo-bundle DEMO_FLAGS=--reading
       - name: Install Node.js, pnpm and Playwright's Chromium (pinned)
         run: |
           ./scripts/install-node.sh
