@@ -47,6 +47,7 @@ wait_for() {  # SECONDS WHAT COMMAND...
 app_answers() {  # through nginx, the API and the database, verified against the kit's CA
   [[ "$(on curl -sS --cacert ca.crt -o /dev/null -w '%{http_code}' "https://${1:-localhost}:8443/readyz")" == 200 ]]
 }
+keycloak_status() { on curl -sS --cacert ca.crt -o /dev/null -w '%{http_code}' "https://keycloak.localhost:8444/$1"; }
 in_review() { [[ "$(psql "select count(*) from pipeline_documents where state = 'in_review'")" == "$1" ]]; }
 
 # shellcheck disable=SC2086
@@ -104,6 +105,10 @@ wait_for 120 "six sample forms in review" in_review 6
 [[ "$(psql "select count(*) from core_jobs where state = 'dead'")" == 0 ]] || fail "dead jobs"
 listening="$(on docker ps --format '{{.Ports}}' | grep -oE '[0-9.:\[]+\]?:844[34]->' | sort -u | tr '\n' ' ')"
 [[ "${listening}" == "127.0.0.1:8443-> 127.0.0.1:8444-> " ]] || fail "open beyond this computer: ${listening}"
+[[ "$(keycloak_status realms/ocricr/.well-known/openid-configuration)" == 200 ]] || fail "no sign-in server"
+for page in admin/ admin/master/console/ admin/realms realms/ocricr/account/; do
+  [[ "$(keycloak_status "${page}")" == 404 ]] || fail "Keycloak answers on /${page}"
+done
 [[ -z "$(on sh -c 'ls compose/secrets/ca.key 2>/dev/null')" ]] || fail "the CA key was kept"
 [[ "$(on ./demo.sh install 2>&1 || true)" == *"already installed"* ]] || fail "a second install was accepted"
 
