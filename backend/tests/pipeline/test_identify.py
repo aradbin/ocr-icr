@@ -21,6 +21,7 @@ from ocricr.pipeline.catalog import (
 )
 from ocricr.pipeline.identify import (
     MATCH_MARGIN,
+    MATCH_MIN,
     IdentifyOutcome,
     Method,
     _scores,
@@ -182,3 +183,36 @@ def test_catalog_refuses_two_definitions_of_the_same_version(tmp_path: Path) -> 
     shutil.copytree(FORMS / "demo-aof", tmp_path / "b")
     with pytest.raises(CatalogError, match="same form ID and version"):
         DirectoryFormCatalog(tmp_path)
+
+
+def black_and_white(image: Image.Image) -> tuple[np.ndarray, float]:
+    """A dark, small, handwritten page in 1 bit: hardly like its template's thumbnail."""
+    page = Image.new("L", image.size, 255)
+    small = image.resize((round(image.width * 0.945), round(image.height * 0.945)))
+    page.paste(small, (68, 96))
+    ink = np.asarray(page).copy()
+    ink[2700:3300, 200:2300:9] = 0  # heavy writing below the form
+    gray = np.where(ink > 128, 255, 0).astype(np.uint8)
+    return normalize(gray, 300), assess(gray, 300, 8).skew_degrees
+
+
+def test_a_black_and_white_page_unlike_every_thumbnail_is_recognized_by_its_lines() -> None:
+    gray, skew = black_and_white(template(2))
+    best = _scores(thumbnail(gray, skew), forms()[0].pages)[0][0]
+    assert best < MATCH_MIN
+    assert identify(gray, 300, skew, forms()).outcome is IdentifyOutcome.UNIDENTIFIED
+    result = identify(gray, 300, skew, forms(), black_and_white=True)
+    assert (result.outcome, result.form_page) == (IdentifyOutcome.IDENTIFIED, 2)
+
+
+@pytest.mark.parametrize("kind", ["attachment", "blank"])
+def test_a_black_and_white_page_of_something_else_stays_unidentified(kind: str) -> None:
+    rng = np.random.default_rng(1)
+    image = (
+        attachment(template(1).size, 300, rng)
+        if kind == "attachment"
+        else blank_back(template(1), rng)
+    )
+    gray, skew = black_and_white(image.convert("L"))
+    result = identify(gray, 300, skew, forms(), black_and_white=True)
+    assert result.outcome is not IdentifyOutcome.IDENTIFIED

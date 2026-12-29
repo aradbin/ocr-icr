@@ -288,6 +288,7 @@ class IdentifyHandler(_PageStage):
             page.record.dpi_x or 300.0,
             page.skew_degrees or 0.0,
             self.catalog.forms(ctx.tenant),
+            black_and_white=page.record.source_bits == 1,
         )
         status = {
             IdentifyOutcome.IDENTIFIED: PageStatus.IDENTIFIED,
@@ -459,6 +460,7 @@ class RegisterHandler(_PageStage):
             template.image,
             template.dpi,
             page_def,
+            black_and_white=page.record.source_bits == 1,
         )
         warnings: list[str] = [str(w) for w in page.qa_warnings]
         if any(a.kind == "corner_mark" for a in page_def.anchors) and result.marks_found < 2:

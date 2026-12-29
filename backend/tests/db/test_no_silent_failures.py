@@ -223,10 +223,17 @@ def test_a_bitonal_form_is_read_with_a_caution_where_accepted(
             pages = []
             for index in range(2):
                 form.seek(index)
-                pages.append(form.convert("L").point(lambda v: 255 * (v > 128)).convert("1"))
+                gray, (width, height) = form.convert("L"), form.size
+                # printed "to fit", a little smaller than the template
+                paper = Image.new("L", form.size, 255)
+                small = gray.resize((round(width * 0.945), round(height * 0.945)))
+                paper.paste(small, (round(width * 0.0275), round(height * 0.0275)))
+                pages.append(paper.point(lambda v: 255 * (v > 128)).convert("1"))
+        scan = io.BytesIO()
+        pages[0].save(scan, "PDF", save_all=True, append_images=pages[1:], resolution=300)
         batch = loop.call("op1", Role.OPERATOR, "POST", "/api/v1/batches", json={}).json()
         url = f"/api/v1/batches/{batch['id']}"
-        loop.call("op1", Role.OPERATOR, "POST", f"{url}/files", content=tiff(pages))
+        loop.call("op1", Role.OPERATOR, "POST", f"{url}/files", content=scan.getvalue())
         loop.run_worker()
         (upload,) = loop.call("op1", Role.OPERATOR, "GET", url).json()["uploads"]
         assert upload["pages"] == [{"outcome": "accepted", "reason": "bitonal_scan", "count": 2}]

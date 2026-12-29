@@ -340,8 +340,8 @@ def test_a_page_that_fails_registration_sends_its_document_to_review(
 ) -> None:
     real = registration.register
 
-    def misaligned(*args: Any) -> Registration:
-        result = real(*args)
+    def misaligned(*args: Any, black_and_white: bool) -> Registration:
+        result = real(*args, black_and_white=black_and_white)
         if args[-1].number == 2:  # the template page definition
             return replace(result, accepted=False, agreement=0.5)
         return result
