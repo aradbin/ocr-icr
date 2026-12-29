@@ -11,10 +11,17 @@ from PIL import Image
 
 from ocricr.core.schemas.common import Rect
 from ocricr.core.schemas.formdef import FieldDef
-from ocricr.pipeline.cropping import CROP_DPI, MARGIN_MM, crop_field
+from ocricr.pipeline.cropping import (
+    CROP_DPI,
+    HEADROOM_MM,
+    MARGIN_MM,
+    crop_field,
+    headroom_mm,
+)
 from ocricr.pipeline.quality import normalize
 from ocricr.pipeline.registration import apply
 from synthgen.config import load_config
+from synthgen.fill import Pen
 from synthgen.fonts import REPO_ROOT
 from synthgen.generate import generate_item
 from synthgen.scan import PROFILES, scan
@@ -121,3 +128,79 @@ def test_presence_fields_can_keep_a_higher_scan_resolution() -> None:
     crop = crop_field(original, gray, template(1), 300.0, truth, f.region, dpi=400.0)
     assert crop.dpi == 400.0
     assert crop.image.size[0] == round((f.region.width + 2 * MARGIN_MM) * 400 / 25.4)
+
+
+def test_the_picture_reaches_up_to_the_next_field_but_not_into_it() -> None:
+    fields = bundle().form.fields
+    assert headroom_mm(field("monthly_income"), fields) == pytest.approx(6.0)
+    assert headroom_mm(field("branch_name"), fields) == HEADROOM_MM  # nothing above it
+    for name in ("applicant_photo", "applicant_signature", "gender", "kyc_verified"):
+        assert headroom_mm(field(name), fields) == MARGIN_MM  # no written value to correct
+    for f in fields:
+        seen = Rect(
+            x=f.region.x,
+            y=f.region.y - headroom_mm(f, fields),
+            width=f.region.width,
+            height=f.region.height,
+        )
+        for other in fields:
+            if other.page != f.page or other.region.y >= f.region.y:
+                continue
+            beside = other.region.x >= seen.right or other.region.right <= seen.x
+            assert beside or other.region.bottom <= seen.y + 1e-6, (f.name, other.name)
+
+
+def test_a_field_touching_the_one_above_keeps_the_usual_margin() -> None:
+    f = field("monthly_income")
+    tight = f.region.model_copy(update={"y": f.region.y - f.region.height - 0.5})
+    above = f.model_copy(update={"name": "above", "region": tight})
+    assert headroom_mm(f, [f, above]) == MARGIN_MM
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_a_correction_written_above_the_box_is_in_the_operators_picture(seed: int) -> None:
+    f = field("monthly_income")
+    blank = Image.open(DEMO / "template" / "page-1.png").convert("L")
+    corrected = blank.copy()
+    first = Rect(x=f.region.x, y=f.region.y, width=8.0, height=f.region.height)
+    pen = Pen(corrected, 300, make_writer(1, seed), np.random.default_rng(seed))
+    pen.boxes("1", [first], fix=(0, "7", "strike"))
+    truth = np.diag([300 / 25.4, 300 / 25.4, 1.0])
+    pages = [(page, normalize(np.asarray(page), 300)) for page in (blank, corrected)]
+
+    def ink(above_mm: float | None) -> int:
+        before, after = (
+            np.asarray(
+                crop_field(
+                    page, gray, template(1), 300.0, truth, f.region, above_mm=above_mm
+                ).image,
+                np.int16,
+            )
+            for page, gray in pages
+        )
+        return int((before - after > 60).sum())
+
+    drawn = np.asarray(blank, np.int16) - np.asarray(corrected, np.int16) > 60
+    assert ink(headroom_mm(f, bundle().form.fields)) >= 0.99 * drawn.sum()
+    assert ink(None) < 0.9 * drawn.sum()  # the margin alone cuts it off
+
+
+def test_the_recognizer_reads_the_same_pixels_with_or_without_headroom() -> None:
+    original, gray, truth = scanned(1)
+    for f in bundle().form.fields:
+        if f.page != 1:
+            continue
+        plain = crop_field(original, gray, template(1), 300.0, truth, f.region)
+        above = headroom_mm(f, bundle().form.fields)
+        crop = crop_field(original, gray, template(1), 300.0, truth, f.region, above_mm=above)
+        assert np.array_equal(crop.gray, plain.gray)
+        assert np.array_equal(crop.template, plain.template)
+        assert (crop.quad, crop.shift_mm, crop.margin_mm) == (
+            plain.quad,
+            plain.shift_mm,
+            plain.margin_mm,
+        )
+        # The operator's picture is the usual crop with the strip on top.
+        height = plain.image.height
+        shown = np.asarray(crop.image, np.int16)[-height:]
+        assert np.abs(shown - np.asarray(plain.image, np.int16)).max() <= 1, f.name

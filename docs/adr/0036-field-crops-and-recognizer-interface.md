@@ -123,3 +123,23 @@ corners from synthgen's ground truth. Run in a cloud session.
   suite. Until then text, date, checkbox and radio fields have crops but no candidates, which
   routes them all to people.
 - Documents stop at `extracted` until review tasks exist (step 13).
+
+## Addendum (2026-12-29): the operator's picture shows corrections above the box
+
+People correct a value by crossing out a character and writing the right one above the box, over the
+printed label. The 2 mm margin cut that off, so an operator could confirm a wrong value without any
+sign that a correction existed. On the demo form, 300 simulated corrections reached 5.2 to 6.1 mm above
+the box.
+
+- **Headroom:** for text line, character box and date fields, the operator's picture reaches up to **8 mm**
+  above the region instead of 2 mm. Photo, signature, checkbox and radio fields are unchanged.
+- **It stops at the next field up**, so the picture never includes more of another field's region than the
+  2 mm margin already did (threat T24). The height comes from the Form Definition's regions, so no form
+  is special.
+- **The recognizer's input is unchanged**, pixel for pixel, and so are its readings and the thresholds. A
+  model therefore doesn't see corrections above the box; the person confirming the value does.
+- **`FieldLocation`, margin and shift** still describe the region plus 2 mm. The component version
+  `pipeline.cropping` 1.1.0 marks documents cropped with headroom. Crops are write-once, so documents
+  cropped earlier keep their old pictures.
+- **Not covered:** corrections below or beside the box, or above the next field up. The operator can
+  report a wrong crop (`Alt+W`) when a value is crossed out and no correction is visible.
