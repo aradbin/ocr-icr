@@ -7,16 +7,22 @@ from functools import cache
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageFilter
 
 from ocricr.pipeline.quality import assess, normalize
 from ocricr.pipeline.registration import (
+    LEVELS,
+    MAX_DISPLACEMENT_GAIN,
     MIN_AGREEMENT,
     AlignMethod,
     alignment_score,
     apply,
+    displacement,
     find_mark,
+    fine_print,
     fit_transform,
+    is_black_and_white,
+    plausible,
     register,
 )
 from synthgen.config import EdgeCaseRates, load_config
@@ -161,3 +167,93 @@ def test_find_mark_is_not_pulled_by_strokes_beside_it() -> None:
     found = find_mark(page, (190, 190), 48, 100)
     assert found is not None
     assert found == pytest.approx((199.5, 179.5), abs=0.6)
+
+
+def with_strip(image: np.ndarray) -> np.ndarray:
+    """A coloured strip printed to the right edge, and a shaded bar: many bank forms have them."""
+    out = image.copy()
+    out[:, round(198 * 300 / 25.4) :] = 70
+    bar = out[round(28 * 300 / 25.4) : round(34 * 300 / 25.4), 100:2200]
+    np.minimum(bar, 110, out=bar)
+    return out
+
+
+def shrunk(
+    index: int, page_no: int, *, size: float, black_and_white: bool
+) -> tuple[np.ndarray, float, np.ndarray]:
+    """A filled page printed at ``size``, turned a little and scanned at 300 DPI. In black and
+    white the scanner drops the shading and keeps only what is darker than its surroundings."""
+    page = filled(index)[page_no - 1]
+    image = Image.fromarray(with_strip(erase_marks(np.asarray(page.image.convert("L")))), "L")
+    width, height = image.size
+    turn = np.deg2rad(0.6)
+    linear = size * np.array([[np.cos(turn), -np.sin(turn)], [np.sin(turn), np.cos(turn)]])
+    centre = np.array([width / 2, height / 2])
+    offset = centre + np.array([12, -20]) - linear @ centre
+    move = np.vstack([np.hstack([linear, offset[:, None]]), [0, 0, 1]])
+    out = image.transform(
+        (width, height),
+        Image.Transform.AFFINE,
+        tuple(float(v) for v in np.linalg.inv(move)[:2].ravel()),
+        resample=Image.Resampling.BICUBIC,
+        fillcolor=255,
+    )
+    gray = np.asarray(out)
+    if black_and_white:
+        around = np.asarray(out.filter(ImageFilter.BoxBlur(24)), dtype=np.float64)
+        gray = np.where(gray > 0.7 * around, 255, 0).astype(np.uint8)
+    return normalize(gray, 300), assess(gray, 300, 8).skew_degrees, move @ page.homography
+
+
+@cache
+def strip_template(page: int) -> np.ndarray:
+    raw = np.asarray(Image.open(DEMO / "template" / f"page-{page}.png").convert("L"))
+    return normalize(with_strip(erase_marks(raw)), 300)
+
+
+@pytest.mark.parametrize("black_and_white", [False, True], ids=["grey", "black-and-white"])
+@pytest.mark.parametrize(("page", "size"), [(1, 0.945), (2, 0.945), (1, 0.92)])
+def test_a_page_printed_smaller_is_aligned_whatever_happens_to_its_shading(
+    page: int, size: float, black_and_white: bool
+) -> None:
+    gray, skew, truth = shrunk(0, page, size=size, black_and_white=black_and_white)
+    assert is_black_and_white(gray) is black_and_white
+    page_def = bundle().form.pages[page - 1]
+    result = register(gray, 300, skew, strip_template(page), 300.0, page_def)
+    assert corner_error_mm(result.homography, truth, 300) < 0.5
+    assert result.accepted
+    assert result.measured_dpi == pytest.approx(300 * size, rel=0.005)
+
+
+@pytest.mark.parametrize("black_and_white", [False, True], ids=["grey", "black-and-white"])
+@pytest.mark.parametrize("page", [1, 2])
+def test_displacement_tells_a_page_one_millimetre_out_of_place(
+    page: int, black_and_white: bool
+) -> None:
+    gray, _, truth = shrunk(1, page, size=0.945, black_and_white=black_and_white)
+    down = LEVELS[-1] / 300
+    lines = fine_print(strip_template(page), 300), fine_print(gray, 300)
+
+    def moved(top: tuple[float, float], bottom: tuple[float, float]) -> float:
+        corners = [tuple(p) for p in CORNERS + np.array([top, top, bottom, bottom])]
+        h = truth @ fit_transform([tuple(p) for p in CORNERS], corners)
+        scale = np.diag([down, down, 1.0]) @ h @ np.diag([25.4 / LEVELS[-1]] * 2 + [1.0])
+        return displacement(*lines, scale)
+
+    assert moved((0, 0), (0, 0)) < 1.03
+    for shift in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        assert moved(shift, shift) > MAX_DISPLACEMENT_GAIN
+    assert moved((2, 0), (0, 0)) > MAX_DISPLACEMENT_GAIN
+
+
+def test_only_a_page_shaped_fit_is_plausible() -> None:
+    page_def = bundle().form.pages[0]
+    px = 300 / 25.4
+    turned = np.array([[0.95, -0.1, 3.0], [0.1, 0.95, 5.0], [0, 0, 1 / px]]) * px
+    assert plausible(turned, page_def, 300)
+    shrunken = np.diag([0.6 * px, 0.6 * px, 1.0])
+    assert not plausible(shrunken, page_def, 300)
+    assert not plausible(np.diag([px, 0.85 * px, 1.0]), page_def, 300)
+    folded = np.diag([px, px, 1.0])
+    folded[2, 1] = -1 / 200  # the bottom of the page lies past the horizon
+    assert not plausible(folded, page_def, 300)
