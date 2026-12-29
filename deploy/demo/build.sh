@@ -4,28 +4,35 @@
 # internet; the server it is carried to needs none.
 #
 #   make demo-bundle                        # builds the images first; bundle in out/demo/
+#   make demo-bundle DEMO_FLAGS=--reading   # the same, with automatic reading
 #   deploy/demo/build.sh [--tag dev] [--out DIR] [--with-docker]
-#                        [--models DIR --model ID@VERSION --model-key PUBLIC.pem]
+#                        [--reading | --models DIR --model ID@VERSION --model-key PUBLIC.pem]
 #
 # --tag          the tag of the built ocricr-{app,decoder,web} images (default: dev)
 # --with-docker  add Docker's packages for Ubuntu 24.04, for a server without Docker
+# --reading      download the pinned demo model and sign it with a key made for this bundle only; the
+#                private half is deleted before the bundle is packed
 # --models       a tree of signed models (<id>/<version>/...), copied unchanged; the installation's
 #                worker verifies the signature with --model-key before it opens a model
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "${here}/../.." && pwd)"
-tag=dev out="${root}/out/demo" with_docker="" models="" model="" model_key=""
+tag=dev out="${root}/out/demo" with_docker="" reading="" models="" model="" model_key=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --tag) tag="$2"; shift 2 ;;
     --out) out="$2"; shift 2 ;;
     --with-docker) with_docker=1; shift ;;
+    --reading) reading=1; shift ;;
     --models) models="$2"; shift 2 ;;
     --model) model="$2"; shift 2 ;;
     --model-key) model_key="$2"; shift 2 ;;
-    *) sed -n '2,15p' "$0" >&2; exit 2 ;;
+    *) sed -n '2,18p' "$0" >&2; exit 2 ;;
   esac
 done
+if [[ -n "${reading}" && -n "${models}${model}${model_key}" ]]; then
+  echo "--reading brings its own model: leave out --models, --model and --model-key" >&2; exit 2
+fi
 if [[ -n "${models}${model}${model_key}" ]]; then
   [[ -d "${models}" && -f "${model_key}" && "${model}" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+$ ]] \
     || { echo "--models DIR, --model ID@VERSION and --model-key FILE go together" >&2; exit 2; }
@@ -51,6 +58,17 @@ cp "${here}/demo.sh" "${here}/README.md" "${kit}/"
 cp "${root}/docs/licenses.md" "${kit}/LICENSES.md"
 echo "${version}" > "${kit}/VERSION"
 
+if [[ -n "${reading}" ]]; then
+  # The benchmark's choice for the demo (ADR 0045).
+  model_id=ppocr_v6_small_rec model="ppocr_v6_small_rec@6.0.0"
+  models="${work}/models" model_key="${work}/model-signing.pub"
+  modelkit() { (cd "${root}" && uv run --frozen modelkit "$@"); }
+  modelkit fetch --model "${model_id}" --out "${models}"
+  modelkit keygen --private "${work}/model-signing.key" --public "${model_key}"
+  modelkit sign --package "${models}/${model/@//}" --key "${work}/model-signing.key"
+  rm "${work}/model-signing.key"
+  modelkit verify --package "${models}/${model/@//}" --trusted "${model_key}"
+fi
 if [[ -n "${models}" ]]; then
   cp -R "${models}/." "${kit}/models/"
   cp "${model_key}" "${kit}/model-keys/model-signing.pub"
