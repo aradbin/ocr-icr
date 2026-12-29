@@ -5,12 +5,15 @@
         --out reports/run1 [--split test] [--system NAME]
     evalharness diff --base reports/run1/report.json --candidate reports/run2/report.json \\
         --out reports/diff   (exit code 1 if a critical field regressed)
+    evalharness cards --dataset out/cards/*/manifest.json --models DIR --text-model ID@VERSION \\
+        --trusted key.pub --out reports/cards
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -89,6 +92,38 @@ def _run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cards(args: argparse.Namespace) -> int:
+    from evalharness import cards
+
+    if args.add:
+        counts: Counter[tuple[cards.Row, str]] = Counter()
+        for path in args.add:
+            counts += cards.from_lines(path.read_text(encoding="utf-8"))
+    else:
+        if not (args.dataset and args.models and args.text_model and args.trusted):
+            sys.stderr.write("needs --dataset, --models, --text-model and --trusted\n")
+            return 2
+        from evalharness.systems import product
+
+        definitions = list(load_forms(args.cards).values())
+        reader = product.load_reader(args.models, args.text_model, args.trusted, args.threads)
+        today = datetime.now(UTC).date()
+        counts = cards.measure(args.dataset, definitions, reader, today, args.part)
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / "counts.csv").write_text(cards.to_lines(counts), encoding="utf-8")
+    text = cards.render_cards(counts)
+    (args.out / "summary.md").write_text(text, encoding="utf-8")
+    sys.stdout.write(text)
+    return 0
+
+
+def _part(text: str) -> tuple[int, int]:
+    k, n = (int(v) for v in text.split("/"))
+    if not 1 <= k <= n:
+        raise ValueError
+    return k, n
+
+
 def _diff(args: argparse.Namespace) -> int:
     base = Report.model_validate_json(args.base.read_text(encoding="utf-8"))
     candidate = Report.model_validate_json(args.candidate.read_text(encoding="utf-8"))
@@ -137,6 +172,17 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--system", help="name shown in the report (default: predictions dir name)")
     run.add_argument("--no-timestamp", action="store_true", help="reproducible output")
     run.set_defaults(handler=_run)
+    cards = sub.add_parser("cards", help="how well identity cards are read; writes only counts")
+    cards.add_argument("--dataset", type=Path, nargs="+", help="manifest.json of card datasets")
+    cards.add_argument("--cards", type=Path, default=Path("cards"), help="card definitions")
+    cards.add_argument("--models", type=Path, help="directory of signed models")
+    cards.add_argument("--text-model", help="<model id>@<version>")
+    cards.add_argument("--trusted", type=Path, action="append", help="public key (PEM)")
+    cards.add_argument("--threads", type=int, default=2, help="CPU threads per model run")
+    cards.add_argument("--part", type=_part, default=(1, 1), help="k/n: only every n-th card")
+    cards.add_argument("--add", type=Path, nargs="+", help="add up counts.csv files of parts")
+    cards.add_argument("--out", type=Path, required=True)
+    cards.set_defaults(handler=_cards)
     compare = sub.add_parser("diff", help="compare two reports; exit 1 on a critical regression")
     compare.add_argument(
         "--base", type=Path, required=True, help="report.json of the current system"
