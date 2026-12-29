@@ -49,7 +49,7 @@ How it works:
 
 ```bash
 uv run synthgen cards --card cards/nid-smart --count 20 --seed 1 --out out/cards   # or cards/nid-laminated
-# options: --copy scan|photocopy (default scan), --profile as above
+# options: --copy scan|photocopy (default scan), --profile as above, --shift 2 (move the print by up to 2 mm)
 ```
 
 Each page shows the front and back of one invented card, turned, shifted and, for photocopies, enlarged. The

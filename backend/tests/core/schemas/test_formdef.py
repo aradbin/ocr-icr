@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from ocricr.core.schemas.common import Rect
 from ocricr.core.schemas.formdef import (
+    Anchor,
     FieldType,
     FormDefinition,
     load_form_definition,
@@ -180,3 +181,13 @@ def test_rect_contains_itself(r: Rect) -> None:
 def test_rect_containment_is_transitive(a: Rect, b: Rect, c: Rect) -> None:
     if a.contains(b, tolerance=0) and b.contains(c, tolerance=0):
         assert a.contains(c, tolerance=0)
+
+
+def test_only_printed_text_anchors_have_a_text() -> None:
+    region = {"x": 1, "y": 1, "width": 5, "height": 2}
+    anchor = Anchor.model_validate(
+        {"id": "a", "kind": "printed_text", "text": "Date of Birth", "region": region}
+    )
+    assert anchor.text == "Date of Birth"
+    with pytest.raises(ValidationError, match="only printed_text"):
+        Anchor.model_validate({"id": "a", "kind": "line", "text": "x", "region": region})

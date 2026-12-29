@@ -110,7 +110,7 @@ def _sheets(args: argparse.Namespace) -> int:
 def _cards(args: argparse.Namespace) -> int:
     command = (
         f"synthgen cards --card {args.card.as_posix()} --count {args.count} --seed {args.seed} "
-        f"--profile {args.profile} --copy {args.copy}"
+        f"--profile {args.profile} --copy {args.copy} --shift {args.shift}"
     )
     manifest = generate_cards(
         load_card(args.card),
@@ -120,6 +120,7 @@ def _cards(args: argparse.Namespace) -> int:
         command=command,
         profile=PROFILES[args.profile],
         copy=args.copy,
+        shift_mm=args.shift,
     )
     sys.stdout.write(f"wrote {len(manifest.items)} cards to {args.out}\n")
     return 0
@@ -192,6 +193,7 @@ def build_parser() -> argparse.ArgumentParser:
     cards.add_argument("--seed", type=int, default=0)
     cards.add_argument("--profile", choices=sorted(PROFILES), default="typical")
     cards.add_argument("--copy", choices=["scan", "photocopy"], default="scan")
+    cards.add_argument("--shift", type=float, default=0.0, help="move the print by up to this (mm)")
     cards.add_argument("--out", type=Path, required=True)
     cards.set_defaults(handler=_cards)
     specimens = sub.add_parser("specimens", help="printable photo placeholders and attachment")

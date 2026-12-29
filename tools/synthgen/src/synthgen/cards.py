@@ -61,6 +61,8 @@ PAGE_DPI: Final = 300
 CARD_DPI: Final = 600
 """Cards are drawn finer than the page, so turning them doesn't blur the print."""
 A4_MM: Final = (210.0, 297.0)
+ID1_WIDTH_MM: Final = 85.6
+ID1_HEIGHT_MM: Final = 54.0
 HEADING: Final = "SPECIMEN - SYNTHETIC TEST CARD - NOT A DOCUMENT"
 MARK: Final = "SPECIMEN"
 MARK_GREY: Final = 40
@@ -254,6 +256,42 @@ def card_values(
     return raw, {f.name: printed(f, raw[f.name], bundle.look) for f in bundle.form.fields}
 
 
+def shifted(bundle: CardBundle, rng: np.random.Generator, most_mm: float) -> CardBundle:
+    """The same card with its print moved by up to ``most_mm`` and stretched a little downwards.
+
+    The definitions' positions are estimates, and card printers vary, so a reader must not depend on
+    exact positions. Labels and values move together; the truth moves with them.
+    """
+    if not most_mm:
+        return bundle
+    moves = {side: rng.uniform(-most_mm, most_mm, 2).tolist() for side in (1, 2)}
+    stretch = float(rng.uniform(0.96, 1.04))
+
+    def move(side: int, x: float, y: float) -> dict[str, float]:
+        dx, dy = moves[side]
+        return {"x": max(0.0, x + dx), "y": max(0.0, 8 + (y - 8) * stretch + dy)}
+
+    def region(side: int, r: Rect) -> Rect:
+        moved = move(side, r.x, r.y)
+        moved["x"] = min(moved["x"], ID1_WIDTH_MM - r.width)
+        moved["y"] = min(moved["y"], ID1_HEIGHT_MM - r.height)
+        return r.model_copy(update=moved)
+
+    look, code = bundle.look, bundle.look.barcode
+    fields = [f.model_copy(update={"region": region(f.page, f.region)}) for f in bundle.form.fields]
+    labels = [m.model_copy(update=move(m.side, m.x, m.y)) for m in look.labels]
+    return CardBundle(
+        bundle.form.model_copy(update={"fields": tuple(fields)}),
+        bundle.config,
+        look.model_copy(
+            update={
+                "labels": tuple(labels),
+                "barcode": code.model_copy(update={"region": region(code.side, code.region)}),
+            }
+        ),
+    )
+
+
 def _place(
     page: Image.Image, card: Image.Image, centre_mm: tuple[float, float], scale: float, angle: float
 ) -> Matrix:
@@ -348,13 +386,16 @@ def generate_cards(
     command: str,
     profile: ScanProfile = PROFILES["typical"],
     copy: Copy = "scan",
+    shift_mm: float = 0.0,
 ) -> DatasetManifest:
     """Write ``count`` card pages, truth and a manifest, laid out as ``synthgen generate`` does."""
     splits = assign_splits(count)
-    form = FormBundle(Path(), bundle.form, Layout(pages=()))
     items = []
     for index in range(count):
-        item = generate_card(bundle, index, seed, profile, copy)
+        layout_rng = np.random.default_rng(np.random.SeedSequence([seed, index, 1]))
+        card = shifted(bundle, layout_rng, shift_mm)
+        form = FormBundle(Path(), card.form, Layout(pages=()))
+        item = generate_card(card, index, seed, profile, copy)
         base = f"items/{item.item_id}"
         (out / base).mkdir(parents=True, exist_ok=True)
 

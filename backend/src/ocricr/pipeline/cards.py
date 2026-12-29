@@ -67,7 +67,7 @@ def _any_in_block(mask: NDArray[np.bool_], size: int) -> NDArray[np.bool_]:
     return padded.reshape(rows, size, cols, size).any(axis=(1, 3))
 
 
-def _count_around(mask: NDArray[np.bool_], reach: int) -> NDArray[np.int32]:
+def count_around(mask: NDArray[np.bool_], reach: int) -> NDArray[np.int32]:
     """Marks in the square of ``2 * reach + 1`` pixels around each pixel."""
     counts = mask.astype(np.int32)
     size = 2 * reach + 1
@@ -80,7 +80,7 @@ def _count_around(mask: NDArray[np.bool_], reach: int) -> NDArray[np.int32]:
     return counts
 
 
-def _blobs(mask: NDArray[np.bool_]) -> list[NDArray[np.int64]]:
+def blobs(mask: NDArray[np.bool_]) -> list[NDArray[np.int64]]:
     """Connected areas as (n, 2) arrays of x, y: runs per row, joined with a union-find."""
     parent: list[int] = []
     runs: list[tuple[int, int, int]] = []
@@ -203,11 +203,11 @@ def _find(fine: NDArray[np.bool_], dpi: float, size: PageSize) -> list[FoundCard
     # Dirt on a scanner's glass draws lines down the whole page, which would join everything.
     fine = fine & (fine.mean(axis=0) < STREAK_SHARE)
     dark = _any_in_block(fine, round(EDGE_DPI / BLOB_DPI))  # keeps thin, faint outlines
-    dark &= _count_around(dark, 1) >= 3  # drops lone specks
-    grown = _count_around(dark, max(1, round(JOIN_MM / 2 * BLOB_DPI / 25.4))) > 0
+    dark &= count_around(dark, 1) >= 3  # drops lone specks
+    grown = count_around(dark, max(1, round(JOIN_MM / 2 * BLOB_DPI / 25.4))) > 0
     px = BLOB_DPI / 25.4
     found = []
-    for blob in _blobs(grown):
+    for blob in blobs(grown):
         marks = blob[dark[blob[:, 1], blob[:, 0]]].astype(np.float64)
         if len(marks) < 50:
             continue
