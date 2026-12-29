@@ -8,7 +8,7 @@ import {
 } from "react";
 import type { Schemas } from "../api/client";
 import { useApi } from "../api/context";
-import { useLocale } from "../i18n/locale";
+import { useLabel } from "../i18n/locale";
 import { messageId } from "../i18n/messages";
 import { Text, useText } from "../i18n/Text";
 import { ActiveTimer } from "./activeTime";
@@ -111,9 +111,8 @@ interface FieldProps {
 function Field({ item, queue, mode = "submit", onUndo, onDone }: FieldProps) {
   const api = useApi();
   const text = useText();
-  const locale = useLocale();
   const { detail } = item;
-  const label = (locale === "bn" ? detail.label_bn : null) ?? detail.label;
+  const label = useLabel()(detail);
   const rules = detail.rules;
   const [value, setValue] = useState<Value>(null);
   const [warnings, setWarnings] = useState<string[]>([]);

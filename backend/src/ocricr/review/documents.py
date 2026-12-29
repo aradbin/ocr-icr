@@ -32,6 +32,7 @@ from ocricr.review.tables import review_documents, review_fields, review_tasks
 class FieldView:
     name: str
     label: str
+    label_bn: str | None
     page: int
     region: tuple[float, float, float, float]
     """x, y, width, height in mm on the template page (to highlight it on the page image)."""
@@ -215,6 +216,7 @@ class DocumentViews:
                 FieldView(
                     name=field.name,
                     label=field.label.en,
+                    label_bn=field.label.bn,
                     page=field.page,
                     region=(
                         field.region.x,

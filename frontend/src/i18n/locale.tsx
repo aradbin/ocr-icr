@@ -50,8 +50,10 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useLocale(): Locale {
-  return useContext(LocaleContext).locale;
+/** A Form Definition's label in the interface language: English where the form has no Bangla. */
+export function useLabel(): (of: { label: string; label_bn: string | null }) => string {
+  const { locale } = useContext(LocaleContext);
+  return (of) => (locale === "bn" ? of.label_bn : null) ?? of.label;
 }
 
 /** Switches to the other language, named in that language. */

@@ -1398,6 +1398,7 @@ export interface components {
     };
     DocumentFieldOut: {
       label: string;
+      label_bn: string | null;
       mark: string | null;
       masked: boolean;
       name: string;
@@ -1492,6 +1493,7 @@ export interface components {
     Mark: "illegible" | "empty";
     OptionOut: {
       label: string;
+      label_bn: string | null;
       value: string;
     };
     OutcomeOut: {

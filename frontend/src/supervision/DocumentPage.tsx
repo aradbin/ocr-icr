@@ -5,6 +5,7 @@ import type { Schemas } from "../api/client";
 import { useApi } from "../api/context";
 import { can, type Session } from "../auth/session";
 import { Deliveries } from "../exports/Deliveries";
+import { useLabel } from "../i18n/locale";
 import { messageId } from "../i18n/messages";
 import { Text, useText } from "../i18n/Text";
 import { AlignEditor } from "./AlignEditor";
@@ -188,6 +189,7 @@ function Fields({
   onShow: (field: DocField) => void;
 }) {
   const api = useApi();
+  const labelOf = useLabel();
   const [revealed, setRevealed] = useState<Record<string, string | boolean | null>>({});
   const reveal = useMutation({
     mutationFn: async (field: string) => {
@@ -236,7 +238,7 @@ function Fields({
             return (
               <tr key={field.name}>
                 <td>
-                  {field.label}
+                  {labelOf(field)}
                   {field.required ? (
                     <span className="muted">
                       {" "}
@@ -264,7 +266,7 @@ function Fields({
                         className="button quiet"
                         onClick={() => hide(field.name)}
                       >
-                        <Text id="document.hide" values={{ label: field.label }} />
+                        <Text id="document.hide" values={{ label: labelOf(field) }} />
                       </button>
                     ) : (
                       <button
@@ -273,13 +275,13 @@ function Fields({
                         disabled={reveal.isPending}
                         onClick={() => reveal.mutate(field.name)}
                       >
-                        <Text id="document.reveal" values={{ label: field.label }} />
+                        <Text id="document.reveal" values={{ label: labelOf(field) }} />
                       </button>
                     )
                   ) : null}
                   {canShowPage ? (
                     <button type="button" className="button quiet" onClick={() => onShow(field)}>
-                      <Text id="document.showOnPage" values={{ label: field.label }} />
+                      <Text id="document.showOnPage" values={{ label: labelOf(field) }} />
                     </button>
                   ) : null}
                 </td>
@@ -333,6 +335,7 @@ function PageArea({
 }) {
   const api = useApi();
   const text = useText();
+  const labelOf = useLabel();
   const { url, error } = usePageImage(["page-image", page.id], () =>
     api.GET("/api/v1/supervision/pages/{page_id}/image", {
       params: { path: { page_id: page.id } },
@@ -358,7 +361,7 @@ function PageArea({
       {field !== null ? (
         <figcaption className="muted">
           {region !== null ? (
-            <Text id="document.regionShown" values={{ label: field.label }} />
+            <Text id="document.regionShown" values={{ label: labelOf(field) }} />
           ) : (
             <Text id="document.regionUnknown" />
           )}

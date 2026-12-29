@@ -1242,6 +1242,17 @@
             "title": "Label",
             "type": "string"
           },
+          "label_bn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Bn"
+          },
           "mark": {
             "anyOf": [
               {
@@ -1328,6 +1339,7 @@
         "required": [
           "name",
           "label",
+          "label_bn",
           "page",
           "region",
           "type",
@@ -1839,6 +1851,17 @@
             "title": "Label",
             "type": "string"
           },
+          "label_bn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Bn"
+          },
           "value": {
             "title": "Value",
             "type": "string"
@@ -1846,7 +1869,8 @@
         },
         "required": [
           "value",
-          "label"
+          "label",
+          "label_bn"
         ],
         "title": "OptionOut",
         "type": "object"
