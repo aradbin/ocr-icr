@@ -2,7 +2,7 @@
 
 - **Status:** Accepted in principle by the human on 2026-11-30 (direction and decisions 1–4 below).
   The protocol and procedure amendment it introduces were approved on 2026-12-29. The consent form
-  still needs legal review.
+  still needs legal review. Order of work amended by ADR 0043 (demo first).
 - **Date:** 2026-11-30, revised 2026-12-29
 - **Deciders:** human approver; agent
 - **Related:** BUILD_PLAN v3 (§0.2, §2.6, §5.3, §6.1, §7, §11); `docs/plans/phase-0.md` §12;

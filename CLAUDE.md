@@ -5,14 +5,15 @@ agencies. Scanned paper forms → validated structured data, with human verifica
 
 - **Strategic plan (source of truth):** `docs/BUILD_PLAN.md`. Section 2 lists fixed decisions: do not reopen
   them without human approval.
-- **Current phase:** Phase 1 (human-first capture loop). Plan: `docs/plans/phase-1.md`, status
-  **approved 2026-11-24**; **Phase 1a (synthetic data, cloud sessions) complete (steps 1–20, 2026-11-29)**.
-  **Strategy changed 2026-11-30 (BUILD_PLAN v3, ADR 0042): no pilot bank before an RFP.** Phase 0b
-  (`docs/plans/phase-0.md` steps 14–17) and Phase 1b (steps 21–23) now run on our own handwriting
-  collection (`docs/data/handwriting-collection.md`), reference server and hired operators. The revised
-  steps, the protocol and `docs/security/data-handling.md` §12 are **approved (2026-12-29)**; the consent
-  form still needs legal review and a Bangla translation before any session. Collected data is handled like real data and never enters cloud sessions (decided
-  2026-12-29). Do not write product code for a phase before its plan is approved. Update this line when the phase or plan status changes.
+- **Current work:** the **demo release** (`docs/plans/demo.md`, ADR 0043, 2026-12-29): automatic reading with
+  ready-made models, a person confirming every value, and a demo kit. Collection waves 0 and 1
+  (`docs/data/handwriting-collection.md`, phase-0 step 14 onwards) run alongside. Phases 0a and 1a are complete.
+  The consent form still needs legal review and a Bangla translation before any session. Collected data
+  is handled like real data and never enters cloud sessions. There is no pilot bank before an RFP (ADR 0042).
+- **Postponed work and its triggers:** ADR 0043. Before any bank uses the product for real work: accuracy
+  targets met, penetration test findings fixed, backups, recovery and failover tested.
+- Do not write product code for a phase before its one-page plan is approved. Update these lines when the
+  phase or plan status changes.
 
 ## Hard rules (never break these)
 
@@ -35,10 +36,12 @@ agencies. Scanned paper forms → validated structured data, with human verifica
 ## Workflow
 
 - Work on a branch; small focused PRs with tests. Never commit directly to `master`.
+- Merge routine PRs yourself once every CI check passes (ADR 0043). Leave to the human any PR that touches the
+  "Stop and ask" list below, spending, BUILD_PLAN or this file.
 - Research before designing; benchmark at least two candidates on our data before choosing a model or
   significant library.
-- Write an ADR (`docs/adr/NNNN-title.md`: context, options, evidence, decision, consequences) for every
-  significant decision, in the same PR as the change.
+- Write an ADR (`docs/adr/NNNN-title.md`: context, options, evidence, decision, consequences) only for
+  decisions that are hard to undo or rest on a benchmark or licence choice, in the same PR as the change.
 - New modules start from their interface and tests. Respect module boundaries (BUILD_PLAN §2.1).
 - Database changes only through versioned, reversible migrations.
 - Report metrics per field type and per critical field, never only averages (BUILD_PLAN §8).
@@ -47,7 +50,7 @@ agencies. Scanned paper forms → validated structured data, with human verifica
 ## Stop and ask the human
 
 Phase plans; copyleft or source-available dependencies, research-only datasets or models; changes to
-BUILD_PLAN §2; accuracy targets, critical-field lists and business rules; anything touching real customer
+BUILD_PLAN §2; accuracy targets and claims, critical-field lists and business rules; anything touching real customer
 data, security controls or the threat model; model promotion and threshold changes.
 
 ## Environment notes

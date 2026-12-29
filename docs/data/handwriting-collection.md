@@ -219,7 +219,8 @@ The Phase 3a rehearsal form is collected in wave 2 too, kept apart, and used in 
 rehearsal.
 
 **Approval by stages.** Only waves 0 and 1 are covered by the first budget. Wave 0's measured time per form,
-spoilage and cost are used to get quotes for waves 2 and 3, which need a separate approval.
+spoilage and cost are used to get quotes for waves 2 and 3, which need a separate approval. Under ADR
+0043 they start only if wave 1 shows a need, or before any accuracy promise.
 
 The numbers follow phase-0 §11 and change once Phase 2 knows the real automation rate and pooling of
 field types.
@@ -257,7 +258,8 @@ The human chose the recommended answers on 2026-12-29.
 2. **A named engineer** to run the controlled environment. AI coding agents never see collected data
    (`docs/security/data-handling.md` §2), so a person runs the pipelines, evaluations and, from Phase 2,
    the training there.
-3. **A GPU training machine** inside the controlled environment before Phase 2. The reference server has no
+3. **A GPU training machine** inside the controlled environment, once wave 1 shows that ready-made models are
+   not enough (ADR 0043). The reference server has no
    GPU (phase-0 §4.10). Its specification comes with the Phase 2 plan.
 4. **Legal review** of the consent form under the Personal Data Protection Act 2026, and its Bangla translation.
 

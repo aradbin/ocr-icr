@@ -1,4 +1,4 @@
-# OCR/ICR Document Capture Platform — High-Level Build Plan (v3)
+# OCR/ICR Document Capture Platform — High-Level Build Plan (v4)
 
 > **Audience:** the coding agent (and engineers) building this product.
 > **Nature of this document:** strategic and phase-level. Section 2 lists **decisions already made** — do not reopen them without human approval. Everything else (low-level design, library versions, model choices) is the agent's job to research and plan, following the rules in Section 1.
@@ -6,6 +6,8 @@
 **v2 changes:** added fixed decisions (Section 2), non-goals, a dedicated security section with per-phase gates (Section 5), performance budgets and optimization rules (Section 6), document/field lifecycle, capture standard, release and support policy, and agent workflow rules. Phases reordered so the bank pilot comes before the automated learning loop. MinIO and Redis removed from the stack due to maintenance/licensing changes.
 
 **v3 changes (2026-11-30, ADR 0042):** no pilot bank before an RFP. Banks buy through an RFP once a product is proven, so the product becomes market- and production-ready on **data and infrastructure we control**: our own handwriting collection on public blank bank forms, our own reference server, our own hired operators. Phase 0 and Phase 1 exits are measured there (§7). Phase 3 splits into **3a market readiness** and **3b first customer go-live**. Fast onboarding of a new form moves forward from Phase 5, and the Bangla UI from Phase 6, into 3a. New §0.2.
+
+**v4 changes (2026-12-29, ADR 0043):** a **demo release** comes first: ready-made reading models with a person checking every value, plus a demo kit. Heavier proof comes back on set triggers, and always before a bank uses the product for real work. One-page phase plans and a lighter process. The end product and §2 do not change. New §0.3.
 
 ---
 
@@ -38,14 +40,20 @@
 - **The PoC is the first contact with a bank's real forms.** It runs on the bank's premises, on our server or theirs, and their data never leaves the building (rule 6). The product must onboard an unseen form and show results within days.
 - **Alongside:** smaller institutions (non-bank financial institutions, microfinance institutions, insurers) as possible first customers and references; partners such as system integrators or scanner vendors already selling to banks.
 
+### 0.3 Demo first (v4, ADR 0043)
+- **Order of work:** the demo release (`docs/plans/demo.md`), with collection waves 0 and 1 alongside; then the rest of Phase 2 and Phase 3a as buyers and tenders need it. Where §7 describes another order, this section wins.
+- **In the demo release:** pre-filled values from ready-made models, none auto-accepted; a one-server offline install; Bangla screens; fast setup of a new form.
+- **Postponed until their trigger (ADR 0043):** collection waves 2 and 3, the GPU machine, the penetration test, high availability and disaster recovery, AD FS and Entra ID tests, licence key and metering, hired operators.
+- **Before any bank uses the product for real work:** accuracy targets met on the golden set, penetration test findings fixed, encrypted backups, recovery and failover tested.
+
 ---
 
 ## 1. Operating rules for the coding agent
 
 1. **Research before you design.** At the start of each phase, research the current state of the art for that phase's problems. Anything named in this document as a *candidate* is a starting point, not a decision.
 2. **Benchmark, don't assume.** For any model or significant library choice, evaluate at least two candidates on *our* golden test set before choosing. Record results.
-3. **Write an ADR** (`docs/adr/NNNN-title.md`) for every significant decision: context, options, evidence, decision, consequences.
-4. **Write a low-level plan per phase** (`docs/plans/phase-N.md`) before coding: components, interfaces, data model changes, test plan, security considerations, performance impact, risks. Get human approval before starting the phase.
+3. **Write an ADR** (`docs/adr/NNNN-title.md`) for decisions that are hard to undo, or that rest on a benchmark or licence choice: context, options, evidence, decision, consequences.
+4. **Write a one-page plan per phase** (`docs/plans/`) before coding: goal, work items, how we know it is done, security impact, risks. Get human approval before starting the phase.
 5. **Check licenses before adopting anything.** Allowed by default: Apache-2.0, MIT, BSD, PostgreSQL, OFL (fonts). **Copyleft (GPL/AGPL/SSPL) or source-available licenses, and research-only datasets/models, need explicit human approval.** Maintain `docs/licenses.md` for every dependency, model, dataset and font.
 6. **Never send customer data off-premise.** No calls to external AI/OCR APIs, telemetry endpoints or model hubs at runtime. All models ship with the release.
 7. **Never hard-code a model, form or language.** Use the plugin interfaces and Form Definitions (Section 4).
@@ -217,6 +225,7 @@ Strike-throughs and overwritten characters; writing outside boxes; ticks vs cros
 | 0 | Threat model (STRIDE) written; CI security scans blocking; secrets management in place; data-handling procedure approved |
 | 1 | AuthN/AuthZ, audit log, file-safety checks and encryption implemented and tested; internal security review |
 | 2 | Model artifact signing and verification; PII-free logging verified by automated tests |
+| Demo | Model artifact signing and verification; PII-free logging verified by automated tests; no field auto-accepted |
 | 3a | **Third-party penetration test** and remediation; BB ICT Guideline control mapping complete; DR and backup encryption tested; security documentation pack ready for a bank's review |
 | 3b | Bank security sign-off at the first customer |
 | 4 | Training-data lineage, consent flags and deletion workflow verified |
@@ -296,6 +305,8 @@ Each phase lists goal, scope, exit criteria and research. Timelines are omitted;
 
 ### Phase 2 — Automation: recognition, validation, calibrated routing
 
+**v4:** the demo release delivers the first recognizers and pre-filled values (`docs/plans/demo.md`). Calibration, auto-acceptance and the exit criteria below follow.
+
 **Goal:** meet the provisional (then agreed) accuracy targets with the highest automation rate possible on the supported AOFs, including one held out of training and calibration.
 
 **Scope**
@@ -314,6 +325,8 @@ Each phase lists goal, scope, exit criteria and research. Timelines are omitted;
 ---
 
 ### Phase 3 — Market readiness (3a) and first customer go-live (3b) (end of MVP)
+
+**v4:** fast onboarding of a new form, the Bangla UI and a first portable install move into the demo release. The rest of 3a is done on the triggers in ADR 0043, and always before 3b goes live.
 
 **Goal:** a deployable, supportable product ready for an RFP and a PoC (3a), then live at the first customer (3b).
 
@@ -449,6 +462,7 @@ Always report **per field type and per critical field**, never only averages.
 - Every new module starts from its interface and tests.
 - Database changes only through versioned, reversible migrations.
 - Update docs and ADRs in the same PR as the change they describe.
+- The agent merges routine PRs once every CI check passes. The human merges PRs that touch anything in the list below, spending, this plan or `CLAUDE.md`.
 
 **Human approval gates (stop and ask)**
 - Each phase plan before the phase starts.

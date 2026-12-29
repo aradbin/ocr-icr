@@ -14,5 +14,6 @@ environment) waits on the pilot bank.
 
 - [Build plan](docs/BUILD_PLAN.md): product context, fixed decisions, architecture, security, phases.
 - [Phase 0 plan](docs/plans/phase-0.md): low-level plan for Phase 0 (approved).
-- [Phase 1 plan](docs/plans/phase-1.md): human-first capture loop (approved, current phase).
+- [Phase 1 plan](docs/plans/phase-1.md): human-first capture loop (approved, 1a complete).
+- [Demo release plan](docs/plans/demo.md): automatic reading with human checking and a demo kit (current work).
 - [CLAUDE.md](CLAUDE.md): operating rules for coding agents working in this repository.
