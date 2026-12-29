@@ -7,15 +7,15 @@ only a band around the field's border: handwriting inside the field never steers
 
 Crops for operators come from the original page pixels (colour kept); the recognizer gets the
 normalized grey page and the template at the same resolution. The operator's picture also shows the
-strip above a written field, where people put corrections (``headroom_mm``). The recognizer doesn't
-get that strip: it reads the same pixels with or without it.
+space around a written field, where people put corrections (``picture_reach``). The recognizer
+doesn't get that space: it reads the same pixels with or without it.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -29,9 +29,9 @@ type Matrix = NDArray[np.float64]
 
 MARGIN_MM: Final = 2.0
 """Context around each field in its crop."""
-HEADROOM_MM: Final = 8.0
-"""How far above a written field the operator's picture reaches at most: a row of writing over the
-printed label (ADR 0036 addendum)."""
+REACH_MM: Final = 8.0
+"""How far beyond a written field's region a person's picture reaches at most: a row of writing
+over the printed label (ADR 0036 addenda)."""
 _WRITTEN: Final = frozenset({FieldType.TEXT_LINE, FieldType.CHAR_BOXES, FieldType.DATE})
 CROP_DPI: Final = 300.0
 """Resolution of text-field crops. Photo and signature crops keep a higher scan resolution."""
@@ -48,8 +48,8 @@ flat or empty bands don't move the crop."""
 @dataclass(frozen=True, slots=True)
 class FieldCrop:
     image: Image.Image
-    """Original pixels in the template frame (mode L or RGB): what the operator sees. Its bottom
-    rows are the geometry below; any headroom comes on top of them."""
+    """Original pixels in the template frame (mode L or RGB): what the operator sees. It
+    contains the geometry below, and more around it if a ``Reach`` was given."""
     gray: Gray
     """The normalized grey page at the same geometry: what the recognizer reads."""
     template: Gray
@@ -57,7 +57,7 @@ class FieldCrop:
     dpi: float
     margin_mm: float
     quad: tuple[tuple[float, float], ...]
-    """Corners of the region plus margin (without headroom) in page pixels, clockwise from
+    """Corners of the region plus margin (without any further reach) in page pixels, clockwise from
     top-left (``FieldLocation``)."""
     shift_mm: tuple[float, float]
     """Local refinement applied, in template millimetres."""
@@ -65,23 +65,68 @@ class FieldCrop:
     """Part of the field's region lies outside the scanned page."""
 
 
-def headroom_mm(field: FieldDef, fields: Iterable[FieldDef]) -> float:
-    """How far above ``field`` the operator's picture reaches. It stops at the next field up, so
-    that nobody is shown a value they aren't keying, but never shrinks the usual margin."""
+class Reach(NamedTuple):
+    """How far a picture reaches beyond its field's region on each side, in template mm."""
+
+    left: float
+    above: float
+    right: float
+    below: float
+
+
+def _above(field: FieldDef, fields: Sequence[FieldDef], margin_mm: float) -> float:
     if field.type not in _WRITTEN:
-        return MARGIN_MM
+        return margin_mm
     region = field.region
-    left, right = region.x - MARGIN_MM, region.right + MARGIN_MM
     gaps = [
-        region.y - other.region.bottom
-        for other in fields
-        if other.page == field.page
-        and other.name != field.name
-        and other.region.x < right
-        and other.region.right > left
-        and other.region.y < region.y
+        region.y - o.region.bottom
+        for o in fields
+        if o.region.y < region.y and _same_column(region, o.region, margin_mm)
     ]
-    return max(MARGIN_MM, min([HEADROOM_MM, *gaps]))
+    return max(margin_mm, min([REACH_MM, *gaps]))
+
+
+def _same_column(a: Rect, b: Rect, margin_mm: float) -> bool:
+    return b.x < a.right + margin_mm and b.right > a.x - margin_mm
+
+
+def picture_reach(
+    field: FieldDef, fields: Iterable[FieldDef], margin_mm: float = MARGIN_MM
+) -> Reach:
+    """How far around ``field`` a person's picture reaches. It never enters another field's region
+    any deeper than ``margin_mm`` does, so nobody is shown a value they aren't keying.
+
+    A correction in the space between two fields must not seem to belong to both. Between two
+    rows it belongs to the lower field, over whose label people write, so ``below`` stops where
+    the next field's own picture starts. Side by side, each field gets half of the space."""
+    if field.type not in _WRITTEN:
+        return Reach(margin_mm, margin_mm, margin_mm, margin_mm)
+    region = field.region
+    others = [o for o in fields if o.page == field.page and o.name != field.name]
+    above = _above(field, others, margin_mm)
+    below = max(
+        margin_mm,
+        min(
+            [
+                REACH_MM,
+                *(
+                    o.region.y
+                    - region.bottom
+                    - _above(o, [f for f in (field, *others) if f is not o], margin_mm)
+                    for o in others
+                    if o.region.bottom > region.bottom and _same_column(region, o.region, margin_mm)
+                ),
+            ]
+        ),
+    )
+    row = [
+        o.region
+        for o in others
+        if o.region.y < region.bottom + below and o.region.bottom > region.y - above
+    ]
+    left = min([REACH_MM, *((region.x - o.right) / 2 for o in row if o.x < region.x)])
+    right = min([REACH_MM, *((o.x - region.right) / 2 for o in row if o.right > region.right)])
+    return Reach(max(margin_mm, left), above, max(margin_mm, right), below)
 
 
 def _translate(dx: float, dy: float) -> Matrix:
@@ -155,11 +200,11 @@ def crop_field(
     region: Rect,
     dpi: float = CROP_DPI,
     margin_mm: float = MARGIN_MM,
-    above_mm: float | None = None,
+    reach: Reach | None = None,
 ) -> FieldCrop:
     """Crop ``region`` (template mm) from a registered page. ``mm_to_px`` maps template
     millimetres to page pixels; ``original`` and ``normalized`` share the page's geometry.
-    ``above_mm`` replaces the margin above the region in the operator's picture only."""
+    ``reach`` widens the operator's picture only; no side gets less than the margin."""
     px = dpi / 25.4
     width = max(1, round((region.width + 2 * margin_mm) * px))
     height = max(1, round((region.height + 2 * margin_mm) * px))
@@ -174,22 +219,28 @@ def crop_field(
         warp(Image.fromarray(template, "L"), crop_to_template, (width, height)), dtype=np.uint8
     )
 
-    reach = round(REFINE_MM * px)
+    search = round(REFINE_MM * px)
     wide = np.asarray(
         warp(
             Image.fromarray(normalized, "L"),
-            crop_to_page @ _translate(-reach, -reach),
-            (width + 2 * reach, height + 2 * reach),
+            crop_to_page @ _translate(-search, -search),
+            (width + 2 * search, height + 2 * search),
         ),
         dtype=np.uint8,
     )
-    dx, dy = refine_shift(wide, blank, px, margin_mm, reach)
+    dx, dy = refine_shift(wide, blank, px, margin_mm, search)
     refined = crop_to_page @ _translate(dx, dy)
 
-    headroom = 0 if above_mm is None else max(0, round((above_mm - margin_mm) * px))
-    image = warp(original, refined @ _translate(0, -headroom), (width, height + headroom))
+    left, above, right, below = (
+        max(0, round((side - margin_mm) * px)) for side in reach or (margin_mm,) * 4
+    )
+    image = warp(
+        original,
+        refined @ _translate(-left, -above),
+        (left + width + right, above + height + below),
+    )
     gray = np.ascontiguousarray(
-        wide[reach + dy : reach + dy + height, reach + dx : reach + dx + width]
+        wide[search + dy : search + dy + height, search + dx : search + dx + width]
     )
     quad = tuple(_apply(refined, [(0, 0), (width, 0), (width, height), (0, height)]))
     inner = round(margin_mm * px)
