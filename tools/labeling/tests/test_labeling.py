@@ -10,13 +10,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
+from PIL import Image
 
 from evalharness.baselines import write_predictions
 from evalharness.data import load_evaluation, load_form_dirs, load_forms
+from evalharness.imaging import page_view
 from evalharness.metrics import build_report
 from labeling.cli import main
-from labeling.export import export_bundle
+from labeling.export import export_bundle, task_picture, task_region
 from labeling.labels import (
     UnresolvedLabelsError,
     agreement_report,
@@ -452,3 +455,39 @@ def test_a_form_that_differs_everywhere_was_probably_paired_wrongly(collected: P
 
     report: Any = agreement_report(data, _answers(data, value))["instruction_sheets"]
     assert report["items_to_check"] == [wrong]
+
+
+def test_annotators_see_corrections_above_a_box_but_no_other_field(
+    synthetic: Path, tmp_path: Path
+) -> None:
+    form = load_bundle(DEMO).form
+    income = next(f for f in form.fields if f.name == "monthly_income")
+    region = task_region(income, form.fields)
+    assert region.y == pytest.approx(income.region.y - 6.0)  # up to the field above
+    out = tmp_path / "bundle"
+    bundle = export_bundle(synthetic, load_form_dirs(REPO_ROOT / "forms"), ANNOTATORS, out)
+    task = next(t for t in bundle.tasks if t.field == "monthly_income")
+    with Image.open(out / task.crop) as crop:
+        assert crop.width / crop.height == pytest.approx(region.width / region.height, rel=0.03)
+
+
+def test_a_skewed_scan_does_not_show_the_field_above() -> None:
+    """Crops aren't straightened: without masking, the corner of a wide field's crop would reach
+    into the field above on a tilted page."""
+    form = load_bundle(DEMO).form
+    template = Image.open(DEMO / "template" / "page-1.png").convert("L")
+    address = next(f for f in form.fields if f.name == "permanent_address")
+    above = next(f for f in form.fields if f.name == "present_address").region
+    px = 300 / 25.4
+    filled = template.copy()
+    left, top = round((above.x + 1) * px), round((above.y + 1) * px)
+    right, bottom = round((above.right - 1) * px), round((above.bottom - 1) * px)
+    filled.paste(0, (left, top, right, bottom))
+    dark = []
+    for page in (template, filled):
+        scan = page.rotate(1.0, resample=Image.Resampling.BICUBIC, fillcolor=255)
+        scan.info["dpi"] = (300, 300)
+        view = page_view(scan, template, form.page(1))
+        assert view.affine is not None
+        dark.append(int((np.asarray(task_picture(view, address, form.fields)) < 128).sum()))
+    assert dark[1] <= dark[0] * 1.02

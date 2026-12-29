@@ -143,3 +143,26 @@ the box.
   cropped earlier keep their old pictures.
 - **Not covered:** corrections below or beside the box, or above the next field up. The operator can
   report a wrong crop (`Alt+W`) when a value is crossed out and no correction is visible.
+
+## Addendum (2026-12-29): space on every side, and in the labeling tool
+
+This replaces the headroom rule above. For text line, character box and date fields, the operator's
+picture reaches up to **8 mm** on every side (`cropping.picture_reach`), never less than the 2 mm margin:
+
+- **Above:** up to the next field up, as before.
+- **Below:** up to where the next field's own picture starts. The space between two rows belongs to the
+  lower field, because people write corrections over its label. More of it in the upper field's picture
+  would suggest that a correction there is theirs. (The 2 mm margin can still show the top of one.)
+- **Beside:** up to half way to the next field, so that a correction there isn't offered to two people.
+
+No picture enters another field's region more than the 2 mm margin already did (threat T24). The
+recognizer's input, `FieldLocation`, margin and shift stay as they were. The component version is
+`pipeline.cropping` 1.2.0.
+
+**Labeling tool** (ADR 0007): `labeling export` uses the same rule, with its own 3 mm as the least margin.
+It cut off the same corrections, so the golden set would have recorded wrong values as the truth.
+Its pictures aren't straightened, so on a tilted scan whatever lies outside the rule's area is left white.
+
+**Not covered:** a correction below a box when another written field follows closely, as in most rows of
+the demo form. It appears in the lower field's picture instead. Telling whose it is needs the whole page, so the
+operator would have to see more than the field they key. That is a change to T24 and needs human approval.
