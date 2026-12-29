@@ -1,5 +1,6 @@
 """Command line (run inside the controlled environment).
 
+    anonymize pair --sheets sheets.json --batch scans/batch.json --forms forms --out paired/
     anonymize pseudonymize --intake intake.json --forms forms --out pseudo/ \\
         --mapping-out /secure/mapping.json [--no-mask]
     anonymize replace --scans pseudo/scans.json --forms forms --out derived/ [--seed 0]
@@ -11,6 +12,7 @@ import argparse
 import hashlib
 import json
 import sys
+from collections import Counter
 from datetime import UTC, datetime
 from itertools import pairwise
 from pathlib import Path
@@ -18,6 +20,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from anonymize.pair import PairingInputError, pair_batches
 from anonymize.pseudonymize import clean_png, pseudonymize
 from anonymize.replace import default_config, replace_document
 from evalharness.data import load_form_dirs
@@ -34,11 +37,32 @@ from ocricr.core.schemas.result import (
     RuleActor,
     StateChange,
 )
+from ocricr.ingestion.api import SandboxDecoder
+from ocricr.pipeline.api import load_catalog_form
 from synthgen.config import load_config
+from synthgen.sheets import load_sheets
 from synthgen.writers import make_writer
 
 ACTOR = RuleActor(rule="synthetic_replacement")
 TENANT = TenantId.parse("ten_" + "0" * 31 + "3")
+
+
+def _pair(args: argparse.Namespace) -> int:
+    forms = [load_catalog_form(p) for p in sorted(args.forms.rglob("form.yaml"))]
+    try:
+        report = pair_batches(
+            args.batch, load_sheets(args.sheets), forms, args.out, SandboxDecoder()
+        )
+    except PairingInputError as exc:
+        sys.stderr.write(f"cannot pair: {exc}\n")
+        return 2
+    sys.stdout.write(
+        f"paired {report.paired} form(s); {len(report.queue)} group(s) for a supervisor, "
+        f"{len(report.sheets_not_scanned)} sheet(s) not scanned (see pairing.json)\n"
+    )
+    for reason, count in sorted(Counter(g.reason.value for g in report.queue).items()):
+        sys.stdout.write(f"  {reason}: {count}\n")
+    return 0
 
 
 def _pseudonymize(args: argparse.Namespace) -> int:
@@ -160,6 +184,12 @@ def build_parser() -> argparse.ArgumentParser:
         prog="anonymize", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sub = parser.add_subparsers(dest="command", required=True)
+    m = sub.add_parser("pair", help="pair collected scans with their instruction sheets")
+    m.add_argument("--sheets", type=Path, nargs="+", required=True, help="sheets.json files")
+    m.add_argument("--batch", type=Path, nargs="+", required=True, help="batch.json files")
+    m.add_argument("--forms", type=Path, required=True)
+    m.add_argument("--out", type=Path, required=True)
+    m.set_defaults(handler=_pair)
     p = sub.add_parser("pseudonymize", help="strip metadata, opaque ids, mask photos/signatures")
     p.add_argument("--intake", type=Path, required=True)
     p.add_argument("--forms", type=Path, required=True)

@@ -15,7 +15,7 @@ from PIL import Image, ImageSequence
 from pydantic import Field, TypeAdapter
 
 from evalharness.imaging import field_crop, match_pages, page_view
-from labeling.models import ScanItem
+from labeling.models import CollectedItem, ScanItem
 from ocricr.core.schemas.common import StrictModel
 from ocricr.core.schemas.dataset import FileRef, Split
 from ocricr.core.schemas.formdef import FieldType, FormDefinition
@@ -34,6 +34,10 @@ class IntakeDocument(StrictModel):
     form_id: str
     form_version: str
     files: Annotated[tuple[str, ...], Field(min_length=1)]
+    collected: CollectedItem | None = None
+    """Set by ``anonymize pair`` for a form of our own collection. Its ``bank_ref`` is the sheet ID
+    and its ``branch`` the writer ID. Both are already opaque, so they are kept: the writer must
+    stay in one split over every session and run."""
 
 
 class UnsupportedFileError(ValueError):
@@ -56,6 +60,12 @@ def clean_png(image: Image.Image, dpi: int) -> bytes:
     buffer = io.BytesIO()
     pixels.save(buffer, format="PNG", dpi=(dpi, dpi))
     return buffer.getvalue()
+
+
+def _page_dpi(page: Image.Image, default: int) -> int:
+    """The file's own resolution if it states a plausible one."""
+    stated = page.info.get("dpi", (default,))[0]
+    return round(stated) if 100 <= stated <= 1200 else default
 
 
 def _split_for(group: str) -> Split:
@@ -104,6 +114,7 @@ def pseudonymize(
     """Per-run secret: group keys can't be recomputed from branch names without the mapping."""
     items: list[ScanItem] = []
     masked_by_item: dict[str, list[str]] = {}
+    collected: dict[str, CollectedItem] = {}
     mapping: dict[str, dict[str, str]] = {"documents": {}, "groups": {}}
     for index, doc in enumerate(documents):
         form, form_dir = forms[f"{doc.form_id}@{doc.form_version}"]
@@ -116,12 +127,18 @@ def pseudonymize(
                 p.number: Image.open(form_dir / p.template.path) for p in form.pages if p.template
             }
             pages, masked = mask_presence_fields(pages, form, templates)
-        item_id = f"r{index:06d}"
-        group = "g" + hmac.new(key, doc.branch.encode(), hashlib.sha256).hexdigest()[:12]
+        if doc.collected is not None:
+            item_id, group = doc.bank_ref, doc.branch
+            collected[item_id] = doc.collected
+        else:
+            item_id = f"r{index:06d}"
+            group = "g" + hmac.new(key, doc.branch.encode(), hashlib.sha256).hexdigest()[:12]
+            mapping["documents"][doc.bank_ref] = item_id
+            mapping["groups"][doc.branch] = group
         refs = []
         for number, page in enumerate(pages, start=1):
             rel = f"items/{item_id}/page-{number}.png"
-            data = clean_png(page, dpi)
+            data = clean_png(page, _page_dpi(page, dpi))
             (out / rel).parent.mkdir(parents=True, exist_ok=True)
             (out / rel).write_bytes(data)
             refs.append(FileRef(path=rel, sha256=hashlib.sha256(data).hexdigest()))
@@ -136,11 +153,12 @@ def pseudonymize(
             )
         )
         masked_by_item[item_id] = masked
-        mapping["documents"][doc.bank_ref] = item_id
-        mapping["groups"][doc.branch] = group
     adapter = TypeAdapter(list[ScanItem])
     (out / "scans.json").write_bytes(adapter.dump_json(items, indent=2))
     (out / "masked.json").write_text(json.dumps(masked_by_item, indent=2), "utf-8")
+    if collected:
+        collected_adapter = TypeAdapter(dict[str, CollectedItem])
+        (out / "collected.json").write_bytes(collected_adapter.dump_json(collected, indent=2))
     mapping_out.parent.mkdir(parents=True, exist_ok=True)
     mapping_out.write_text(json.dumps(mapping, indent=2, ensure_ascii=False), "utf-8")
     return items

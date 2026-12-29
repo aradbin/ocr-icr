@@ -1,5 +1,5 @@
 # Fonts bundled for synthetic data and template rendering (ADR 0014).
-# Source: github.com/google/fonts (main branch), fetched 2026-11-24. All SIL OFL 1.1, unmodified.
+# Source: github.com/google/fonts (main branch), fetched 2026-11-24 (Hind Siliguri: 2026-12-29). All SIL OFL 1.1, unmodified.
 # Each family directory holds its OFL.txt. tools/synthgen checks these hashes before use.
 
 [fonts.architectsdaughter]
@@ -41,6 +41,14 @@ role = "handwriting_latin"
 license = "OFL-1.1"
 source = "https://github.com/google/fonts/tree/main/ofl/gochihand"
 sha256 = "c46b029ab4846b2935e301af0b2cf85a1d74d2858e6a33636a3e64cf3cc4696b"
+
+[fonts.hindsiliguri]
+family = "hindsiliguri"
+file = "hindsiliguri/HindSiliguri-Regular.ttf"
+role = "printed"
+license = "OFL-1.1"
+source = "https://github.com/google/fonts/tree/main/ofl/hindsiliguri"
+sha256 = "45071a7da902a74877f432722f525d00502d61aef71fca4cab3da8a23156c33d"
 
 [fonts.indieflower]
 family = "indieflower"

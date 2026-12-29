@@ -71,8 +71,33 @@ def agrees(a: LabelEvent, b: LabelEvent) -> bool:
     return _key(a) == _key(b)
 
 
+def _loose(value: object) -> object:
+    if not isinstance(value, str):
+        return value
+    return " ".join(unicodedata.normalize("NFC", value).split()).casefold() or None
+
+
+def differs_from_sheet(bundle: Bundle, task: Task, event: LabelEvent) -> bool:
+    """The label isn't what the instruction sheet asked for. Letter case and spacing don't count:
+    writers may use capitals. Nor do fields nobody could read."""
+    if not task.has_expected or set(event.markers) & _AGREEMENT_MARKERS:
+        return False
+    return _loose(event.value) != _loose(bundle.expected(task))
+
+
+def _settled(bundle: Bundle, task: Task, answers: list[LabelEvent]) -> bool:
+    """Whether the annotators' answers need no adjudication. Two annotators must agree with each
+    other and with the sheet, if there is one; a single annotator's answer stands."""
+    if len(answers) < 2:
+        return True
+    return all(agrees(answers[0], x) for x in answers[1:]) and not differs_from_sheet(
+        bundle, task, answers[0]
+    )
+
+
 def disputed_tasks(bundle: Bundle, events: list[LabelEvent]) -> dict[str, list[LabelEvent]]:
-    """Double-annotated tasks whose annotators disagree and that have no adjudication yet."""
+    """Double-annotated tasks that need adjudication and don't have one yet: the annotators
+    disagree with each other, or agree on something other than the instruction sheet's value."""
     latest = latest_labels(events)
     disputes = {}
     for task in bundle.tasks:
@@ -80,7 +105,7 @@ def disputed_tasks(bundle: Bundle, events: list[LabelEvent]) -> dict[str, list[L
         if any(role == "adjudicator" for _, role in labels):
             continue
         answers = [e for (_, role), e in labels.items() if role == "annotator"]
-        if len(answers) >= 2 and not all(agrees(answers[0], x) for x in answers[1:]):
+        if not _settled(bundle, task, answers):
             disputes[task.task_id] = answers
     return disputes
 
@@ -110,7 +135,7 @@ def final_labels(bundle: Bundle, events: list[LabelEvent]) -> dict[str, FinalLab
             finals[task.task_id] = FinalLabel(task, adjudications[-1], "adjudicated")
         elif len(answers) < len(task.assigned_to):
             missing.append(task.task_id)
-        elif all(agrees(answers[0], x) for x in answers[1:]):
+        elif _settled(bundle, task, answers):
             finals[task.task_id] = FinalLabel(
                 task, answers[0], "agreed" if len(answers) > 1 else "single"
             )
@@ -153,7 +178,52 @@ def agreement_report(bundle: Bundle, events: list[LabelEvent]) -> dict[str, obje
             if chars
             else None,
         }
-    return {"guide_version": bundle.guide_version, "by_field_type": rows}
+    report: dict[str, object] = {"guide_version": bundle.guide_version, "by_field_type": rows}
+    if bundle.collected:
+        report["instruction_sheets"] = _sheet_report(bundle, latest)
+    return report
+
+
+SUSPECT_SHARE = 0.5
+SUSPECT_MIN_FIELDS = 5
+
+
+def _sheet_report(
+    bundle: Bundle, latest: dict[str, dict[tuple[str, str], LabelEvent]]
+) -> dict[str, object]:
+    """How often the sheet's value isn't what was written, over fields whose value is settled.
+
+    ``items_to_check`` lists forms where at least half the filled fields differ: more likely a form
+    paired with the wrong sheet than a careless writer.
+    """
+    by_type: dict[str, list[bool]] = defaultdict(list)
+    by_item: dict[str, list[bool]] = defaultdict(list)
+    for task in bundle.tasks:
+        labels = latest.get(task.task_id, {})
+        final = [e for (_, role), e in labels.items() if role == "adjudicator"][-1:]
+        if not final:
+            answers = [
+                labels[(a, "annotator")] for a in task.assigned_to if (a, "annotator") in labels
+            ]
+            if len(answers) == len(task.assigned_to) and _settled(bundle, task, answers):
+                final = answers[:1]
+        if not task.has_expected or not final or set(final[0].markers) & _AGREEMENT_MARKERS:
+            continue
+        differs = differs_from_sheet(bundle, task, final[0])
+        by_type[task.field_type].append(differs)
+        if bundle.expected(task) not in (None, False) or final[0].value not in (None, False):
+            by_item[task.item_id].append(differs)  # fields left blank say nothing about pairing
+    return {
+        "by_field_type": {
+            t: {"compared": len(d), "differed": sum(d), "difference_rate": sum(d) / len(d)}
+            for t, d in sorted(by_type.items())
+        },
+        "items_to_check": sorted(
+            item
+            for item, d in by_item.items()
+            if len(d) >= SUSPECT_MIN_FIELDS and sum(d) / len(d) >= SUSPECT_SHARE
+        ),
+    }
 
 
 def _value(task: Task, event: LabelEvent, form: FormDefinition) -> tuple[FieldValue, FieldValue]:
@@ -246,7 +316,17 @@ def build_dataset(
         (out / base).mkdir(parents=True, exist_ok=True)
         (out / base / "truth.json").write_bytes(truth_bytes)
         sources = sorted({lab.source for lab in labels.values()})
-        meta = {"field_edge_cases": tags, "label_sources": sources}
+        meta: dict[str, object] = {"field_edge_cases": tags, "label_sources": sources}
+        sheet = bundle.collected.get(item.item_id)
+        if sheet is not None:
+            meta["collection"] = {
+                **sheet.model_dump(mode="json", exclude={"expected"}),
+                "differs_from_sheet": sorted(
+                    name
+                    for name, lab in labels.items()
+                    if differs_from_sheet(bundle, lab.task, lab.event)
+                ),
+            }
         (out / base / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True), "utf-8")
         page_refs = []
         for p in item.pages:

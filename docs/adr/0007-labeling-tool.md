@@ -52,3 +52,27 @@ Build our own (`tools/labeling`):
 - No pre-annotation by models, so labels are not biased toward a model's reading.
 - Crop alignment is the Phase 0 local alignment (ADR 0017); on badly skewed scans annotators flag
   *bad crop*. Phase 1 registration will improve crops.
+
+## Addendum (2026-12-29): checking against the instruction sheet
+
+Phase-0 step 14 asks for an expected-value view for our own collected forms, in this tool or in the
+Phase 1 verification UI, whichever costs less. **This tool.**
+
+| | This tool | Phase 1 verification UI |
+|---|---|---|
+| Expected value | One more field in the task | New import path for values, and a change to screens built so that a key is typed without seeing any suggestion |
+| Markers of the labelling guide | There | Only *illegible* and *empty* |
+| Ground truth and manifest | There | New export |
+| To run it | One command | The whole stack, with forms published through maker-checker |
+
+The UI would also exercise the product, but the Phase 1 handling-time measurement does that anyway.
+
+- The **first** annotator sees the sheet's value and confirms it or types what is written. The **second**
+  (all of the test split, 10% of the rest) keys blind: the server never sends them the value or says that
+  one exists.
+- A double-keyed field needs adjudication if the two differ, or if both agree on something other than the
+  sheet. Letter case and spacing don't count as a difference. The adjudicator sees the sheet's value.
+- Each label records whether the sheet's value was shown. The agreement report adds how often the written
+  value differs from the sheet, and lists forms that differ so much that the pairing is suspect.
+- This replaces "no pre-annotation" above for collected forms only: the value comes from the sheet, not
+  from a model, and blind keying measures the bias.

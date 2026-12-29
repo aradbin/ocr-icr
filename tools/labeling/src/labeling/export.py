@@ -1,7 +1,9 @@
 """Export labeling tasks: one aligned crop per field, assigned to annotators.
 
 Double annotation: every task in the ``test`` split, and a random share of the others
-(Phase 0 plan §4.7: at least 10%, 100% for the golden test split).
+(Phase 0 plan §4.7: at least 10%, 100% for the golden test split). For forms from our own
+collection (``collected.json`` beside the scans) the first annotator checks each field against the
+instruction sheet, and the second keys it blind.
 """
 
 from __future__ import annotations
@@ -14,9 +16,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from PIL import Image
+from pydantic import TypeAdapter
 
 from evalharness.imaging import field_crop, match_pages, page_view
-from labeling.models import GUIDE_VERSION, Bundle, Option, ScanItem, Task
+from labeling.models import GUIDE_VERSION, Bundle, CollectedItem, Option, ScanItem, Task
 from ocricr.core.schemas.dataset import DatasetManifest, Split
 from ocricr.core.schemas.formdef import FormDefinition, RadioGroupSpec
 
@@ -28,8 +31,6 @@ def scan_items(manifest_path: Path) -> list[ScanItem]:
     """Items of a dataset manifest (any ground truth is ignored) or of a ``scans.json`` list."""
     text = manifest_path.read_text(encoding="utf-8")
     if manifest_path.name == "scans.json":
-        from pydantic import TypeAdapter
-
         return list(TypeAdapter(list[ScanItem]).validate_json(text))
     manifest = DatasetManifest.model_validate_json(text)
     return [
@@ -65,6 +66,12 @@ def export_bundle(
     masked: dict[str, list[str]] = (
         json.loads(masked_path.read_text("utf-8")) if masked_path.is_file() else {}
     )
+    collected_path = manifest_path.parent / "collected.json"
+    collected: dict[str, CollectedItem] = (
+        TypeAdapter(dict[str, CollectedItem]).validate_json(collected_path.read_text("utf-8"))
+        if collected_path.is_file()
+        else {}
+    )
     tasks: list[Task] = []
     turn = 0
     for item in items:
@@ -96,11 +103,13 @@ def export_bundle(
             options: tuple[Option, ...] = ()
             if isinstance(f.spec, RadioGroupSpec):
                 options = tuple(Option(value=o.value, label=o.label.en) for o in f.spec.options)
+            sheet = collected.get(item.item_id)
             tasks.append(Task(
                 task_id=task_id, item_id=item.item_id, field=f.name, field_type=f.type.value,
                 label=f.label.en, charset=f.charset.value if f.charset else None, options=options,
                 crop=rel, crop_sha256=hashlib.sha256(data).hexdigest(),
                 assigned_to=(first, second) if double else (first,),
+                has_expected=sheet is not None and f.name in sheet.expected,
             ))  # fmt: skip
     bundle = Bundle(
         bundle_id=bundle_id,
@@ -112,6 +121,7 @@ def export_bundle(
         items=tuple(items),
         tasks=tuple(tasks),
         masked={k: tuple(v) for k, v in masked.items() if v},
+        collected=collected,
     )
     (out / "bundle.json").write_text(bundle.model_dump_json(indent=2), encoding="utf-8")
     return bundle

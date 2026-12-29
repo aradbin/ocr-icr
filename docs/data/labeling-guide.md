@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.0.0 (every label records the guide version it followed) |
+| **Version** | 1.1.0 (every label records the guide version it followed) |
 | **Applies to** | Transcribing field crops with `labeling serve` (ADR 0007) |
 | **Read first** | [Data-handling procedure](../security/data-handling.md) |
 
@@ -24,6 +24,8 @@ You never see the whole form. That's deliberate: it protects the people whose fo
 | **1** / **0** | Checkbox ticked / not ticked; photo or signature present / absent |
 | **1–9** / **0** | Radio choice number / none ticked |
 | **Alt+I, X, O, B, C, U** | Toggle a marker (section 4) before saving |
+| **Alt+S** | Only when a sheet value is shown: the field is written exactly like it (section 5) |
+| **Alt+K** | Only when a sheet value is shown: the same text, written in CAPITALS |
 
 ## 3. How to transcribe
 
@@ -59,15 +61,32 @@ Add markers with the keys above. Several can apply to one field.
 | **bad crop** | The crop doesn't show the field, or cuts it off | Nothing. The field is left out of scoring and the crop is checked |
 | **uncertain** | You read it, but are not sure | Your best reading |
 
-## 5. Double annotation and adjudication
+## 5. Checking against the instruction sheet
+
+Forms from our own collection were copied from an instruction sheet. For some fields you see what the
+sheet **asked for**. People make mistakes when they copy, so:
+
+- **Read the handwriting first**, character by character, then compare. Long numbers need the most care.
+- If it is written exactly like the sheet, press **Alt+S**. If the only difference is that the writer used
+  capitals throughout, press **Alt+K**.
+- If anything differs, even one letter, digit or comma, **type what is written**. The paper is right, not
+  the sheet.
+- Set markers first; they are saved with Alt+S and Alt+K too.
+- If nearly every field of a form differs, the form may have been paired with the wrong sheet. Tell the
+  data custodian.
+
+If no sheet value is shown, key the field as usual.
+
+## 6. Double annotation and adjudication
 
 Some fields are given to two annotators who work independently (all fields of the test set,
 about 10% of the others). Don't discuss fields with each other. Where the two answers differ, a senior
 verifier sees both answers and the crop, and records the final value (`labeling serve --adjudicate`).
 Differences in spacing and the *uncertain* or *outside box* notes don't count as disagreements;
-different values, *illegible* and *bad crop* do.
+different values, *illegible* and *bad crop* do. If two annotators agree on something other than the
+instruction sheet's value, the senior verifier checks that too.
 
-## 6. Privacy rules (summary of the data-handling procedure)
+## 7. Privacy rules (summary of the data-handling procedure)
 
 - Work only on the controlled-environment machines. No photos, screenshots, copies or notes of what
   you see.
@@ -81,3 +100,4 @@ different values, *illegible* and *bad crop* do.
 | Version | Date | Change |
 |---|---|---|
 | 1.0.0 | 2026-11-24 | First version |
+| 1.1.0 | 2026-12-29 | Checking against the instruction sheet (section 5), for our own collected forms |

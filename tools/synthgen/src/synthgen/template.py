@@ -129,7 +129,7 @@ class _Painter:
         self.draw.rectangle(rect_px(rect, self.dpi), fill=INK)
 
 
-def _draw_qr(image: Image.Image, payload: str, rect: Rect, dpi: int) -> None:
+def draw_qr(image: Image.Image, payload: str, rect: Rect, dpi: int) -> None:
     qr = segno.make_qr(payload, error="m")
     buffer = io.BytesIO()
     qr.save(buffer, kind="png", scale=1, border=0, dark="black", light="white")
@@ -193,7 +193,7 @@ def render_page(bundle: FormBundle, number: int) -> Image.Image:
         if anchor.kind == "corner_mark":
             painter.fill(anchor.region)
         elif anchor.kind == "qr_code" and bundle.form.identification.qr_payload:
-            _draw_qr(image, bundle.form.identification.qr_payload, anchor.region, dpi)
+            draw_qr(image, bundle.form.identification.qr_payload, anchor.region, dpi)
     for field in bundle.form.fields:
         if field.page == number:
             _draw_field(painter, field)
@@ -206,7 +206,9 @@ def png_bytes(image: Image.Image, dpi: int) -> bytes:
     return buffer.getvalue()
 
 
-def pdf_bytes(images: list[Image.Image], dpi: int) -> bytes:
+def pdf_bytes(
+    images: list[Image.Image], dpi: int, title: str = "Demo template (synthetic)"
+) -> bytes:
     buffer = io.BytesIO()
     # 1-bit pages keep the printable PDF small; the PNG templates keep full grey levels.
     first, *rest = [image.point(lambda v: 255 if v > 160 else 0, mode="1") for image in images]
@@ -216,7 +218,7 @@ def pdf_bytes(images: list[Image.Image], dpi: int) -> bytes:
         save_all=True,
         append_images=rest,
         resolution=dpi,
-        title="Demo template (synthetic)",
+        title=title,
         creationDate=PDF_DATE,
         modDate=PDF_DATE,
     )

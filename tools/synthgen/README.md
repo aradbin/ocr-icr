@@ -44,3 +44,36 @@ How it works:
   geometric change, so field locations stay exact.
 - Ground-truth conventions (what counts as the right answer for each edge case): ADR 0015.
 - Same seed, same output, byte for byte.
+
+## Handwriting collection (ADR 0044)
+
+Tools for `docs/data/handwriting-collection.md`. Collected forms never enter cloud sessions; the commands
+below are safe to rehearse anywhere, because `simulate` stands in for writers and scanner.
+
+```bash
+# 1. Print run: 10 writers with 5 forms each. Use a new --batch for every run.
+uv run synthgen sheets --form forms/demo-aof --batch w0a --writers 10 --per-writer 5 --out out/sheets
+uv run synthgen specimens --out out/specimens     # photo placeholders and an attachment page
+# 2. Rehearsal only: simulated filled and scanned forms (real sessions: write batch.json by hand)
+uv run synthgen simulate --form forms/demo-aof --sheets out/sheets/sheets.json --out out/scans
+# 3. Pair scans with sheets; look at pairing.json for what needs a supervisor
+uv run anonymize pair --sheets out/sheets/sheets.json --batch out/scans/batch.json \
+    --forms forms --out out/paired
+# 4. Pseudonymize, export crops, check them against the sheets
+uv run anonymize pseudonymize --intake out/paired/intake.json --forms forms \
+    --out out/pseudo --mapping-out out/secure/mapping.json
+uv run labeling export --dataset out/pseudo/scans.json --forms forms --annotators a01,a02 --out out/bundle
+uv run labeling serve --bundle out/bundle --annotator a01
+```
+
+- `out/sheets/` holds `print/<writer>.pdf` (one pack per writer), `handout.csv` (who gets which sheets) and
+  `sheets.json` (the expected values; keep it in the controlled environment).
+- **Later sessions of the same writer:** keep the writer number with `--first-writer`, change `--batch`.
+- **A form without a Form Definition:** `--fields list.yaml` instead of `--form`. See `FieldList` in
+  `sheets.py` for the format. Such a form is paired by its number of pages.
+- **Bangla fields** use the `bangla` generator: `{field: applicant_name}` for the same person as another
+  field, or `{generator: address}`.
+- **`batch.json`** lists the scanner settings and the files in scan order; `ScanBatch` in
+  `tools/anonymize/src/anonymize/pair.py` defines it. To settle a queued page without rescanning, add for
+  example `"corrections": [{"file": "a.tif", "page": 5, "action": "sheet", "sheet_id": "sh-..."}]`. Other
+  actions: `form_page` (with `form_page`), `attachment`, `skip`. Then pair again into a new directory.

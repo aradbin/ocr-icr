@@ -291,13 +291,14 @@ Testing Library). lightningcss (MPL-2.0) is Vite's CSS minifier, a build tool us
 
 ## Fonts
 
-All from github.com/google/fonts, fetched 2026-11-24, unmodified, SIL OFL 1.1 (allowed by default).
+All from github.com/google/fonts, fetched 2026-11-24 (Hind Siliguri: 2026-12-29), unmodified, SIL OFL 1.1 (allowed by default).
 Files, roles and SHA-256 hashes: `assets/fonts/FONTS.toml`; each family's `OFL.txt` is next to it.
-Used only for rendering synthetic forms (dev scope).
+Used only for rendering synthetic forms and instruction sheets (dev scope).
 
 | Family | Role | License | Status |
 |---|---|---|---|
-| Lato (Regular, Bold) | printed text on the demo form | OFL-1.1 | allowed |
+| Lato (Regular, Bold) | printed text on the demo form and instruction sheets | OFL-1.1 | allowed |
+| Hind Siliguri (Regular) | printed Bangla on instruction sheets | OFL-1.1 | allowed |
 | Architects Daughter, Caveat, Gochi Hand, Indie Flower, Kalam, Nothing You Could Do, Patrick Hand, Reenie Beanie, Shadows Into Light | synthetic Latin handwriting | OFL-1.1 | allowed |
 | Atma, Galada | synthetic Bangla handwriting (Bangla written in English-only fields) | OFL-1.1 | allowed |
 
