@@ -166,7 +166,7 @@ def replace_document(
     write: bool = True,
 ) -> Replacement:
     """Erase every field and (unless ``write`` is False) write synthetic values in place."""
-    values = generate_values(form, config, rng)
+    values = generate_values(form.fields, config, rng)
     matched = match_pages(pages, templates)
     out_pages, reports = [], []
     for page, number in zip(pages, matched, strict=True):

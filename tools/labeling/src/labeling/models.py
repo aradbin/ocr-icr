@@ -18,7 +18,7 @@ from ocricr.core.schemas.common import (
 from ocricr.core.schemas.dataset import FileRef, Split
 from ocricr.core.schemas.result import FieldValue
 
-GUIDE_VERSION = "1.0.0"
+GUIDE_VERSION = "1.1.0"
 """Version of docs/data/labeling-guide.md that this tooling implements."""
 
 
@@ -44,6 +44,21 @@ class ScanItem(StrictModel):
     pages: Annotated[tuple[FileRef, ...], Field(min_length=1)]
 
 
+class CollectedItem(StrictModel):
+    """What is known about a form from our own collection besides its scan (``collected.json``)."""
+
+    writer_role: Slug
+    batch_id: OpaqueId
+    scanner: dict[Slug, str | int | bool]
+    """Scanner and settings of the batch."""
+    expected: dict[FieldName, FieldValue]
+    """Per field, what the instruction sheet asked for. Never the ground truth."""
+    instructed_cases: dict[FieldName, Slug] = Field(default_factory=dict)
+    """Problems the sheet asked the writer to produce."""
+    page_warnings: dict[Annotated[int, Field(ge=1)], tuple[Slug, ...]] = Field(default_factory=dict)
+    """Image-quality findings per page of the item (1-based)."""
+
+
 class Option(StrictModel):
     value: Slug
     label: str
@@ -62,6 +77,12 @@ class Task(StrictModel):
     crop_sha256: str
     assigned_to: Annotated[tuple[OpaqueId, ...], Field(min_length=1)]
     """Annotators who must label this task (two for double annotation)."""
+    has_expected: bool = False
+    """The item's sheet says what this field should contain. The first annotator checks the field
+    against it; the second keys blind and is never told."""
+
+    def shows_expected(self, annotator: str) -> bool:
+        return self.has_expected and annotator == self.assigned_to[0]
 
 
 class Bundle(StrictModel):
@@ -76,6 +97,11 @@ class Bundle(StrictModel):
     tasks: tuple[Task, ...]
     masked: dict[str, tuple[FieldName, ...]] = Field(default_factory=dict)
     """Item → fields masked by pseudonymization (not labeled; excluded from scoring)."""
+    collected: dict[OpaqueId, CollectedItem] = Field(default_factory=dict)
+
+    def expected(self, task: Task) -> FieldValue:
+        """The sheet's value for a task with ``has_expected``."""
+        return self.collected[task.item_id].expected[task.field]
 
 
 class LabelEvent(StrictModel):
@@ -89,3 +115,5 @@ class LabelEvent(StrictModel):
     at: AwareDatetime
     duration_ms: Annotated[int, Field(ge=0)]
     guide_version: SemVer
+    expected_shown: bool = False
+    """The annotator saw the instruction sheet's value while labeling."""

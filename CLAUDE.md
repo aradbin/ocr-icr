@@ -69,6 +69,8 @@ make scan      # gitleaks (full history) and OSV-Scanner; downloads pinned binar
 uv run perfbench run --out perf.json   # benchmarks; CI compares base vs change (ADR 0017)
 make fmt       # auto-format and auto-fix lint
 uv run synthgen generate --form forms/demo-aof --count 20 --seed 1 --out out/synth  # synthetic data
+uv run synthgen sheets|specimens|simulate ...   # handwriting collection: sheets, props, rehearsal scans (ADR 0043)
+uv run anonymize pair ...                       # pair collected scans with their sheets (tools/synthgen/README.md)
 uv run evalharness run --dataset out/synth/manifest.json --predictions <dir> --forms forms --out out/report
 uv run labeling export|serve|agreement|build ...   # golden-set labeling (ADR 0007, docs/data/labeling-guide.md)
 make migrate   # Alembic upgrade as the migration role (OCRICR_DATABASE__* settings)

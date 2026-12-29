@@ -19,7 +19,7 @@ from synthgen.geometry import (
 
 def test_registry_has_every_role_with_verified_hashes() -> None:
     registry = fonts.registry()
-    assert len(registry) == 13
+    assert len(registry) == 14
     assert {s.role for s in registry.values()} == {
         "printed",
         "handwriting_latin",

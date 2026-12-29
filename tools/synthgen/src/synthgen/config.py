@@ -50,6 +50,22 @@ class EdgeCaseRates(StrictModel):
         return cls.model_validate({name: 0.0 for name in cls.model_fields})
 
 
+class SheetCaseRates(StrictModel):
+    """How often an instruction sheet asks the writer for each problem (per sheet; a sheet never
+    asks for more than two). Names match ``synthgen.sheets.SheetCase``."""
+
+    strike_through: Probability = 0.15
+    overwrite: Probability = 0.1
+    outside_box: Probability = 0.15
+    cross_tick: Probability = 0.15
+    scribbled_checkbox: Probability = 0.15
+    bangla_text: Probability = 0.1
+
+    @classmethod
+    def none(cls) -> SheetCaseRates:
+        return cls.model_validate({name: 0.0 for name in cls.model_fields})
+
+
 class SynthConfig(StrictModel):
     reference_date: date
     default_empty_rate: Probability = 0.3
@@ -57,8 +73,9 @@ class SynthConfig(StrictModel):
     """Share of required photo/signature fields actually present."""
     fields: dict[FieldName, FieldGenerator] = Field(default_factory=dict)
     max_attempts: Annotated[int, Field(ge=1, le=100)] = 20
-    edge_cases: EdgeCaseRates = EdgeCaseRates()
     """Retries when a generated value does not fit its field."""
+    edge_cases: EdgeCaseRates = EdgeCaseRates()
+    sheet_cases: SheetCaseRates = SheetCaseRates()
 
 
 def load_config(path: Path) -> SynthConfig:

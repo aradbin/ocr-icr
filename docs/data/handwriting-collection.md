@@ -182,9 +182,8 @@ the officer may stop after any of them. The consent form states how many are pla
      annotator.
    - **Other splits:** 10% are double-keyed blind (phase-0 §4.7).
    - **Report:** agreement, and how often the sheet value differed from what was written.
-5. **Tool.** The Phase 0 labelling tool (ADR 0007) extended with the expected-value view, or the
-   Phase 1 verification UI with the sheet value pre-filled. This is decided in phase-0 step 14 by
-   which one costs less. The UI route also tests the product.
+5. **Tool.** The Phase 0 labelling tool, extended with the expected-value view. It costs less than
+   changing the Phase 1 verification UI (decided in phase-0 step 14; ADR 0007 addendum).
 6. **Manifest** (ADR 0008):
    - provenance `real-controlled`;
    - `group_key` = writer ID;
@@ -270,6 +269,7 @@ The human chose the recommended answers on 2026-12-29.
 - [ ] Controlled environment ready (`data-handling.md` §3) and the synthetic rehearsal passed
       (phase-0 §12 step 14).
 - [ ] Threat model updated with the collection data and paper handling.
-- [ ] `synthgen sheets` and the pairing step built and tested on synthetic batches.
+- [x] `synthgen sheets` and the pairing step built and tested on synthetic batches (ADR 0043,
+      `tools/synthgen/README.md`).
 - [ ] Budget for waves 0 and 1 and the wave 0 payment set.
 - [ ] Forms checked as current and registered (§3); forms printed; pens, stamps, placeholders and scanners in place.
