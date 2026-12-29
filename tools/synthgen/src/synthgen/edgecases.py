@@ -49,12 +49,12 @@ def _pick(rng: np.random.Generator, items: tuple[str, ...] | list[str]) -> str:
     return items[int(rng.integers(len(items)))]
 
 
-def _wrong_char(right: str, charset: Charset | None, rng: np.random.Generator) -> str:
+def wrong_char(right: str, charset: Charset | None, rng: np.random.Generator) -> str:
     pool = string.digits if right.isdigit() or charset is Charset.DIGITS else string.ascii_uppercase
     return _pick(rng, [c for c in pool if c != right])
 
 
-def _misspell(word: str, rng: np.random.Generator) -> str:
+def misspell(word: str, rng: np.random.Generator) -> str:
     if len(word) < 2:
         return word + _pick(rng, list(string.ascii_lowercase))
     i = int(rng.integers(len(word)))
@@ -101,7 +101,7 @@ def plan_field(
             text = bangla_text(rng, places="address" in f.name)
             return FieldPlan(Value(text, text), ["bangla_text"])
         if rng.random() < rates.strike_through:
-            plan.decoy = _misspell(written.split()[0], rng)
+            plan.decoy = misspell(written.split()[0], rng)
             plan.tags.append("strike_through")
     elif isinstance(spec, CharBoxesSpec | DateSpec):
         positions = [i for i, c in enumerate(written) if c != " "]
@@ -109,7 +109,7 @@ def plan_field(
         if positions and roll < rates.overwrite + rates.strike_through:
             i = int(positions[int(rng.integers(len(positions)))])
             mode = "overwrite" if roll < rates.overwrite else "strike"
-            plan.box_fix = (i, _wrong_char(written[i], f.charset, rng), mode)
+            plan.box_fix = (i, wrong_char(written[i], f.charset, rng), mode)
             plan.tags.append("overwrite" if mode == "overwrite" else "strike_through")
     if rng.random() < rates.outside_box:
         plan.outside = True

@@ -2,6 +2,7 @@
 ground truth that matches the generator's truth."""
 
 import json
+import shutil
 import threading
 import urllib.error
 import urllib.request
@@ -16,8 +17,16 @@ from evalharness.data import load_evaluation, load_form_dirs, load_forms
 from evalharness.metrics import build_report
 from labeling.cli import main
 from labeling.export import export_bundle
-from labeling.labels import UnresolvedLabelsError, agrees, build_dataset, final_labels, read_events
-from labeling.models import Bundle, LabelEvent, Marker
+from labeling.labels import (
+    UnresolvedLabelsError,
+    agreement_report,
+    agrees,
+    build_dataset,
+    disputed_tasks,
+    final_labels,
+    read_events,
+)
+from labeling.models import Bundle, CollectedItem, LabelEvent, Marker
 from labeling.server import Session, serve
 from ocricr.core.schemas.dataset import DatasetManifest
 from ocricr.core.schemas.result import DocumentResult
@@ -324,3 +333,122 @@ def test_cli_export_rejects_names_as_ids(synthetic: Path, tmp_path: Path) -> Non
         )
         == 1
     )  # nothing labeled yet
+
+
+@pytest.fixture(scope="module")
+def collected_bundle(synthetic: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The synthetic forms as if from our own collection. The sheets asked for the truth, except
+    that every sheet's occupation differs from what was written."""
+    truth = truth_values(synthetic)
+    items: dict[str, dict[str, Any]] = {}
+    for (item, field), value in truth.items():
+        items.setdefault(item, {})[field] = "Astronaut" if field == "occupation" else value
+    sheets = {
+        item: CollectedItem(
+            writer_role="customer", batch_id="b1", scanner={"dpi": 300}, expected=expected
+        ).model_dump(mode="json")
+        for item, expected in items.items()
+    }
+    path = synthetic.parent / "collected.json"
+    path.write_text(json.dumps(sheets), "utf-8")
+    out = tmp_path_factory.mktemp("collected") / "bundle"
+    try:
+        export_bundle(
+            synthetic, load_form_dirs(REPO_ROOT / "forms"), ANNOTATORS, out, double_rate=0.5, seed=3
+        )
+    finally:
+        path.unlink()
+    return out
+
+
+@pytest.fixture
+def collected(collected_bundle: Path, tmp_path: Path) -> Path:
+    """A copy, because the tests write labels into it."""
+    return shutil.copytree(collected_bundle, tmp_path / "collected")
+
+
+def test_only_the_first_annotator_sees_the_sheet_value(collected: Path) -> None:
+    data = Bundle.model_validate_json((collected / "bundle.json").read_text("utf-8"))
+    tasks = {t.task_id: t for t in data.tasks}
+    seen, blind = 0, 0
+    for annotator in ANNOTATORS:
+        client = Client(collected, annotator)
+        try:
+            payload = json.loads(client.get("/api/next")[1])
+            while payload["task"]:
+                task = tasks[payload["task"]["task_id"]]
+                assert "has_expected" not in payload["task"]
+                if task.assigned_to[0] == annotator:
+                    seen += 1
+                    assert payload["expected"] == {"value": data.expected(task)}
+                else:
+                    blind += 1
+                    assert "expected" not in payload
+                _, payload = client.post({"task_id": task.task_id, "value": None})
+        finally:
+            client.close()
+    assert seen == len(data.tasks)
+    assert blind > 0
+    for event in read_events(collected / "labels"):
+        assert event.expected_shown == (tasks[event.task_id].assigned_to[0] == event.annotator)
+
+
+def _answers(data: Bundle, value: Any) -> list[LabelEvent]:
+    return [
+        LabelEvent(
+            task_id=t.task_id,
+            annotator=a,
+            value=value(t),
+            at=AT,
+            duration_ms=1,
+            guide_version="1.1.0",
+        )
+        for t in data.tasks
+        for a in t.assigned_to
+    ]
+
+
+def test_agreeing_against_the_sheet_needs_adjudication(synthetic: Path, collected: Path) -> None:
+    data = Bundle.model_validate_json((collected / "bundle.json").read_text("utf-8"))
+    truth = truth_values(synthetic)
+
+    def in_capitals(task: Any) -> Any:
+        value = truth[(task.item_id, task.field)]
+        return value.upper() if isinstance(value, str) and task.field_type == "text_line" else value
+
+    events = _answers(data, in_capitals)
+    double = {t.task_id for t in data.tasks if t.field == "occupation" and len(t.assigned_to) == 2}
+    assert double
+    assert set(disputed_tasks(data, events)) == double  # capitals alone are no difference
+    with pytest.raises(UnresolvedLabelsError, match=f"{len(double)} dispute"):
+        final_labels(data, events)
+    judge_sees: Any = {}
+    (collected / "labels").mkdir()
+    (collected / "labels" / "x.jsonl").write_text(
+        "\n".join(e.model_dump_json() for e in events), "utf-8"
+    )
+    judge = Client(collected, "s01", adjudicate=True)
+    try:
+        judge_sees = json.loads(judge.get("/api/next")[1])
+    finally:
+        judge.close()
+    assert judge_sees["expected"] == {"value": "Astronaut"}
+    assert len(judge_sees["answers"]) == 2
+
+    # A single annotator's correction stands, and the report counts it.
+    report: Any = agreement_report(data, events)["instruction_sheets"]
+    single = sum(t.field == "occupation" and len(t.assigned_to) == 1 for t in data.tasks)
+    assert report["by_field_type"]["text_line"]["differed"] == single
+    assert report["items_to_check"] == []
+
+
+def test_a_form_that_differs_everywhere_was_probably_paired_wrongly(collected: Path) -> None:
+    data = Bundle.model_validate_json((collected / "bundle.json").read_text("utf-8"))
+    wrong = next(i.item_id for i in data.items if i.split.value != "test")
+
+    def value(task: Any) -> Any:
+        expected = data.expected(task)
+        return f"not {expected}" if task.item_id == wrong else expected
+
+    report: Any = agreement_report(data, _answers(data, value))["instruction_sheets"]
+    assert report["items_to_check"] == [wrong]

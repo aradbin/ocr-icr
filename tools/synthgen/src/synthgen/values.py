@@ -7,6 +7,8 @@ that a perfect pipeline should export (``normalized``).
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -21,6 +23,7 @@ from ocricr.core.schemas.formdef import (
     FieldDef,
     PresenceSpec,
     RadioGroupSpec,
+    Script,
     TextLineSpec,
 )
 
@@ -139,6 +142,36 @@ _CITIES = [
     "Bogura",
     "Jashore",
 ]
+_BANGLA_WORDS = {
+    # Bangla spelling of every word the name and address generators can produce.
+    "Md": "মোঃ", "Mohammad": "মোহাম্মদ", "Sheikh": "শেখ", "Mst": "মোছাঃ", "Most": "মোসাঃ",
+    "Abdul": "আব্দুল", "Rahim": "রহিম", "Karim": "করিম", "Tanvir": "তানভীর", "Sabbir": "সাব্বির",
+    "Mahmud": "মাহমুদ", "Arif": "আরিফ", "Rafiq": "রফিক", "Jamal": "জামাল", "Kamal": "কামাল",
+    "Hasan": "হাসান", "Imran": "ইমরান", "Faruk": "ফারুক", "Sohel": "সোহেল", "Nayeem": "নাঈম",
+    "Rakib": "রাকিব", "Shakil": "শাকিল", "Zahid": "জাহিদ", "Monir": "মনির", "Anis": "আনিস",
+    "Biplob": "বিপ্লব", "Dipu": "দিপু", "Sujon": "সুজন", "Ratan": "রতন", "Prodip": "প্রদীপ",
+    "Amit": "অমিত", "Shuvo": "শুভ", "Rony": "রনি",
+    "Fatema": "ফাতেমা", "Ayesha": "আয়েশা", "Nusrat": "নুসরাত", "Shirin": "শিরিন",
+    "Rokeya": "রোকেয়া", "Salma": "সালমা", "Taslima": "তাসলিমা", "Farzana": "ফারজানা",
+    "Sharmin": "শারমিন", "Nasrin": "নাসরিন", "Rumana": "রুমানা", "Jannat": "জান্নাত",
+    "Mitu": "মিতু", "Sumaiya": "সুমাইয়া", "Tania": "তানিয়া", "Lipi": "লিপি", "Dipa": "দীপা",
+    "Rina": "রিনা", "Shapla": "শাপলা", "Moushumi": "মৌসুমী", "Nadia": "নাদিয়া", "Sadia": "সাদিয়া",
+    "Puja": "পূজা", "Anika": "আনিকা",
+    "Ahmed": "আহমেদ", "Hossain": "হোসেন", "Islam": "ইসলাম", "Rahman": "রহমান",
+    "Chowdhury": "চৌধুরী", "Khan": "খান", "Akter": "আক্তার", "Begum": "বেগম", "Sarkar": "সরকার",
+    "Das": "দাস", "Roy": "রায়", "Saha": "সাহা", "Barua": "বড়ুয়া", "Mia": "মিয়া",
+    "Talukder": "তালুকদার", "Mondal": "মন্ডল", "Uddin": "উদ্দিন", "Haque": "হক", "Alam": "আলম",
+    "Biswas": "বিশ্বাস", "Paul": "পাল", "Bhuiyan": "ভূঁইয়া",
+    "Banani": "বনানী", "Mohakhali": "মহাখালী", "Kalabagan": "কলাবাগান", "Shyamoli": "শ্যামলী",
+    "Lalbagh": "লালবাগ", "Badda": "বাড্ডা", "Rampura": "রামপুরা", "Tejgaon": "তেজগাঁও",
+    "Kazipara": "কাজীপাড়া", "Pallabi": "পল্লবী", "Khulshi": "খুলশী", "Nasirabad": "নাসিরাবাদ",
+    "Halishahar": "হালিশহর", "Sonadanga": "সোনাডাঙ্গা", "Ambarkhana": "আম্বরখানা",
+    "Dhaka": "ঢাকা", "Chattogram": "চট্টগ্রাম", "Khulna": "খুলনা", "Sylhet": "সিলেট",
+    "Rajshahi": "রাজশাহী", "Barishal": "বরিশাল", "Rangpur": "রংপুর", "Mymensingh": "ময়মনসিংহ",
+    "Cumilla": "কুমিল্লা", "Gazipur": "গাজীপুর", "Bogura": "বগুড়া", "Jashore": "যশোর",
+    "House": "বাড়ি", "Road": "রোড",
+}  # fmt: skip
+_BANGLA_DIGITS = str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")
 _EMAIL_DOMAINS = ("example.com", "example.org", "mail.example.net")
 """Reserved example domains (RFC 2606): never a real mailbox."""
 
@@ -293,6 +326,33 @@ def words(ctx: Context) -> Value:
     return Value(text, text.upper())
 
 
+def to_bangla(text: str) -> str:
+    """A generated name or address in Bangla. Fails on a word without a known spelling."""
+
+    def word(match: re.Match[str]) -> str:
+        try:
+            return _BANGLA_WORDS[match.group()]
+        except KeyError:
+            raise GenerationError("no Bangla spelling for a generated word") from None
+
+    converted = re.sub(r"[A-Za-z]+", word, text).translate(_BANGLA_DIGITS)
+    return unicodedata.normalize("NFC", converted)
+
+
+def bangla(ctx: Context) -> Value:
+    """Bangla version of another field (``field: applicant_name``), so a form that asks for a name
+    in both languages gets the same person, or of another generator (``generator: address``)."""
+    if "field" in ctx.params:
+        source = same_as(ctx)
+    else:
+        source = GENERATORS[str(ctx.params.get("generator", "words"))](ctx)
+    if not isinstance(source.normalized, str) or not isinstance(source.written, str):
+        return Value(None, None, source.attributes)
+    # Boxed names are generated in capitals; the spelling table is in title case.
+    text = to_bangla(source.written.title() if source.written.isupper() else source.written)
+    return Value(text, text, source.attributes)
+
+
 GENERATORS: dict[str, Callable[[Context], Value]] = {
     "person_name": person_name,
     "choice": choice,
@@ -307,6 +367,7 @@ GENERATORS: dict[str, Callable[[Context], Value]] = {
     "checkbox": checkbox,
     "radio": radio,
     "words": words,
+    "bangla": bangla,
 }
 
 
@@ -318,6 +379,8 @@ def default_generator(field: FieldDef) -> str:
         return "radio"
     if isinstance(spec, DateSpec):
         return "date"
+    if field.script is Script.BENGALI:
+        return "bangla"
     if isinstance(spec, CharBoxesSpec):
         return "digits" if field.charset and field.charset.value == "digits" else "words"
     if isinstance(spec, TextLineSpec):
