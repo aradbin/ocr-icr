@@ -15,6 +15,7 @@ htmlcov/
 
 # Node
 node_modules/
+*.tsbuildinfo
 
 # Editors / OS
 .idea/

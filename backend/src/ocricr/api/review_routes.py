@@ -18,7 +18,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Path, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ocricr.api.problems import ApiError, FieldError
@@ -47,6 +47,7 @@ MAX_DURATION_MS = 3_600_000
 class TaskOut(BaseModel):
     id: str
     kind: Literal["key", "adjudicate"]
+    document_id: str
     field_name: str
     field_type: str
     lease_expires_at: datetime
@@ -147,6 +148,7 @@ def _task_out(view: TaskView) -> TaskOut:
     return TaskOut(
         id=str(view.task_id),
         kind="adjudicate" if view.kind == "adjudicate" else "key",
+        document_id=str(view.document_id),
         field_name=view.field_name,
         field_type=view.field_type,
         lease_expires_at=view.lease_expires_at,
@@ -270,6 +272,86 @@ def get_card(
     """The part of the card that states the field's value, without the holder's photo (audited)."""
     try:
         image = _service(request).card_strip(principal.tenant, _user(principal), _task_id(task_id))
+    except ReviewError as exc:
+        raise _raise(exc) from None
+    return Response(image, media_type="image/png")
+
+
+class FormFieldOut(BaseModel):
+    name: str
+    label: str
+    label_bn: str | None
+    page: int
+    region: list[float]
+    """x, y, width, height in mm on the template page."""
+    state: Literal["open", "done", "skipped"]
+
+
+class KeyingPageOut(BaseModel):
+    number: int
+    width_px: int
+    height_px: int
+    homography: list[float] | None
+    """Template millimetres to page pixels, row-major 3x3."""
+
+
+class KeyingFormOut(BaseModel):
+    document_id: str
+    number: int
+    second: bool
+    """Whether this person is the second, blind keyer: ``fields`` are then only the ones that two
+    people key."""
+    fields: list[FormFieldOut]
+    pages: list[KeyingPageOut]
+
+
+@router.get("/tasks/{task_id}/form")
+def get_form(
+    request: Request,
+    task_id: str,
+    principal: Annotated[Principal, requires(Permission.TASK_WORK)],
+) -> KeyingFormOut:
+    """The form around a key task you hold: its fields and pages, never a value (audited)."""
+    try:
+        form = _documents(request).form_for_task(
+            principal.tenant, _user(principal), _task_id(task_id)
+        )
+    except ReviewError as exc:
+        raise _raise(exc) from None
+    return KeyingFormOut(
+        document_id=str(form.document_id),
+        number=form.number,
+        second=form.slot == 2,
+        fields=[FormFieldOut.model_validate(f, from_attributes=True) for f in form.fields],
+        pages=[
+            KeyingPageOut(
+                number=p.form_page,
+                width_px=p.width_px,
+                height_px=p.height_px,
+                homography=None if p.homography is None else list(p.homography),
+            )
+            for p in form.pages
+            if p.form_page is not None
+        ],
+    )
+
+
+@router.get(
+    "/tasks/{task_id}/form/pages/{number}",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}, "description": "A page of the form"}},
+)
+def get_form_page(
+    request: Request,
+    task_id: str,
+    number: Annotated[int, Path(ge=1, le=50)],
+    principal: Annotated[Principal, requires(Permission.TASK_WORK)],
+) -> Response:
+    """One page of the form around a key task you hold (audited)."""
+    try:
+        image = _documents(request).form_page_for_task(
+            principal.tenant, _user(principal), _task_id(task_id), number
+        )
     except ReviewError as exc:
         raise _raise(exc) from None
     return Response(image, media_type="image/png")

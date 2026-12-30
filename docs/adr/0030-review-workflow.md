@@ -1,5 +1,9 @@
 # 0030. Review workflow: policy and keying validation
 
+> **Changed by ADR 0048 (2026-12-30):** checkers now work through one form at a time, in form order, and see the
+> whole form while they do. Where this ADR says that operators see crops only, that keyers never see the
+> document, or that tasks are ordered by field type, ADR 0048 applies instead. Blind second keys are unchanged.
+
 - **Status:** Accepted (policy and validation, step 15a-1; the task workflow follows in 15a-2 as an
   addendum)
 - **Date:** 2026-11-28

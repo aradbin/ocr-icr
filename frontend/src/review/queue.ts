@@ -37,6 +37,8 @@ export class ReviewQueue {
   private listeners = new Set<() => void>();
   private refilling: Promise<void> | null = null;
   status: "idle" | "loading" | "ready" | "empty" | "error" = "idle";
+  /** What this person did, per document and field, since the page opened. */
+  private readonly outcomes = new Map<string, "done" | "skipped">();
   /** The last submitted key task, kept loaded for the 30-second undo (plan §5.11). */
   private recent: { item: Prepared; at: number } | null = null;
   error: unknown = null;
@@ -132,9 +134,12 @@ export class ReviewQueue {
 
   /** The current task is finished (or lost): show the next, and top up behind it. A submitted
    * key task is kept for the undo window. */
-  advance(taskId: string, submitted = false): void {
+  advance(taskId: string, outcome?: "done" | "skipped"): void {
     const done = this.items.find((p) => p.task.id === taskId);
-    if (submitted && done !== undefined && this.kind === "key") {
+    if (outcome !== undefined && done !== undefined) {
+      this.outcomes.set(`${done.task.document_id}:${done.task.field_name}`, outcome);
+    }
+    if (outcome === "done" && done !== undefined && this.kind === "key") {
       this.forget();
       this.recent = { item: done, at: this.now() };
       this.items = this.items.filter((p) => p !== done);
@@ -152,6 +157,10 @@ export class ReviewQueue {
       revoke(gone);
       this.items = this.items.filter((p) => p !== gone);
     }
+  }
+
+  outcomeOf(documentId: string, field: string): "done" | "skipped" | undefined {
+    return this.outcomes.get(`${documentId}:${field}`);
   }
 
   /** The last submitted field, if it can still be corrected. */

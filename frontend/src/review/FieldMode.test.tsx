@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Schemas } from "../api/client";
 import { makeQueryClient, Providers } from "../app/App";
@@ -12,7 +13,14 @@ const LEASE = "2026-11-28T10:00:00Z";
 const PNG = new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" });
 
 function task(id: string, field: string, kind: "key" | "adjudicate" = "key") {
-  return { id, kind, field_name: field, field_type: "char_boxes", lease_expires_at: LEASE };
+  return {
+    id,
+    kind,
+    document_id: "doc_1",
+    field_name: field,
+    field_type: "char_boxes",
+    lease_expires_at: LEASE,
+  };
 }
 
 function detail(id: string, over: Partial<Detail> = {}): Detail {
@@ -50,7 +58,13 @@ function backend(
       while (held.length < 3 && left.length > 0) {
         held.push(left.shift() as Detail);
       }
-      return { status: 200, body: held.map((d) => task(d.id, d.field_name, d.kind)) };
+      return {
+        status: 200,
+        body: held.map((d) => ({
+          ...task(d.id, d.field_name, d.kind),
+          document_id: d.document_id,
+        })),
+      };
     },
   };
   const next = replies["POST /api/v1/review/tasks/next"];
@@ -90,7 +104,9 @@ const OK = {
 function show(api: ReturnType<typeof fakeApi>, kind: "key" | "adjudicate" = "key") {
   render(
     <Providers api={api.client} queries={makeQueryClient()}>
-      <FieldMode kind={kind} />
+      <MemoryRouter>
+        <FieldMode kind={kind} />
+      </MemoryRouter>
     </Providers>,
   );
 }
@@ -579,5 +595,104 @@ describe("adjudicator's document mode", () => {
     expect(screen.queryByText("Whole form")).toBeNull();
     await userEvent.keyboard("{Alt>}d{/Alt}");
     expect(api.calls.some((c) => c.path.endsWith("/document"))).toBe(false);
+  });
+});
+
+describe("the form around the field (ADR 0048)", () => {
+  const H = [10, 0, 0, 0, 10, 0, 0, 0, 1];
+  const field = (name: string, label: string, page: number, state = "open") => ({
+    name,
+    label,
+    label_bn: null,
+    page,
+    region: [10, 20, 30, 5],
+    state,
+  });
+  const form = (id: string, number: number, second = false) => ({
+    document_id: id,
+    number,
+    second,
+    fields: [
+      field("branch", "Branch", 1, "done"),
+      field("applicant_name", "Applicant name", 1),
+      field("nominee", "Nominee", 2),
+    ],
+    pages: [1, 2].map((n) => ({ number: n, width_px: 2100, height_px: 2970, homography: H })),
+  });
+  const page = { status: 200, bytes: PNG, contentType: "image/png" };
+  const views = (api: ReturnType<typeof fakeApi>) =>
+    api.calls.filter((c) => c.path.includes("/form")).map((c) => c.path.split("/tasks/")[1]);
+
+  test("shows the page with the field outlined, and follows the work", async () => {
+    const api = backend(
+      [detail("t1"), detail("t2", { field_name: "nominee", label: "Nominee" })],
+      () => OK,
+      {
+        "GET /api/v1/review/tasks/t1/form": { status: 200, body: form("doc_1", 1042) },
+        "GET /api/v1/review/tasks/t1/form/pages/1": page,
+        "GET /api/v1/review/tasks/t2/form/pages/2": page,
+      },
+    );
+    show(api);
+    const user = userEvent.setup();
+    expect(await screen.findByRole("heading", { name: "Form 1042" })).toBeTruthy();
+    expect(screen.getByText("1 of 3")).toBeTruthy();
+    const scan = await screen.findByRole("img", { name: "Page 1 of the document, as scanned" });
+    expect(scan.querySelector(".region")?.getAttribute("points")).toBe(
+      "100.0,200.0 400.0,200.0 400.0,250.0 100.0,250.0",
+    );
+    await user.keyboard("RAHIM{Enter}");
+    // The next field is on page 2; the form itself and page 1 are not asked for again.
+    expect(
+      await screen.findByRole("img", { name: "Page 2 of the document, as scanned" }),
+    ).toBeTruthy();
+    expect(screen.getByText("2 of 3")).toBeTruthy();
+    const current = screen
+      .getAllByRole("listitem")
+      .filter((li) => li.getAttribute("aria-current") === "true");
+    expect(current.map((li) => li.textContent)).toEqual(["NomineeTo do"]);
+    expect(views(api)).toEqual(["t1/form", "t1/form/pages/1", "t2/form/pages/2"]);
+  });
+
+  test("the next form replaces everything of the one before", async () => {
+    const api = backend([detail("t1"), detail("t2", { document_id: "doc_2" })], () => OK, {
+      "GET /api/v1/review/tasks/t1/form": { status: 200, body: form("doc_1", 1) },
+      "GET /api/v1/review/tasks/t1/form/pages/1": page,
+      "GET /api/v1/review/tasks/t2/form": { status: 200, body: form("doc_2", 2, true) },
+      "GET /api/v1/review/tasks/t2/form/pages/1": page,
+    });
+    show(api);
+    const user = userEvent.setup();
+    await screen.findByRole("img", { name: "Page 1 of the document, as scanned" });
+    await user.keyboard("RAHIM{Enter}");
+    expect(await screen.findByRole("heading", { name: "Form 2" })).toBeTruthy();
+    expect(screen.getByText(/^Second person: type what you see/)).toBeTruthy();
+    await waitFor(() =>
+      expect(views(api)).toEqual(["t1/form", "t1/form/pages/1", "t2/form", "t2/form/pages/1"]),
+    );
+  });
+
+  test("turning a page keeps the keyboard in the entry box", async () => {
+    const api = backend([detail("t1")], () => OK, {
+      "GET /api/v1/review/tasks/t1/form": { status: 200, body: form("doc_1", 1) },
+      "GET /api/v1/review/tasks/t1/form/pages/1": page,
+      "GET /api/v1/review/tasks/t1/form/pages/2": page,
+    });
+    show(api);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "Page 2" }));
+    const turned = await screen.findByRole("img", { name: "Page 2 of the document, as scanned" });
+    expect(turned.querySelector(".region")).toBeNull(); // the field is on page 1
+    await user.keyboard("RAHIM{Enter}");
+    await waitFor(() => expect(posts(api)).toHaveLength(1));
+    expect(bodyOf(posts(api)[0]).value).toBe("RAHIM");
+  });
+
+  test("a form that can't be shown says so, and the field can still be keyed", async () => {
+    const api = backend([detail("t1")], () => OK);
+    show(api);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    await userEvent.setup().keyboard("RAHIM{Enter}");
+    await waitFor(() => expect(posts(api)).toHaveLength(1));
   });
 });

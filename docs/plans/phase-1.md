@@ -430,7 +430,7 @@ Users have no local passwords.
 
 | Role | Phase 1 permissions |
 |---|---|
-| Operator | Upload batches (if enabled for the tenant); claim and key review tasks; see only the crops of tasks they hold |
+| Operator | Upload batches (if enabled for the tenant); claim and key review tasks; see the crops of tasks they hold and, since ADR 0048, the pages of that form, without values |
 | Senior verifier | Operator, plus adjudicate double-keying mismatches and use document mode for assigned documents |
 | Supervisor | Queue overview, reassignment and priority; exception, classification and manual-alignment queues; document view; request bulk exports |
 | Form/config admin | Propose and approve (never their own) Form Definitions, sources, destinations and review policy |
@@ -438,6 +438,7 @@ Users have no local passwords.
 | Auditor | Read the audit log, verify the chain, read configuration. **No document content** by default |
 
 - **Object-level checks** on top of roles: a task's crops are visible only to its current holder;
+  the form around a key task, too (ADR 0048);
   supervisors see their tenant; nobody crosses tenants (RLS, §5.1).
 - **Masking defaults** (§2 item 4): values of `government_id`, `financial` and `contact` fields are
   masked (last 3 characters visible) in lists, search results and document views for every role, and
@@ -484,6 +485,7 @@ bulk exports. Thresholds and model promotion (Phase 2 and 4) reuse it.
 - **Field mode** (default for operators): a queue of single-field tasks grouped by field type across
   documents, for example all NID char-box fields. The crop sits above or beside the input. This is the
   fastest keying pattern, and operators see fragments rather than whole documents (BUILD_PLAN §5.2).
+  **Changed on 2026-12-30 (ADR 0048):** one form at a time, in form order, with the whole form beside the input.
 - **Document mode** (senior verifiers and supervisors; exceptions and adjudication): all fields of one
   document in Form Definition order, with the page image and the current field highlighted.
 

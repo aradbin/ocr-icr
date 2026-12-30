@@ -1,7 +1,10 @@
 """Document mode: one document's fields in Form Definition order (plan §5.14; ADR 0030).
 
 For supervisors (``document.view``), and for a senior verifier holding an adjudication task of the
-document (their "assigned" document, plan §5.11). Operators never get it: they see fragments.
+document (their "assigned" document, plan §5.11).
+
+Someone keying sees the form around the task they hold (ADR 0048): the fields to key in their role
+and the form's pages, never a value.
 
 - Final values are shown **masked** for ``government_id``, ``financial`` and ``contact`` fields
   (last three characters, plan §5.11); fields not final show no value at all (keys are blind).
@@ -20,6 +23,7 @@ from ocricr.core.audit import ActorKind, AuditEvent, AuditLog, AuditType
 from ocricr.core.db import tenant_transaction
 from ocricr.core.ids import DocumentId, PageId, TaskId, TenantId, UserId
 from ocricr.core.masking import is_masked, mask
+from ocricr.core.schemas.formdef import FormDefinition
 from ocricr.core.storage import ObjectStore
 from ocricr.core.tenancy import tenant_scope
 from ocricr.pipeline.api import DocumentLifecycle, DocumentNotFoundError, PageRegistry
@@ -70,6 +74,29 @@ class DocumentDetail:
     reason: str | None
     warnings: tuple[str, ...]
     fields: list[FieldView]
+    pages: list[PageView]
+
+
+@dataclass(frozen=True, slots=True)
+class KeyingField:
+    name: str
+    label: str
+    label_bn: str | None
+    page: int
+    region: tuple[float, float, float, float]
+    state: str
+    """``open``, ``done`` (by whoever has this role), or ``skipped`` by this person."""
+
+
+@dataclass(frozen=True, slots=True)
+class KeyingForm:
+    """The form around a key task: what there is to key in this role, and the pages. No values:
+    not the reading, not what anyone typed, not a final value."""
+
+    document_id: DocumentId
+    number: int
+    slot: int
+    fields: list[KeyingField]
     pages: list[PageView]
 
 
@@ -144,24 +171,10 @@ class DocumentViews:
         """The page image of the field being adjudicated (normalized; audited)."""
         with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
             task = self._adjudication(conn, task_id, user)
-            doc = conn.execute(
-                select(review_documents.c.form_id, review_documents.c.form_version).where(
-                    review_documents.c.document_id == task.document_id
-                )
-            ).one()
-            definition = self.definitions.definition(tenant, doc.form_id, doc.form_version)
-            if definition is None:
-                raise ReviewError(409, "form_unavailable")
+            definition = self._definition(conn, tenant, task.document_id)
             number = definition.field(task.field_name).page
-            page = next(
-                (
-                    p
-                    for p in self.pages.for_document(conn, task.document_id)
-                    if p.form_page == number and p.role == "form_page"
-                ),
-                None,
-            )
-            if page is None or page.normalized_key is None:
+            page = self._form_page(conn, task.document_id, number)
+            if page is None:
                 raise ReviewError(409, "page_unavailable")
             self._audit(
                 conn,
@@ -171,7 +184,114 @@ class DocumentViews:
             )
         return self.store.get(tenant, page.normalized_key)
 
+    # ---------------------------------------------------------------- keyers
+
+    def form_for_task(self, tenant: TenantId, user: UserId, task_id: TaskId) -> KeyingForm:
+        """The form around a key task, for its holder: fields and pages, never a value."""
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            task = self._keying(conn, task_id, user)
+            document = self._document(conn, task.document_id)
+            definition = self._definition(conn, tenant, task.document_id)
+            t = review_tasks
+            rows = {
+                r.field_name: r  # the latest round last
+                for r in conn.execute(
+                    select(t.c.field_name, t.c.state, t.c.skipped_by)
+                    .where(t.c.document_id == task.document_id, t.c.kind == "key")
+                    .where(t.c.slot == task.slot)
+                    .order_by(t.c.round)
+                )
+            }
+            pages = self._pages(conn, task.document_id)
+            self._audit(
+                conn,
+                AuditType.DOCUMENT_VIEWED,
+                user,
+                {"document": task.document_id, "task": task_id},
+            )
+
+        def state(row: Any) -> str:
+            if row.state in ("done", "cancelled"):
+                return "done"
+            return "skipped" if user.uuid in row.skipped_by else "open"
+
+        return KeyingForm(
+            task.document_id,
+            document.number,
+            task.slot,
+            [
+                KeyingField(
+                    f.name,
+                    f.label.en,
+                    f.label.bn,
+                    f.page,
+                    (f.region.x, f.region.y, f.region.width, f.region.height),
+                    state(rows[f.name]),
+                )
+                for f in definition.fields
+                if f.name in rows
+            ],
+            pages,
+        )
+
+    def form_page_for_task(
+        self, tenant: TenantId, user: UserId, task_id: TaskId, number: int
+    ) -> bytes:
+        """One page of the form around a key task, for its holder (normalized; audited). Form
+        pages only: cards and papers behind the form stay with supervisors."""
+        with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            task = self._keying(conn, task_id, user)
+            page = self._form_page(conn, task.document_id, number)
+            if page is None:
+                raise ReviewError(404, "not_found")
+            self._audit(
+                conn,
+                AuditType.PAGE_VIEWED,
+                user,
+                {"page": page.page_id, "document": task.document_id, "task": task_id},
+            )
+        return self.store.get(tenant, page.normalized_key)
+
     # ---------------------------------------------------------------- internals
+
+    def _keying(self, conn: Connection, task_id: TaskId, user: UserId) -> Any:
+        task = self.review.held(conn, task_id, user)
+        if task.kind != "key":
+            raise ReviewError(409, "task_not_held")
+        return task
+
+    def _definition(
+        self, conn: Connection, tenant: TenantId, document_id: DocumentId
+    ) -> FormDefinition:
+        doc = conn.execute(
+            select(review_documents.c.form_id, review_documents.c.form_version).where(
+                review_documents.c.document_id == document_id
+            )
+        ).one()
+        definition = self.definitions.definition(tenant, doc.form_id, doc.form_version)
+        if definition is None:
+            raise ReviewError(409, "form_unavailable")
+        return definition
+
+    def _form_page(self, conn: Connection, document_id: DocumentId, number: int) -> Any:
+        """The form page with this number, once its image is ready."""
+        return next(
+            (
+                p
+                for p in self.pages.for_document(conn, document_id)
+                if p.form_page == number and p.role == "form_page" and p.normalized_key is not None
+            ),
+            None,
+        )
+
+    def _pages(self, conn: Connection, document_id: DocumentId) -> list[PageView]:
+        return [
+            PageView(p.page_id, p.form_page, p.record.width, p.record.height, p.homography)
+            for p in sorted(
+                self.pages.for_document(conn, document_id), key=lambda p: p.form_page or 0
+            )
+            if p.role == "form_page"
+        ]
 
     def _adjudication(self, conn: Connection, task_id: TaskId, user: UserId) -> Any:
         task = conn.execute(select(review_tasks).where(review_tasks.c.id == task_id)).one_or_none()
@@ -239,13 +359,7 @@ class DocumentViews:
                     round=1 if row is None else row.round,
                 )
             )
-        pages = [
-            PageView(p.page_id, p.form_page, p.record.width, p.record.height, p.homography)
-            for p in sorted(
-                self.pages.for_document(conn, document_id), key=lambda p: p.form_page or 0
-            )
-            if p.role == "form_page"
-        ]
+        pages = self._pages(conn, document_id)
         return DocumentDetail(
             document_id,
             document.number,

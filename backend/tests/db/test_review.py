@@ -6,12 +6,13 @@ import base64
 import json
 import os
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, insert, select, text
+from sqlalchemy import Engine, func, insert, select, text
 
 from ocricr.admin import cli
 from ocricr.core.audit import AuditLog
@@ -491,7 +492,91 @@ def test_skipped_tasks_go_to_someone_else(env: Env) -> None:
     assert task.task_id not in {
         t.task_id for t in env.review.next_tasks(env.tenant, env.alice, "key")
     }
-    assert task.task_id in {t.task_id for t in env.review.next_tasks(env.tenant, env.bob, "key")}
+    env.key_all(env.alice)  # the rest of the form: until then nobody else keys beside her
+    assert task.field_name in {f for f, *_ in taken(env, env.bob)}
+
+
+def taken(env: Env, user: UserId) -> list[tuple[str, DocumentId]]:
+    """Key everything ``user`` can get, one task at a time: each field and its document."""
+    done = []
+    while tasks := env.review.next_tasks(env.tenant, user, "key"):
+        task = tasks[0]
+        done.append((task.field_name, task.document_id))
+        value = Submission(value=good(FORM.field(task.field_name)))
+        env.review.submit(env.tenant, user, task.task_id, value)
+    return done
+
+
+# ---------------------------------------------------------------- one form at a time (ADR 0048)
+
+IN_ORDER = [f.name for f in FORM.fields]
+
+
+def two_forms(env: Env) -> tuple[DocumentId, DocumentId]:
+    """An older and a newer one."""
+    first = env.document()
+    env.clock.advance(timedelta(seconds=1))
+    return first, env.document()
+
+
+def test_a_person_keys_one_form_at_a_time_in_form_order(env: Env) -> None:
+    first, second = two_forms(env)
+    twice = [n for n, f in env.fields(first).items() if f.keys_needed == 2]
+    assert taken(env, env.alice) == [(n, d) for d in (first, second) for n in IN_ORDER]
+    # The second person gets only the fields two people key, again form by form.
+    assert taken(env, env.bob) == [(n, d) for d in (first, second) for n in IN_ORDER if n in twice]
+
+
+def test_two_people_never_share_a_role_on_a_form(env: Env) -> None:
+    first, second = two_forms(env)
+
+    def work(user: UserId) -> set[tuple[DocumentId, int]]:
+        ids = [t.task_id for t in env.review.next_tasks(env.tenant, user, "key")]
+        with tenant_scope(env.tenant), tenant_transaction(env.engine) as conn:
+            t = review_tasks
+            rows = conn.execute(select(t.c.document_id, t.c.slot).where(t.c.id.in_(ids)))
+            return {(r.document_id, r.slot) for r in rows}
+
+    assert work(env.alice) == {(first, 1)}
+    assert work(env.bob) == {(first, 2)}
+    assert work(env.carol) == {(second, 1)}
+    env.clock.advance(timedelta(minutes=11))  # all three went home
+    dave = UserId.new()
+    assert work(dave) == {(first, 1)}
+
+
+def test_a_person_comes_back_to_the_form_they_started(env: Env) -> None:
+    _, second = two_forms(env)
+    env.review.next_tasks(env.tenant, env.alice, "key")  # holds the first form
+    task = env.review.next_tasks(env.tenant, env.bob, "key")[0]  # its second key
+    env.clock.advance(timedelta(minutes=11))
+    env.review.next_tasks(env.tenant, env.alice, "key")
+    env.review.next_tasks(env.tenant, env.bob, "key")
+    (task, *_) = env.review.next_tasks(env.tenant, env.carol, "key")
+    assert task.document_id == second
+    value = Submission(value=good(FORM.field(task.field_name)))
+    env.review.submit(env.tenant, env.carol, task.task_id, value)
+    env.clock.advance(timedelta(minutes=30))  # every lease ran out, the first form is free too
+    (task, *_) = env.review.next_tasks(env.tenant, env.carol, "key")
+    assert (task.document_id, task.field_name) == (second, IN_ORDER[1])
+
+
+def test_people_starting_together_get_different_work(env: Env) -> None:
+    for _ in range(4):
+        env.document()
+    people = [UserId.new() for _ in range(8)]
+    with ThreadPoolExecutor(8) as pool:
+        got = list(pool.map(lambda u: env.review.next_tasks(env.tenant, u, "key"), people))
+    ids = [t.task_id for tasks in got for t in tasks]
+    assert len(ids) == len(set(ids)) == 24
+    with tenant_scope(env.tenant), tenant_transaction(env.engine) as conn:
+        t = review_tasks
+        roles = conn.execute(
+            select(t.c.document_id, t.c.slot, func.count(t.c.holder.distinct()))
+            .where(t.c.id.in_(ids))
+            .group_by(t.c.document_id, t.c.slot)
+        ).all()
+    assert [r[2] for r in roles] == [1] * 8
 
 
 # ---------------------------------------------------------------- crops and flags

@@ -162,7 +162,7 @@ def test_skip_and_wrong_crop(api: Api) -> None:
     first, second, _ = api.next(api.env.alice)
     skipped = api.as_(api.env.alice).post(f"/api/v1/review/tasks/{first['id']}/skip")
     assert skipped.status_code == 204
-    assert first["id"] in {t["id"] for t in api.next(api.env.bob)}
+    assert first["id"] not in {t["id"] for t in api.next(api.env.alice)}
     flagged = api.as_(api.env.alice).post(f"/api/v1/review/tasks/{second['id']}/wrong-crop")
     assert flagged.status_code == 204
     assert api.env.state(document_id) == ("in_review", "exception", "wrong_crop")
