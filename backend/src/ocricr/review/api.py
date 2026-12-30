@@ -12,7 +12,13 @@ from ocricr.review.documents import (
     KeyingForm,
 )
 from ocricr.review.following import FollowedForm, Following, Stage
-from ocricr.review.proposals import ProposalReport, proposal_report, render_proposals
+from ocricr.review.proposals import (
+    ProposalReport,
+    ReadingAccuracy,
+    proposal_report,
+    reading_accuracy,
+    render_proposals,
+)
 from ocricr.review.records import ActionRecord, FinalField, ReviewRecord, review_record
 from ocricr.review.routing import RouteHandler, keys_needed
 from ocricr.review.service import (
@@ -67,6 +73,7 @@ __all__ = [
     "PageWork",
     "ProposalReport",
     "QueueCount",
+    "ReadingAccuracy",
     "RejectReason",
     "ReviewError",
     "ReviewException",
@@ -80,6 +87,7 @@ __all__ = [
     "TaskView",
     "keys_needed",
     "proposal_report",
+    "reading_accuracy",
     "render_proposals",
     "review_record",
 ]

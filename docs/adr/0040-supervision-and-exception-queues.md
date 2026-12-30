@@ -344,3 +344,12 @@ a reason (CLAUDE.md), so this page left silently.
   No page is left half-way unless its document is listed, and no job is dead.
 - **Frontend:** a new test covers the tab, the reason text and the overview row; 64 tests pass.
 - **The OpenAPI document and the generated types** are refreshed.
+
+## Addendum (2026-12-30): how well the computer read
+
+The Overview page has a table of the computer's readings in finished forms: read right, corrected by people, left
+for people, per field type and per critical field, for the last 24 hours or 7 days. It comes from
+`GET /supervision/reading` (`queue.manage`) and the right or wrong already stored with each final value (ADR 0030
+addendum). It holds counts only, never a value, and shows no percentages: a few forms can't support an accuracy
+claim. `ocricr-admin proposals` still gives the full report with intervals. With 14,000 finished forms in a week
+the counts took about 0.2 s in a cloud session (indicative only).

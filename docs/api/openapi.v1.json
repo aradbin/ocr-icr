@@ -687,6 +687,56 @@
         "title": "CountOut",
         "type": "object"
       },
+      "CriticalReadingOut": {
+        "properties": {
+          "fields": {
+            "title": "Fields",
+            "type": "integer"
+          },
+          "form_id": {
+            "title": "Form Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "label_bn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Bn"
+          },
+          "right": {
+            "title": "Right",
+            "type": "integer"
+          },
+          "unread": {
+            "title": "Unread",
+            "type": "integer"
+          },
+          "wrong": {
+            "title": "Wrong",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fields",
+          "right",
+          "wrong",
+          "unread",
+          "form_id",
+          "label",
+          "label_bn"
+        ],
+        "title": "CriticalReadingOut",
+        "type": "object"
+      },
       "DecisionIn": {
         "additionalProperties": false,
         "properties": {
@@ -2655,6 +2705,35 @@
         "title": "Problem",
         "type": "object"
       },
+      "ReadingReportOut": {
+        "properties": {
+          "critical": {
+            "items": {
+              "$ref": "#/components/schemas/CriticalReadingOut"
+            },
+            "title": "Critical",
+            "type": "array"
+          },
+          "documents": {
+            "title": "Documents",
+            "type": "integer"
+          },
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/TypeReadingOut"
+            },
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "documents",
+          "types",
+          "critical"
+        ],
+        "title": "ReadingReportOut",
+        "type": "object"
+      },
       "RejectReason": {
         "description": "Why a supervisor rejected a document (constant codes, shown translated).",
         "enum": [
@@ -3443,6 +3522,39 @@
           "lease_expires_at"
         ],
         "title": "TaskOut",
+        "type": "object"
+      },
+      "TypeReadingOut": {
+        "properties": {
+          "fields": {
+            "title": "Fields",
+            "type": "integer"
+          },
+          "right": {
+            "title": "Right",
+            "type": "integer"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          },
+          "unread": {
+            "title": "Unread",
+            "type": "integer"
+          },
+          "wrong": {
+            "title": "Wrong",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fields",
+          "right",
+          "wrong",
+          "unread",
+          "type"
+        ],
+        "title": "TypeReadingOut",
         "type": "object"
       },
       "UploadOut": {
@@ -15834,6 +15946,108 @@
           }
         },
         "summary": "Page Image",
+        "tags": [
+          "supervision"
+        ]
+      }
+    },
+    "/api/v1/supervision/reading": {
+      "get": {
+        "description": "How well the computer read the forms finished in the last days: counts, never a value.",
+        "operationId": "reading_api_v1_supervision_reading_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 7,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Missing permission"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Invalid request (field paths and error types only, never values)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Rate limited; see Retry-After"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Internal error; quote the request ID"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Query timeout or dependency unavailable"
+          }
+        },
+        "summary": "Reading",
         "tags": [
           "supervision"
         ]

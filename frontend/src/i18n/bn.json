@@ -458,5 +458,22 @@
   "review.form.leave": "ফর্ম থেকে বের হন",
   "review.form.state.open": "বাকি",
   "review.form.state.done": "সম্পন্ন",
-  "review.form.state.skipped": "এড়িয়ে গেছেন, অন্যজনের জন্য রাখা হয়েছে"
+  "review.form.state.skipped": "এড়িয়ে গেছেন, অন্যজনের জন্য রাখা হয়েছে",
+  "reading.title": "কম্পিউটার কেমন পড়েছে",
+  "reading.about": "সম্পন্ন ফর্মে কম্পিউটারের পড়া, মানুষের অনুমোদিত চূড়ান্ত মানের সঙ্গে তুলনা করে।",
+  "reading.days": "{days, plural, one {গত ২৪ ঘণ্টা} other {গত # দিন}}",
+  "reading.documents": "{count, plural, other {#টি সম্পন্ন ফর্ম}}",
+  "reading.none": "এই সময়ে কোনো ফর্ম সম্পন্ন হয়নি।",
+  "reading.kind": "মানের ধরন",
+  "reading.critical": "গুরুত্বপূর্ণ মান",
+  "reading.right": "ঠিক পড়েছে",
+  "reading.wrong": "মানুষ ঠিক করেছেন",
+  "reading.unread": "মানুষের জন্য রাখা",
+  "reading.type.char_boxes": "ঘরে লেখা অক্ষর ও সংখ্যা",
+  "reading.type.text_line": "লাইনে লেখা",
+  "reading.type.date": "তারিখ",
+  "reading.type.checkbox": "টিক চিহ্ন",
+  "reading.type.radio_group": "পছন্দ",
+  "reading.type.signature": "স্বাক্ষর",
+  "reading.type.photo": "ছবি"
 }

@@ -458,5 +458,22 @@
   "review.form.leave": "Leave form",
   "review.form.state.open": "To do",
   "review.form.state.done": "Done",
-  "review.form.state.skipped": "Skipped, left for someone else"
+  "review.form.state.skipped": "Skipped, left for someone else",
+  "reading.title": "How well the computer read",
+  "reading.about": "Its readings in finished forms, compared with the final values people approved.",
+  "reading.days": "{days, plural, one {Last 24 hours} other {Last # days}}",
+  "reading.documents": "{count, plural, one {# finished form} other {# finished forms}}",
+  "reading.none": "No forms were finished in this time.",
+  "reading.kind": "Kind of value",
+  "reading.critical": "Important value",
+  "reading.right": "Read right",
+  "reading.wrong": "Corrected by people",
+  "reading.unread": "Left for people",
+  "reading.type.char_boxes": "Letters and numbers in boxes",
+  "reading.type.text_line": "Text on a line",
+  "reading.type.date": "Dates",
+  "reading.type.checkbox": "Ticks",
+  "reading.type.radio_group": "Choices",
+  "reading.type.signature": "Signatures",
+  "reading.type.photo": "Photos"
 }

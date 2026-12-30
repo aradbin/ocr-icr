@@ -60,6 +60,7 @@ from ocricr.pipeline.api import (
     waiting_pages,
 )
 from ocricr.review.definitions import Definitions
+from ocricr.review.proposals import ReadingAccuracy, reading_accuracy
 from ocricr.review.service import ReviewError, ReviewService
 from ocricr.review.tables import review_documents, review_fields, review_tasks
 
@@ -144,6 +145,10 @@ class Supervision:
         self.pages = PageRegistry(clock)
 
     # ---------------------------------------------------------------- reading
+
+    def reading(self, tenant: TenantId, days: int) -> ReadingAccuracy:
+        since = self.clock.now() - timedelta(days=days)
+        return reading_accuracy(self.engine, tenant, self.definitions, since)
 
     def overview(self, tenant: TenantId) -> Overview:
         t, d = review_tasks, review_documents

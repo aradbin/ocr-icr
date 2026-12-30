@@ -25,6 +25,7 @@ import { messageId } from "../i18n/messages";
 import { Text } from "../i18n/Text";
 import { Code } from "./codes";
 import { codeOf, dataOf } from "./query";
+import { Reading } from "./Reading";
 
 type Queue = Schemas["ExceptionOut"]["queue"];
 type View = Schemas["OverviewOut"];
@@ -45,6 +46,7 @@ export function SupervisionPage() {
       </PageTitle>
       {can(session, "queue.manage") ? <Overview /> : null}
       {can(session, "exception.handle") ? <Queues counted={can(session, "queue.manage")} /> : null}
+      {can(session, "queue.manage") ? <Reading /> : null}
       {can(session, "queue.manage") ? <Leases /> : null}
     </PageBody>
   );

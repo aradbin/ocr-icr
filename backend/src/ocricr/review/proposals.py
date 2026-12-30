@@ -17,6 +17,7 @@ import math
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Final
 
 from sqlalchemy import Engine, func, select
@@ -74,6 +75,69 @@ class Accuracy:
     read: int
     """Of those, the fields with a usable reading."""
     right: int
+
+
+@dataclass(frozen=True, slots=True)
+class CriticalAccuracy:
+    form_id: str
+    label: str
+    label_bn: str | None
+    fields: int
+    read: int
+    right: int
+
+
+@dataclass(frozen=True, slots=True)
+class ReadingAccuracy:
+    documents: int
+    by_type: tuple[Accuracy, ...]
+    critical: tuple[CriticalAccuracy, ...]
+    """In form order; the versions of a form together."""
+
+
+def reading_accuracy(
+    engine: Engine, tenant: TenantId, definitions: Definitions, since: datetime
+) -> ReadingAccuracy:
+    """How the readings of the forms finished since then compare with their final values. Counts
+    only, for the Overview page."""
+    d, f = review_documents, review_fields
+    finished = (d.c.status == "done", d.c.updated_at >= since)
+    counted = (
+        select(d.c.form_id, d.c.form_version, f.c.field_name, f.c.proposal, func.count())
+        .join_from(d, f, d.c.document_id == f.c.document_id)
+        .where(*finished, f.c.state == "final")
+        .group_by(d.c.form_id, d.c.form_version, f.c.field_name, f.c.proposal)
+    )
+    with tenant_scope(tenant), tenant_transaction(engine) as conn:
+        documents = conn.execute(select(func.count()).select_from(d).where(*finished)).scalar_one()
+        counts = conn.execute(counted).all()
+    types: defaultdict[str, Counter[str | None]] = defaultdict(Counter)
+    critical: defaultdict[tuple[str, str], Counter[str | None]] = defaultdict(Counter)
+    latest: dict[tuple[str, str], tuple[int, FieldDef]] = {}
+    for form_id, version, name, outcome, n in sorted(counts, key=lambda r: (r[0], r[1])):
+        definition = definitions.definition(tenant, form_id, version)
+        if definition is None:  # published versions are never removed
+            continue
+        field = definition.field(name)
+        types[field.spec.type][outcome] += n
+        if field.criticality is Criticality.CRITICAL:
+            critical[(form_id, name)][outcome] += n
+            latest[(form_id, name)] = (definition.fields.index(field), field)
+    return ReadingAccuracy(
+        documents,
+        _accuracy(types.items()),
+        tuple(
+            CriticalAccuracy(
+                key[0],
+                latest[key][1].label.en,
+                latest[key][1].label.bn,
+                critical[key].total(),
+                critical[key]["right"] + critical[key]["wrong"],
+                critical[key]["right"],
+            )
+            for key in sorted(critical, key=lambda k: (k[0], latest[k][0]))
+        ),
+    )
 
 
 @dataclass(frozen=True, slots=True)

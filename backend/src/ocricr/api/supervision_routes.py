@@ -1,6 +1,8 @@
 """Supervision API: queues, exceptions, decisions, reassignment (Phase 1 plan §5.14; ADR 0040).
 
 - ``GET /supervision/overview`` (``queue.manage``): counts and oldest per queue and state.
+- ``GET /supervision/reading?days=1..7`` (``queue.manage``): how the computer's readings compare
+  with the final values, per field type and critical field. Counts only.
 - ``GET /supervision/exceptions?queue=review|documents|classification|uploads``
   (``exception.handle``): what waits for a person, with its reason; oldest first (uploads: newest
   first, last 30 days). Cursor pagination.
@@ -162,6 +164,60 @@ def overview(
         classification=count(view.classification),
         refused_uploads=count(view.refused_uploads),
         refused_pages=count(view.refused_pages),
+    )
+
+
+class ReadingOut(BaseModel):
+    fields: int
+    """Final values."""
+    right: int
+    """Read by the computer, equal to the final value."""
+    wrong: int
+    unread: int
+    """The computer read nothing: people entered the value."""
+
+
+class TypeReadingOut(ReadingOut):
+    type: str
+
+
+class CriticalReadingOut(ReadingOut):
+    form_id: str
+    label: str
+    label_bn: str | None
+
+
+class ReadingReportOut(BaseModel):
+    documents: int
+    """Forms finished in the window."""
+    types: list[TypeReadingOut]
+    critical: list[CriticalReadingOut]
+
+
+@router.get("/reading")
+def reading(
+    request: Request,
+    principal: Annotated[Principal, requires(Permission.QUEUE_MANAGE)],
+    days: Annotated[int, Query(ge=1, le=7)] = 1,
+) -> ReadingReportOut:
+    """How well the computer read the forms finished in the last days: counts, never a value."""
+    view = _service(request).reading(principal.tenant, days)
+
+    def counts(a: Any) -> dict[str, int]:
+        return {
+            "fields": a.fields,
+            "right": a.right,
+            "wrong": a.read - a.right,
+            "unread": a.fields - a.read,
+        }
+
+    return ReadingReportOut(
+        documents=view.documents,
+        types=[TypeReadingOut(type=a.group, **counts(a)) for a in view.by_type],
+        critical=[
+            CriticalReadingOut(form_id=a.form_id, label=a.label, label_bn=a.label_bn, **counts(a))
+            for a in view.critical
+        ],
     )
 
 
