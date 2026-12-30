@@ -33,6 +33,22 @@ function show(replies: Replies, path: string, who = SUPERVISOR) {
   return { ...api, router };
 }
 
+const READING: Schemas["ReadingReportOut"] = {
+  documents: 2,
+  types: [{ type: "date", fields: 8, right: 5, wrong: 2, unread: 1 }],
+  critical: [
+    {
+      form_id: "demo_bank.aof_individual",
+      label: "NID number",
+      label_bn: null,
+      fields: 2,
+      right: 1,
+      wrong: 1,
+      unread: 0,
+    },
+  ],
+};
+
 const OVERVIEW = {
   tasks: [
     { queue: "key", state: "open", count: 12, oldest: SINCE },
@@ -66,6 +82,7 @@ function lease() {
 function overviewReplies(over: Replies = {}): Replies {
   return {
     "GET /api/v1/supervision/overview": { status: 200, body: OVERVIEW },
+    "GET /api/v1/supervision/reading": { status: 200, body: READING },
     "GET /api/v1/supervision/exceptions": {
       status: 200,
       body: { items: [exception(DOC, "required_field_illegible")], next_cursor: null },
@@ -281,6 +298,27 @@ function documentReplies(over: Replies = {}): Replies {
     ...over,
   };
 }
+
+describe("how well the computer read", () => {
+  const cells = (name: string) =>
+    within(screen.getByRole("cell", { name }).closest("tr") as HTMLElement)
+      .getAllByRole("cell")
+      .slice(1)
+      .map((c) => c.textContent);
+
+  test("counts per kind of value and per important value, for a day or a week", async () => {
+    const api = show(overviewReplies(), "/supervision");
+    expect(await screen.findByText("2 finished forms")).toBeTruthy();
+    expect(cells("Dates")).toEqual(["5", "2", "1"]);
+    expect(cells("NID number")).toEqual(["1", "1", "0"]);
+    await userEvent.click(screen.getByRole("tab", { name: "Last 7 days" }));
+    await waitFor(() =>
+      expect(api.calls.filter((c) => c.path.endsWith("/reading")).map((c) => c.query.days)).toEqual(
+        ["1", "7"],
+      ),
+    );
+  });
+});
 
 describe("document mode", () => {
   test("values are masked by class; one is revealed on request and hidden again", async () => {

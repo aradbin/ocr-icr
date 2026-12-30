@@ -25,7 +25,7 @@ from ocricr.validation.api import Mark
 
 from ..api.test_authorization import CROSS_TENANT_CASES
 from ..conftest import PgDatabase
-from .test_review import FORM, good
+from .test_review import FORM, READINGS, good
 from .test_review_api import Api
 
 MODULE = "db/test_supervision.py"
@@ -82,6 +82,34 @@ def test_overview_counts_queues(api: Api) -> None:
     assert (
         api.as_(api.env.alice, Role.OPERATOR).get("/api/v1/supervision/overview").status_code == 403
     )
+
+
+def test_how_well_the_computer_read(api: Api) -> None:
+    def read(days: int = 1) -> Any:
+        url = "/api/v1/supervision/reading"
+        return api.as_(UserId.new(), BOSS).get(url, params={"days": days}).json()
+
+    api.env.document(READINGS)
+    assert read() == {"documents": 0, "types": [], "critical": []}  # finished forms only
+    api.env.proposals(api.env.alice)
+    api.env.proposals(api.env.bob)
+    view = read()
+    assert view["documents"] == 1
+    types = {t["type"]: t for t in view["types"]}
+    assert sum(t["fields"] for t in view["types"]) == len(FORM.fields)
+    assert (types["date"]["right"], types["date"]["wrong"], types["date"]["unread"]) == (0, 1, 3)
+    critical = {c["label"]: c for c in view["critical"]}
+    assert list(critical) == [f.label.en for f in FORM.fields if f.criticality.value == "critical"]
+    assert critical[FORM.field("nid_number").label.en]["right"] == 1
+    assert "1990" not in str(view)  # no values
+
+    api.env.clock.advance(timedelta(days=2))
+    assert (read()["documents"], read(7)["documents"]) == (0, 1)
+    url = "/api/v1/supervision/reading"
+    assert api.as_(UserId.new(), BOSS).get(url, params={"days": 8}).status_code == 422
+    assert api.as_(api.env.alice, Role.OPERATOR).get(url).status_code == 403
+    api.people.who = (TenantId.new(), UserId.new(), BOSS, 1)
+    assert api.client.get(url).json()["documents"] == 0
 
 
 def test_review_exceptions_are_listed_with_their_reason(api: Api) -> None:

@@ -256,7 +256,7 @@ Vite's CSS minifier, a build tool used unmodified (ADR 0013).
 
 - **Catalogue:** `src/i18n/bn.json`. A message missing from it fails the type check. Tests check that
   each translation shows the same values and covers the same `select` cases as English, and is in
-  Bangla. The project owner checked the wording on 2026-12-29; texts added later need their own check.
+  Bangla. The project owner checked the wording on 2026-12-29; texts added later need their own check (those up to PR 138: 2026-12-30).
 - **Switch:** a menu in the top bar and on the signed-out pages, each language named in itself. English is the
   default. The choice is kept in `localStorage` (`ocricr.locale`), because signing in leaves the page;
   it is a language code, never content.

@@ -1267,6 +1267,17 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/supervision/reading": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get: operations["reading_api_v1_supervision_reading_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/supervision/tasks": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     get: operations["leased_tasks_api_v1_supervision_tasks_get"];
@@ -1422,6 +1433,15 @@ export interface components {
       oldest: string | null;
       queue: string;
       state: string | null;
+    };
+    CriticalReadingOut: {
+      fields: number;
+      form_id: string;
+      label: string;
+      label_bn: string | null;
+      right: number;
+      unread: number;
+      wrong: number;
     };
     DecisionIn: {
       decision: components["schemas"]["ocricr__review__supervision__Decision"];
@@ -1708,6 +1728,11 @@ export interface components {
       title: string;
       type: string;
     };
+    ReadingReportOut: {
+      critical: components["schemas"]["CriticalReadingOut"][];
+      documents: number;
+      types: components["schemas"]["TypeReadingOut"][];
+    };
     /** Why a supervisor rejected a document (constant codes, shown translated). */
     RejectReason: "unreadable" | "incomplete" | "wrong_form" | "duplicate" | "other";
     RetryOut: {
@@ -1834,6 +1859,13 @@ export interface components {
       id: string;
       kind: "key" | "adjudicate";
       lease_expires_at: string;
+    };
+    TypeReadingOut: {
+      fields: number;
+      right: number;
+      type: string;
+      unread: number;
+      wrong: number;
     };
     UploadOut: {
       id: string;
@@ -6664,6 +6696,67 @@ export interface operations {
         headers: { [name: string]: unknown };
         content: {
           "application/json": components["schemas"]["ChangeRequestOut"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  reading_api_v1_supervision_reading_get: {
+    parameters: {
+      query?: {
+        days?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["ReadingReportOut"];
         };
       };
       401: {
