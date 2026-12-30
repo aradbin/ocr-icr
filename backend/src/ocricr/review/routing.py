@@ -7,6 +7,7 @@
   auto-accepted);
 - one blind key task, or two for ``verification: double_review`` (approved 2026-11-24) and for
   fields picked for QA sampling (``qa_sample_rate`` of the others, a fresh random draw each).
+  With ``one_person`` (ADR 0050) always one.
 
 The job is idempotent: a document no longer ``extracted`` is left alone.
 """
@@ -61,9 +62,12 @@ class RouteHandler(DocumentFailureRouting):
         clock: Clock,
         definitions: Definitions,
         draw: Callable[[], float] = _random,
+        *,
+        one_person: bool = False,
     ) -> None:
         self.engine, self.lifecycle, self.clock = engine, lifecycle, clock
         self.definitions, self.draw = definitions, draw
+        self.one_person = one_person
 
     def run(self, ctx: JobContext) -> None:
         document_id = ctx.payload.get("document_id")
@@ -83,7 +87,7 @@ class RouteHandler(DocumentFailureRouting):
         now = self.clock.now()
         fields, tasks, sampled = [], [], 0
         for field in definition.fields:
-            keys, qa = keys_needed(field, definition, self.draw)
+            keys, qa = (1, False) if self.one_person else keys_needed(field, definition, self.draw)
             sampled += qa
             fields.append(
                 {

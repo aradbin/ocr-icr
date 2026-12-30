@@ -18,8 +18,9 @@ out. All of it runs on the bank's own server.
 
 1. Install the demo with `--no-samples`, so that the form you upload is the only one in the queue. If it is already
    installed with samples, wipe it and install again.
-2. Open four private windows or browser profiles: `operator1`, `operator2`, `senior1`, `supervisor1`. Accept the
-   certificate warnings in each. Set the browser zoom so that the back row can read it.
+2. Run `sudo ./demo.sh people two`, so that a second person checks the important fields (as installed, one account
+   does everything). Then open four private windows or browser profiles: `operator1`, `operator2`, `senior1`,
+   `supervisor1`. Accept the certificate warnings in each. Set the browser zoom so that the back row can read it.
 3. Rehearse the whole script with `live-1.tif` and time it. **Write down what the computer misreads in it:** you
    will point at those fields, and they can differ between builds of the demo.
 4. Run `sudo ./demo.sh reset`, then prepare two things:

@@ -138,6 +138,15 @@ class PipelineSettings(BaseModel):
     (ADR 0035 addendum), so they are refused unless an installation asks for them."""
 
 
+class ReviewSettings(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    one_person: bool = False
+    """One person takes a form from upload to export (ADR 0050): every value is checked once, with
+    no blind second key or QA sample, and a skipped value comes back to whoever skipped it. For
+    the demo only; refused in production."""
+
+
 class MlSettings(BaseModel):
     """Reading models (ADR 0045). All unset: no text is read by machine and people key every field.
     Once set, a model that fails any check stops the worker from starting."""
@@ -309,6 +318,7 @@ class Settings(BaseSettings):
     worker: WorkerSettings = WorkerSettings()
     ingestion: IngestionSettings = IngestionSettings()
     pipeline: PipelineSettings = PipelineSettings()
+    review: ReviewSettings = ReviewSettings()
     ml: MlSettings = MlSettings()
     export: ExportSettings = ExportSettings()
     api: ApiSettings = ApiSettings()
@@ -332,6 +342,12 @@ class Settings(BaseSettings):
     def _production_scans_uploads(self) -> Self:
         if self.environment is Environment.PROD and self.ingestion.malware_scanner == "off":
             raise ValueError("ingestion.malware_scanner 'off' is refused in production (ADR 0041)")
+        return self
+
+    @model_validator(mode="after")
+    def _production_two_people(self) -> Self:
+        if self.environment is Environment.PROD and self.review.one_person:
+            raise ValueError("review.one_person is refused in production (ADR 0050)")
         return self
 
     @model_validator(mode="after")

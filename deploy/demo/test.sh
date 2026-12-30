@@ -74,19 +74,21 @@ if [[ "${mode}" == --browser ]]; then
   # filesystem but inside its network, where this address is all there is.
   docker exec "${machine}" sh -c "ip link add lan0 type bridge && ip addr add ${address}/24 dev lan0 && ip link set lan0 up"
   on ./demo.sh install --host "${address}" --no-samples || fail "install"
+  on ./demo.sh people two >/dev/null || fail "a second person"
   app_answers "${address}" || fail "the app does not answer on ${address}"
   (cd "${root}" && uv run --frozen python deploy/compose/dev/e2e_batch.py "${work}/batch")
   on cat compose/secrets/dev_password > "${work}/password"
   pid="$(docker inspect --format '{{.State.Pid}}' "${machine}")"
-  (
+  browser() (  # [NAME=VALUE...]
     export PATH="${root}/.tools/node/bin:${PATH}"
     cd "${root}/frontend"
     pnpm install --frozen-lockfile --silent
     as_root nsenter -t "${pid}" -n env -u HTTPS_PROXY -u https_proxy PATH="${PATH}" HOME="${HOME}" \
       OCRICR_E2E_DEMO=1 OCRICR_E2E_APP="https://${address}:8443" OCRICR_E2E_BATCH="${work}/batch" \
-      OCRICR_E2E_PASSWORD_FILE="${work}/password" OCRICR_E2E_CHROMIUM="${OCRICR_E2E_CHROMIUM:-}" \
+      OCRICR_E2E_PASSWORD_FILE="${work}/password" OCRICR_E2E_CHROMIUM="${OCRICR_E2E_CHROMIUM:-}" "$@" \
       pnpm exec playwright test
-  ) || fail "the browser test"
+  )
+  browser || fail "the browser test"
   # The result comes out: one JSON and one CSV file, with the value two people disagreed on.
   exported() { on ./demo.sh results /tmp/results && [[ "$(on find /tmp/results -type f | wc -l)" == 2 ]]; }
   wait_for 120 "the finished form's files" exported
@@ -95,6 +97,9 @@ if [[ "${mode}" == --browser ]]; then
   for kind in json csv; do
     on sh -c "grep -rqF '${nid}' /tmp/results/${kind}" || fail "the ${kind} file lacks the adjudicated value"
   done
+  # The way the demo is installed: one account does it all.
+  on ./demo.sh people one >/dev/null || fail "back to one person"
+  browser OCRICR_E2E_ONE_PERSON=1 || fail "the browser test with one account"
   echo "demo kit browser test passed: offline install by IP address, upload to exported files"
   exit 0
 fi

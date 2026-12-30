@@ -116,3 +116,15 @@ def test_unsafe_model_settings_are_refused(
     monkeypatch.setenv(name, value)
     with pytest.raises(ValidationError):
         load_settings()
+
+
+def test_one_person_is_off_by_default_and_refused_in_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert load_settings().review.one_person is False
+    monkeypatch.setenv("OCRICR_REVIEW__ONE_PERSON", "true")
+    monkeypatch.setenv("OCRICR_ENVIRONMENT", "dev")
+    assert load_settings().review.one_person is True
+    monkeypatch.setenv("OCRICR_ENVIRONMENT", "prod")
+    with pytest.raises(ValidationError, match="one_person"):
+        load_settings()

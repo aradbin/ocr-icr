@@ -90,6 +90,8 @@ class ApiConfig:
     clock: Clock = field(default_factory=SystemClock)
     reauth_window: timedelta = timedelta(minutes=5)
     """Approving changes and other sensitive actions need a sign-in this recent (ADR 0026)."""
+    one_person: bool = False
+    """``review.one_person`` (ADR 0050): the demo only."""
     webhook_hosts: tuple[str, ...] = ()
     """``export.webhook_allowed_hosts``: the only hosts webhook destinations may name."""
 
@@ -164,6 +166,7 @@ def create_app(config: ApiConfig, routers: Sequence[APIRouter] = ()) -> FastAPI:
             definitions,
             config.audit,
             lifecycle,
+            one_person=config.one_person,
         )
         app.state.review = review
         results = Results(lifecycle, PageRegistry(config.clock), config.cipher, definitions)

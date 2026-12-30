@@ -79,7 +79,12 @@ the folder as a trusted authority, or accept the warning once for port 8443 and 
 
 ## Show it
 
-Everyone has the same password. Use a separate browser profile or private window for each person.
+Sign in as `demo1`. This one account uploads forms, checks them, handles stopped ones and downloads the results.
+Every value is checked once.
+
+**To show the check by a second person**, which is how a bank would work, run `sudo ./demo.sh people two`. It
+counts for forms uploaded from then on; `people one` goes back. Everyone has the same password. Use a separate
+browser profile or private window for each person.
 
 | Step | Sign in as |
 |---|---|
@@ -99,6 +104,7 @@ Six sample forms are already waiting after an install. `samples/blank-form.pdf` 
 | Command | What it does |
 |---|---|
 | `sudo ./demo.sh stop`, `start` | Stops and starts; keeps all data. After a server restart it comes back by itself. |
+| `sudo ./demo.sh people one`, `two` | Who checks a form: one account does everything (as installed), or the important fields need a second person. Keeps all data. |
 | `sudo ./demo.sh add-form FILE` | Adds another form, so that its scans are recognised. Keeps all data. Its CSV results go to a folder of their own. |
 | `sudo ./demo.sh reset` | Deletes every form and result, also added forms, and loads the samples again. The password and certificate stay. |
 | `sudo ./demo.sh wipe` | Deletes the demo, its data, its keys and its images. This folder and Docker stay. |

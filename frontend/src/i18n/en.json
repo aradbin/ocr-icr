@@ -458,7 +458,7 @@
   "review.form.leave": "Leave form",
   "review.form.state.open": "To do",
   "review.form.state.done": "Done",
-  "review.form.state.skipped": "Skipped, left for someone else",
+  "review.form.state.skipped": "Skipped for now",
   "reading.title": "How well the computer read",
   "reading.about": "Its readings in finished forms, compared with the final values people approved.",
   "reading.days": "{days, plural, one {Last 24 hours} other {Last # days}}",

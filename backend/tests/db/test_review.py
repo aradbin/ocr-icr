@@ -33,10 +33,12 @@ from ocricr.pipeline.api import REVIEW_JOB, DocumentLifecycle
 from ocricr.pipeline.tables import pipeline_card_values, pipeline_field_crops
 from ocricr.review.api import (
     AGREEMENT,
+    Decision,
     ReviewError,
     ReviewService,
     RouteHandler,
     Submission,
+    Supervision,
     proposal_report,
     render_proposals,
 )
@@ -90,7 +92,9 @@ class Fixed:
 
 
 class Env:
-    def __init__(self, engine: Engine, root: Path, draw: Callable[[], float]) -> None:
+    def __init__(
+        self, engine: Engine, root: Path, draw: Callable[[], float], *, one_person: bool = False
+    ) -> None:
         self.clock = FakeClock(datetime(2026, 11, 28, 9, 0, tzinfo=UTC))
         self.engine = engine
         self.tenant = TenantId.new()
@@ -99,9 +103,18 @@ class Env:
         self.store = EncryptedObjectStore(FilesystemObjectStore(root), keys)
         self.lifecycle = DocumentLifecycle(PostgresJobQueue(engine, self.clock), self.clock)
         self.audit = AuditLog(self.clock)
-        self.router = RouteHandler(engine, self.lifecycle, self.clock, Fixed(FORM), draw)
+        self.router = RouteHandler(
+            engine, self.lifecycle, self.clock, Fixed(FORM), draw, one_person=one_person
+        )
         self.review = ReviewService(
-            engine, self.store, self.cipher, self.clock, Fixed(FORM), self.audit, self.lifecycle
+            engine,
+            self.store,
+            self.cipher,
+            self.clock,
+            Fixed(FORM),
+            self.audit,
+            self.lifecycle,
+            one_person=one_person,
         )
         self.alice, self.bob, self.carol = UserId.new(), UserId.new(), UserId.new()
 
@@ -494,6 +507,83 @@ def test_skipped_tasks_go_to_someone_else(env: Env) -> None:
     }
     env.key_all(env.alice)  # the rest of the form: until then nobody else keys beside her
     assert task.field_name in {f for f, *_ in taken(env, env.bob)}
+
+
+# ---------------------------------------------------------------- one person (ADR 0050)
+
+
+@pytest.fixture
+def alone(app_engine: Engine, tmp_path: Path) -> Env:
+    return Env(app_engine, tmp_path, lambda: 0.0, one_person=True)  # would sample every field
+
+
+def test_one_person_finishes_a_form_alone(alone: Env) -> None:
+    document_id = alone.document()
+    assert alone.key_all(alone.alice) == len(FORM.fields)
+    assert alone.state(document_id)[:2] == ("verified", "done")
+    fields = alone.fields(document_id).values()
+    assert {f.produced_by for f in fields} == {str(alone.alice)}
+    assert not any(f.qa_sample for f in fields)
+
+
+def test_what_one_person_skipped_comes_back_last(alone: Env) -> None:
+    first, second = two_forms(alone)
+    skipped = alone.review.next_tasks(alone.tenant, alone.alice, "key")[0]
+    alone.review.skip(alone.tenant, alone.alice, skipped.task_id)
+    for _ in FORM.fields[1:]:
+        task = alone.review.next_tasks(alone.tenant, alone.alice, "key")[0]
+        assert (task.document_id, task.field_name != skipped.field_name) == (first, True)
+        value = Submission(value=good(FORM.field(task.field_name)))
+        alone.review.submit(alone.tenant, alone.alice, task.task_id, value)
+    # Skipped again, it doesn't hold up the next form.
+    (again,) = alone.review.next_tasks(alone.tenant, alone.alice, "key")
+    assert again.task_id == skipped.task_id
+    alone.review.skip(alone.tenant, alone.alice, again.task_id)
+    assert alone.review.next_tasks(alone.tenant, alone.alice, "key")[0].document_id == second
+    order = taken(alone, alone.alice)
+    assert order[-1] == (skipped.field_name, first)
+    for document_id in (first, second):
+        assert alone.state(document_id)[0] == "verified"
+
+
+def test_a_form_sent_back_returns_to_the_same_person(alone: Env) -> None:
+    """A supervisor's re-key excludes whoever keyed the value: here there is nobody else."""
+    document_id = alone.document()
+    required = next(f.name for f in FORM.fields if f.required)
+    alone.key_all(
+        alone.alice,
+        lambda f: (
+            Submission(mark=Mark.ILLEGIBLE) if f.name == required else Submission(value=good(f))
+        ),
+    )
+    assert alone.state(document_id)[1] == "exception"
+    supervision = Supervision(
+        alone.engine,
+        alone.clock,
+        alone.audit,
+        alone.lifecycle,
+        alone.review,
+        Fixed(FORM),
+        alone.store,
+        PostgresJobQueue(alone.engine, alone.clock),
+    )
+    supervision.decide(alone.tenant, alone.alice, document_id, Decision.REKEY)
+    assert taken(alone, alone.alice) == [(required, document_id)]
+    assert alone.state(document_id)[0] == "verified"
+
+
+def test_two_blind_keys_never_come_from_one_person(app_engine: Engine, tmp_path: Path) -> None:
+    """A form routed for two people keeps its second check when the setting is turned on."""
+    env = Env(app_engine, tmp_path, lambda: 1.0)
+    document_id = env.document()
+    env.review.one_person = True
+    env.key_all(env.alice)
+    assert env.state(document_id)[0] == "in_review"
+    env.key_all(env.bob)
+    assert env.state(document_id)[0] == "verified"
+
+
+# ---------------------------------------------------------------- one task at a time
 
 
 def taken(env: Env, user: UserId) -> list[tuple[str, DocumentId]]:

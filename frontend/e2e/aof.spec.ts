@@ -9,6 +9,8 @@
  *
  * With OCRICR_E2E_DEMO=1 it runs against the installed demo kit (deploy/demo/test.sh), which has
  * its file drops already and no webhook receiver: that script checks the exported files itself.
+ * OCRICR_E2E_ONE_PERSON=1 runs the demo's own way of working instead: one account does it all
+ * (ADR 0050).
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -18,6 +20,7 @@ import { type Browser, expect, type Page, test } from "@playwright/test";
 const APP = process.env.OCRICR_E2E_APP ?? "https://localhost:8443";
 const OBSERVER = process.env.OCRICR_E2E_OBSERVER ?? "https://localhost:8446";
 const DEMO = process.env.OCRICR_E2E_DEMO === "1";
+const ONE_PERSON = process.env.OCRICR_E2E_ONE_PERSON === "1";
 const BATCH = required("OCRICR_E2E_BATCH");
 const PASSWORD = readFileSync(required("OCRICR_E2E_PASSWORD_FILE"), "utf8").trim();
 const FORM_ID = "demo_bank.aof_individual";
@@ -253,6 +256,7 @@ async function checkExports(page: Page, secret: string): Promise<void> {
 }
 
 test("a synthetic AOF from upload to signed exports", async ({ browser }) => {
+  test.skip(ONE_PERSON, "checked by two people and a third");
   const webhookSecret = DEMO ? "" : await configureExports(browser);
 
   // Upload: the AOF (duplex, stamped), a bitonal scan and a corrupt file.
@@ -312,4 +316,27 @@ test("a synthetic AOF from upload to signed exports", async ({ browser }) => {
   }
   await supervisor.getByRole("tab", { name: "Refused uploads" }).click();
   await expect(supervisor.getByText("The file could not be read", { exact: false })).toBeVisible();
+});
+
+test("one account takes a form from upload to download", async ({ browser }) => {
+  test.skip(!ONE_PERSON, "the demo with one account only");
+  const page = await signIn(browser, "demo1");
+  await page.goto(`${APP}/upload`);
+  await page.locator('input[type="file"]').setInputFiles(join(BATCH, "aof.tif"));
+  await expect(page.getByText("2 pages read")).toBeVisible({ timeout: 180_000 });
+  await page.getByRole("button", { name: "Submit the batch (1 file)" }).click();
+  await expect(page.getByRole("button", { name: "Upload more files" })).toBeVisible();
+
+  // Every value once, the doubly checked ones too.
+  const done = await keyAll(page, "review");
+  expect([...done].sort()).toEqual(Object.keys(KEYING).sort());
+
+  // The finished form, and its file.
+  await page.goto(`${APP}/forms`);
+  await page.locator('a[href^="/supervision/documents/"]').first().click();
+  await page.getByRole("button", { name: "Download" }).click();
+  const file = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "For Excel (CSV)" }).click();
+  const csv = readFileSync(await (await file).path(), "utf8");
+  expect(csv).toContain(KEYING[MISTYPED]?.text ?? "missing");
 });
