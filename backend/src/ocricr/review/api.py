@@ -4,7 +4,13 @@ Other feature modules may import from this file only (ADR 0002).
 """
 
 from ocricr.review.definitions import CatalogDefinitions, Definitions
-from ocricr.review.documents import DocumentDetail, DocumentViews, FieldView, KeyingForm
+from ocricr.review.documents import (
+    DocumentDetail,
+    DocumentViews,
+    FieldView,
+    HistoryEvent,
+    KeyingForm,
+)
 from ocricr.review.following import FollowedForm, Following, Stage
 from ocricr.review.proposals import ProposalReport, proposal_report, render_proposals
 from ocricr.review.records import ActionRecord, FinalField, ReviewRecord, review_record
@@ -52,6 +58,7 @@ __all__ = [
     "FollowedForm",
     "Following",
     "FormPages",
+    "HistoryEvent",
     "Keyed",
     "KeyingForm",
     "LeasedTask",

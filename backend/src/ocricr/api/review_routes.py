@@ -16,7 +16,7 @@ the client shows them and submits again with ``confirmed_warnings``.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Path, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -424,6 +424,10 @@ class DocumentFieldOut(BaseModel):
     masked: bool
     mark: str | None
     produced_by: str | None
+    decided: Literal["one", "agreed", "settled"] | None
+    """How the final value came to be: one person, two who agreed, or a senior who settled it."""
+    reading: Literal["right", "wrong"] | None
+    """Whether the computer had read the final value right; null if it read none."""
     warnings: list[str]
     round: int
 
@@ -477,6 +481,8 @@ def document_out(detail: DocumentDetail) -> DocumentOut:
                 masked=f.masked,
                 mark=f.mark,
                 produced_by=f.produced_by,
+                decided=cast(Any, f.decided),
+                reading=cast(Any, f.reading),
                 warnings=list(f.warnings),
                 round=f.round,
             )

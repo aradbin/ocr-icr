@@ -1135,6 +1135,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/supervision/documents/{document_id}/download": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get?: never;
+    put?: never;
+    post: operations["download_api_v1_supervision_documents__document_id__download_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/supervision/documents/{document_id}/history": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get: operations["history_api_v1_supervision_documents__document_id__history_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/supervision/documents/{document_id}/pages": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     get: operations["document_pages_api_v1_supervision_documents__document_id__pages_get"];
@@ -1480,6 +1502,7 @@ export interface components {
       url?: string | null;
     };
     DocumentFieldOut: {
+      decided: "one" | "agreed" | "settled" | null;
       label: string;
       label_bn: string | null;
       mark: string | null;
@@ -1488,6 +1511,7 @@ export interface components {
       page: number;
       pii: string;
       produced_by: string | null;
+      reading: "right" | "wrong" | null;
       region: number[];
       required: boolean;
       round: number;
@@ -1507,6 +1531,9 @@ export interface components {
       review_status: string | null;
       state: string;
       warnings: string[];
+    };
+    DownloadIn: {
+      format: "csv" | "json";
     };
     ExceptionOut: {
       id: string;
@@ -1577,6 +1604,12 @@ export interface components {
     };
     Health: {
       status: "ok";
+    };
+    HistoryOut: {
+      at: string;
+      kind: "received" | "read" | "first_check" | "second_check" | "settled" | "finished" | "exported" | "stopped" | "resumed" | "rejected" | "downloaded";
+      reason: string | null;
+      user_id: string | null;
     };
     InputKind: "text" | "date" | "choice" | "flag";
     KeyedOut: {
@@ -3408,6 +3441,72 @@ export interface operations {
       };
     };
   };
+  download_api_v1_supervision_documents__document_id__download_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DownloadIn"];
+      };
+    };
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": unknown;
+          "text/csv": unknown;
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
   end_my_other_sessions_api_v1_auth_sessions_revoke_others_post: {
     parameters: {
       query?: never;
@@ -4394,6 +4493,67 @@ export interface operations {
         headers: { [name: string]: unknown };
         content: {
           "application/json": components["schemas"]["Health"];
+        };
+      };
+    };
+  };
+  history_api_v1_supervision_documents__document_id__history_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["HistoryOut"][];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
         };
       };
     };

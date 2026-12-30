@@ -8,22 +8,28 @@
   ``reject`` (with a reason code).
 - ``GET /supervision/tasks`` and ``POST /supervision/tasks/{id}/release`` (``queue.manage``):
   live leases, and taking one back; ``POST /supervision/documents/{id}/priority``.
+- ``GET /supervision/documents/{id}``, ``/history`` and ``POST .../reveal``, ``.../download``
+  (``document.view``): the document's values, what happened to it, and one finished form as a file
+  (ADR 0049).
 """
 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from ocricr.api.auth import require_recent_auth
+from ocricr.api.db import transaction
 from ocricr.api.pagination import Page, PageParams, page_params
 from ocricr.api.problems import ApiError
 from ocricr.api.review_routes import DocumentOut, document_out
 from ocricr.api.security import Principal, requires
 from ocricr.core.ids import DocumentId, EntityId, PageId, TaskId, UploadId, UserId
 from ocricr.core.permissions import Permission
+from ocricr.export.api import DownloadError, DownloadFormat, Downloads, downloads
 from ocricr.pipeline.api import Classification, PageKind
 from ocricr.review.api import (
     Decision,
@@ -505,6 +511,97 @@ def document(
     except ReviewError as exc:
         raise _error(exc) from None
     return document_out(detail)
+
+
+class HistoryOut(BaseModel):
+    kind: Literal[
+        "received",
+        "read",
+        "first_check",
+        "second_check",
+        "settled",
+        "finished",
+        "exported",
+        "stopped",
+        "resumed",
+        "rejected",
+        "downloaded",
+    ]
+    at: datetime
+    reason: str | None
+    """Why it stopped or was rejected; the format of a download."""
+    user_id: str | None
+    """Who downloaded it; null for every other event."""
+
+
+@router.get("/documents/{document_id}/history")
+def history(
+    request: Request,
+    document_id: str,
+    principal: Annotated[Principal, requires(Permission.DOCUMENT_VIEW)],
+) -> list[HistoryOut]:
+    """What happened to a document, oldest first, with every download. No values."""
+    views: DocumentViews | None = request.app.state.documents
+    if views is None:
+        raise ApiError(503, "not_ready")
+    doc = _id(DocumentId, document_id)
+    with transaction(request) as conn:
+        try:
+            events = [
+                HistoryOut(kind=cast(Any, e.kind), at=e.at, reason=e.reason, user_id=None)
+                for e in views.history(conn, doc)
+            ]
+        except ReviewError as exc:
+            raise _error(exc) from None
+        events += [
+            HistoryOut(kind="downloaded", at=d.at, reason=d.format, user_id=str(d.user_id))
+            for d in downloads(conn, doc)
+        ]
+    return sorted(events, key=lambda e: e.at)
+
+
+class DownloadIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    format: DownloadFormat
+
+
+@router.post(
+    "/documents/{document_id}/download",
+    response_class=Response,
+    responses={
+        200: {
+            "description": "The finished form's values as a file: a CSV for spreadsheets, or the "
+            "canonical document result (JSON).",
+            "content": {"text/csv": {}, "application/json": {}},
+        }
+    },
+)
+def download(
+    request: Request,
+    document_id: str,
+    body: DownloadIn,
+    principal: Annotated[Principal, requires(Permission.DOCUMENT_VIEW)],
+) -> Response:
+    """One finished form with all its values, after a recent sign-in. Who took it and when is
+    recorded before the file is sent (ADR 0049)."""
+    service: Downloads | None = request.app.state.downloads
+    if service is None:
+        raise ApiError(503, "not_ready")
+    state = request.app.state
+    require_recent_auth(principal, state.clock.now(), state.reauth_window)
+    try:
+        payload, number = service.download(
+            principal.tenant, _user(principal), _id(DocumentId, document_id), body.format
+        )
+    except DownloadError as exc:
+        raise ApiError(exc.status, exc.code) from None
+    return Response(
+        payload.body,
+        media_type=payload.content_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="form-{number}.{payload.extension}"'
+        },
+    )
 
 
 @router.post("/documents/{document_id}/reveal")

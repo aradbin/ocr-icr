@@ -95,6 +95,9 @@ class AuditType(StrEnum):
     """A document left for a destination; the receipt holds the payload's SHA-256 (ADR 0032)."""
     EXPORT_DELIVERY_FAILED = "export.delivery_failed"
     """A delivery attempt failed, with a constant reason code."""
+    DOCUMENT_DOWNLOADED = "export.document_downloaded"
+    """A supervisor downloaded one finished form with its values; the reason is the format
+    (content view, ADR 0049)."""
     WEBHOOK_SECRET_PICKED_UP = "admin.webhook_secret_picked_up"  # noqa: S105 - an event name
     """A webhook destination's new signing secret was shown, once, to the maker."""
 

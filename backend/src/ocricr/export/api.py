@@ -5,6 +5,13 @@ Other feature modules may import from this file only (ADR 0002).
 
 from ocricr.export.bulk import MAX_DOCUMENTS, BulkExportChange, BulkExportPayload
 from ocricr.export.deliver import ExportHandler, Results, render
+from ocricr.export.downloads import (
+    DownloadError,
+    DownloadFormat,
+    Downloads,
+    DownloadView,
+    downloads,
+)
 from ocricr.export.filedrop import FileDropExporter
 from ocricr.export.formats import FIXED_COLUMNS, FormatError, to_csv, to_json
 from ocricr.export.interface import Delivery, DeliveryError, Exporter, Payload, Receipt
@@ -22,6 +29,10 @@ __all__ = [
     "Delivery",
     "DeliveryError",
     "DeliveryView",
+    "DownloadError",
+    "DownloadFormat",
+    "DownloadView",
+    "Downloads",
     "ExportHandler",
     "Exporter",
     "FeedItem",
@@ -35,6 +46,7 @@ __all__ = [
     "WebhookExporter",
     "build_result",
     "deliveries",
+    "downloads",
     "render",
     "sign",
     "to_csv",

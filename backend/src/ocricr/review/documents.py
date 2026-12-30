@@ -15,15 +15,17 @@ and the form's pages, never a value.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from datetime import datetime
+from typing import Any, Final
 
-from sqlalchemy import Connection, Engine, select
+from sqlalchemy import Connection, Engine, func, select
 
 from ocricr.core.audit import ActorKind, AuditEvent, AuditLog, AuditType
 from ocricr.core.db import tenant_transaction
 from ocricr.core.ids import DocumentId, PageId, TaskId, TenantId, UserId
 from ocricr.core.masking import is_masked, mask
 from ocricr.core.schemas.formdef import FormDefinition
+from ocricr.core.schemas.lifecycle import DocumentState, FieldState
 from ocricr.core.storage import ObjectStore
 from ocricr.core.tenancy import tenant_scope
 from ocricr.pipeline.api import DocumentLifecycle, DocumentNotFoundError, PageRegistry
@@ -49,6 +51,10 @@ class FieldView:
     masked: bool
     mark: str | None
     produced_by: str | None
+    decided: str | None
+    """How the final value came to be: ``one`` person, two who ``agreed``, or ``settled``."""
+    reading: str | None
+    """Whether the computer read the final value ``right`` or ``wrong``; None: it read none."""
     warnings: tuple[str, ...]
     round: int
 
@@ -75,6 +81,27 @@ class DocumentDetail:
     warnings: tuple[str, ...]
     fields: list[FieldView]
     pages: list[PageView]
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryEvent:
+    kind: str
+    at: datetime
+    reason: str | None = None
+
+
+_EVENTS: Final = {
+    DocumentState.EXTRACTED: "read",
+    DocumentState.VERIFIED: "finished",
+    DocumentState.EXPORTED: "exported",
+    DocumentState.FAILED: "stopped",
+    DocumentState.REJECTED: "rejected",
+}
+_CHECKS: Final = {
+    ("key", 1): "first_check",
+    ("key", 2): "second_check",
+    ("adjudicate", 0): "settled",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +153,32 @@ class DocumentViews:
             detail = self._detail(conn, tenant, document_id)
             self._audit(conn, AuditType.DOCUMENT_VIEWED, user, {"document": document_id})
         return detail
+
+    def history(self, conn: Connection, document_id: DocumentId) -> list[HistoryEvent]:
+        """What happened to a document, oldest first: when, never who or what. Run in the
+        tenant's transaction."""
+        self._document(conn, document_id)
+        events = []
+        for e in self.lifecycle.history(conn, document_id):
+            if e.from_state is None:
+                kind: str | None = "received"
+            elif e.from_state is DocumentState.FAILED and e.to_state is not DocumentState.REJECTED:
+                kind = "resumed"
+            else:
+                kind = _EVENTS.get(e.to_state)
+            if kind is not None:
+                events.append(HistoryEvent(kind, e.at, None if e.reason is None else str(e.reason)))
+        t = review_tasks
+        for r in conn.execute(
+            select(t.c.kind, t.c.slot, func.max(t.c.done_at).label("at"))
+            .where(t.c.document_id == document_id)
+            .group_by(t.c.kind, t.c.slot)
+            .having(func.count().filter(t.c.state.in_(["open", "leased"])) == 0)
+        ):
+            kind = _CHECKS.get((r.kind, r.slot))
+            if kind is not None and r.at is not None:
+                events.append(HistoryEvent(kind, r.at))
+        return sorted(events, key=lambda e: e.at)
 
     def reveal(
         self, tenant: TenantId, user: UserId, document_id: DocumentId, field_name: str
@@ -328,6 +381,15 @@ class DocumentViews:
             )
         }
         finals = self.review.final_values(conn, tenant, document_id)
+        t = review_tasks
+        settled = {
+            (r.field_name, r.round)
+            for r in conn.execute(
+                select(t.c.field_name, t.c.round).where(
+                    t.c.document_id == document_id, t.c.kind != "key", t.c.state == "done"
+                )
+            )
+        }
         fields = []
         for field in definition.fields:
             row = rows.get(field.name)
@@ -355,6 +417,8 @@ class DocumentViews:
                     masked=masked,
                     mark=None if row is None else row.final_mark,
                     produced_by=None if row is None else row.produced_by,
+                    decided=_decided(row, settled),
+                    reading=None if row is None else row.proposal,
                     warnings=() if row is None else tuple(row.warnings),
                     round=1 if row is None else row.round,
                 )
@@ -384,3 +448,11 @@ class DocumentViews:
         self.audit.append(
             conn, AuditEvent(kind, ActorKind.USER, actor=user, targets=targets, reason=reason)
         )
+
+
+def _decided(row: Any, settled: set[tuple[str, int]]) -> str | None:
+    if row is None or row.state != FieldState.FINAL.value:
+        return None
+    if (row.field_name, row.round) in settled:
+        return "settled"
+    return "agreed" if row.produced_by == "agreement" else "one"

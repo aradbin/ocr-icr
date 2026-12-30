@@ -94,8 +94,10 @@ If another field is waiting too, you mistyped it. Decide it the same way.
 
 ### 6. The result (2 minutes)
 
-On the server, run `sudo ./demo.sh results`. Open the newest file in `results/csv` in Excel and point at the NID
-number and the corrected income.
+As `supervisor1`, open Forms and then the form. Each value says how it was decided. Choose Download, then **For Excel
+(CSV)**, open the file and point at the NID number and the corrected income. The History tab now shows the download.
+If it asks for a recent sign-in, sign in again and come back to the form. (`sudo ./demo.sh results` on the server still
+gives the same values for every form.)
 
 > "This file can go into your core banking system. It can also be sent to another system automatically."
 

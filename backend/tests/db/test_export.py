@@ -81,6 +81,7 @@ class Exports(Env):
             audit=self.audit,
             clock=self.clock,
             webhook_hosts=webhook_hosts,
+            definitions=Fixed(FORM),
         )
         self.client = TestClient(create_app(config, routers()), raise_server_exceptions=False)
 
