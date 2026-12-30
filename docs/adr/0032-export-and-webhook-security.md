@@ -515,3 +515,8 @@ machines, which authenticate as API clients (ADR 0038). Until now API clients co
 - another tenant's client with a pull destination gets 404 and an empty feed.
 
 `backend/tests/core/test_permissions.py` checks that no role holds a machine permission.
+
+## Addendum (2026-12-30): downloads
+
+A supervisor can also download one finished form as a file, recorded like a delivery receipt (ADR 0049). It is not a
+delivery and does not make a document `exported`.

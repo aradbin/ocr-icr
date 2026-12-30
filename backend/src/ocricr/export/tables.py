@@ -16,7 +16,7 @@ from sqlalchemy import (
 )
 
 from ocricr.core.db import TypedId, metadata
-from ocricr.core.ids import DeliveryId, DestinationId, DocumentId, TenantId
+from ocricr.core.ids import DeliveryId, DestinationId, DocumentId, DownloadId, TenantId, UserId
 
 DELIVERY_STATES = ("pending", "delivered", "failed", "cancelled")
 
@@ -54,5 +54,24 @@ export_deliveries = Table(
     comment=(
         "One delivery of a document to a destination, and its receipt: the payload's SHA-256 "
         "and size, the target, the response status and the time (ADR 0032, T43). No content."
+    ),
+)
+
+export_downloads = Table(
+    "export_downloads",
+    metadata,
+    Column("id", TypedId(DownloadId), primary_key=True),
+    Column("tenant_id", TypedId(TenantId), nullable=False),
+    Column("document_id", TypedId(DocumentId), nullable=False),
+    Column("user_id", TypedId(UserId), nullable=False),
+    Column("format", String(8), nullable=False),
+    Column("payload_sha256", String(64), nullable=False),
+    Column("payload_bytes", BigInteger, nullable=False),
+    Column("at", DateTime(timezone=True), nullable=False),
+    CheckConstraint("format IN ('csv', 'json')", name="format"),
+    Index("ix_export_downloads_document", "document_id", "at"),
+    comment=(
+        "One finished form downloaded by a person: who, when, the format, and the file's "
+        "SHA-256 and size (ADR 0049, T43). No content."
     ),
 )

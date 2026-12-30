@@ -181,3 +181,9 @@ class DeliveryId(EntityId):
     """One delivery of one document to one destination, with its receipt (ADR 0032)."""
 
     prefix = "dlv"
+
+
+class DownloadId(EntityId):
+    """One finished form downloaded by a person, with its receipt (ADR 0049)."""
+
+    prefix = "dwn"

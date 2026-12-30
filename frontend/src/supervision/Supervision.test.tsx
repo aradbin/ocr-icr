@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Schemas } from "../api/client";
 import { makeQueryClient, Providers } from "../app/App";
 import { ROUTES } from "../app/routes";
@@ -17,6 +17,8 @@ const SUPERVISOR = session({
   roles: ["supervisor"],
   permissions: ["queue.manage", "exception.handle", "document.view", "export.request"],
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 type Replies = Parameters<typeof fakeApi>[0];
 
@@ -208,6 +210,8 @@ function field(over: Partial<DocField>): DocField {
     masked: false,
     mark: null,
     produced_by: "agreement",
+    decided: over.state === undefined ? "agreed" : null,
+    reading: null,
     warnings: [],
     round: 1,
     ...over,
@@ -322,6 +326,78 @@ describe("document mode", () => {
     );
     expect(screen.getByText("The outline marks NID number.")).toBeTruthy();
     expect(api.calls.filter((c) => c.path.endsWith("/image"))).toHaveLength(1);
+  });
+
+  test("a finished form says how it was decided, and downloads after a recent sign-in", async () => {
+    let recent = false;
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    const events = [
+      { kind: "received", at: "2026-12-29T04:32:00Z", reason: null, user_id: null },
+      { kind: "settled", at: "2026-12-29T04:51:00Z", reason: null, user_id: null },
+      { kind: "downloaded", at: "2026-12-29T05:00:00Z", reason: "csv", user_id: "usr_1" },
+    ];
+    const api = show(
+      documentReplies({
+        [`GET /api/v1/supervision/documents/${DOC}`]: {
+          status: 200,
+          body: documentOut({
+            state: "exported",
+            review_status: "done",
+            reason: null,
+            fields: [
+              field({}),
+              field({ name: "a", label: "A", decided: "settled", reading: "wrong" }),
+              field({ name: "b", label: "B", decided: "one", reading: "right" }),
+            ],
+          }),
+        },
+        [`GET /api/v1/supervision/documents/${DOC}/history`]: { status: 200, body: events },
+        [`POST /api/v1/supervision/documents/${DOC}/download`]: () =>
+          recent
+            ? { status: 200, bytes: PNG, contentType: "text/csv" }
+            : {
+                status: 401,
+                body: { code: "reauthentication_required", status: 401 },
+              },
+      }),
+      `/supervision/documents/${DOC}`,
+    );
+    expect(await screen.findByText("Two people agreed")).toBeTruthy();
+    expect(screen.getByText("Settled by a senior")).toBeTruthy();
+    expect(screen.getByText("Read by the computer, confirmed by a person")).toBeTruthy();
+    const count = (name: string) => screen.getByText(name).nextElementSibling?.textContent;
+    expect(count("Values on the form")).toBe("3");
+    expect(count("Corrected by people")).toBe("1");
+
+    const download = async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Download" }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: "For Excel (CSV)" }));
+    };
+    await download();
+    const again = await screen.findByRole("link", { name: "Sign in again" });
+    expect(again.getAttribute("href")).toBe("/api/v1/auth/login?reauth=true");
+    expect(saved).toEqual([]);
+    recent = true;
+    await download();
+    await waitFor(() => expect(saved).toEqual(["form-1042.csv"]));
+    expect(api.calls.filter((c) => c.path.endsWith("/download"))[1]?.body).toEqual({
+      format: "csv",
+    });
+
+    await userEvent.click(screen.getByRole("tab", { name: "History" }));
+    expect(await screen.findByText("Differences settled by a senior")).toBeTruthy();
+    expect(screen.getByText("by usr_1")).toBeTruthy();
+  });
+
+  test("a form still being checked can't be downloaded", async () => {
+    show(documentReplies(), `/supervision/documents/${DOC}`);
+    expect(await screen.findByText("RAHIM")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
   });
 
   test("a required mark can be re-keyed, accepted or rejected with a reason", async () => {

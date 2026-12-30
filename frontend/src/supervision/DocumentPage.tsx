@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { EyeIcon, EyeOffIcon, FileTextIcon, ScanSearchIcon } from "lucide-react";
 import { Fragment, useState } from "react";
+import { FormattedNumber } from "react-intl";
 import { useOutletContext, useParams } from "react-router";
 import {
   AlertDialog,
@@ -25,11 +26,13 @@ import { Choose, Notice } from "../app/parts";
 import { can, type Session } from "../auth/session";
 import { Deliveries } from "../exports/Deliveries";
 import { useLabel } from "../i18n/locale";
-import { messageId } from "../i18n/messages";
+import { type MessageId, messageId } from "../i18n/messages";
 import { Text, useText } from "../i18n/Text";
 import { AlignEditor } from "./AlignEditor";
 import { Code, StatusBadge } from "./codes";
+import { Download } from "./Download";
 import { FieldValue } from "./FieldValue";
+import { History } from "./History";
 import { regionPoints } from "./homography";
 import { PageSvg, usePageImage } from "./pageImage";
 import { CONTENT_QUERY, codeOf, dataOf } from "./query";
@@ -48,6 +51,7 @@ const REJECT_REASONS: readonly RejectReason[] = [
   "other",
 ];
 const PRIORITIES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
+const FINISHED = new Set(["verified", "exported"]);
 const SETTLED = new Set(["verified", "exported", "rejected"]);
 
 /**
@@ -110,6 +114,9 @@ export function DocumentPage() {
                 ) : null}
               </>
             ) : null}
+            {doc.data && FINISHED.has(doc.data.state) ? (
+              <Download doc={doc.data} className="ml-auto" />
+            ) : null}
           </div>
           {doc.data?.reason ? (
             <p className="text-sm">
@@ -131,6 +138,9 @@ export function DocumentPage() {
             <TabsTrigger value="values">
               <Text id="document.values" />
             </TabsTrigger>
+            <TabsTrigger value="history">
+              <Text id="document.history" />
+            </TabsTrigger>
             {can(session, "exception.handle") ? (
               <TabsTrigger value="deliveries">
                 <Text id="deliveries.title" />
@@ -138,6 +148,7 @@ export function DocumentPage() {
             ) : null}
           </TabsList>
           <TabsContent value="values" className="flex flex-col gap-3">
+            {doc.data && FINISHED.has(doc.data.state) ? <Counts fields={doc.data.fields} /> : null}
             {doc.data ? (
               <Fields
                 doc={doc.data}
@@ -155,6 +166,9 @@ export function DocumentPage() {
               <Priority documentId={documentId} />
             ) : null}
           </TabsContent>
+          <TabsContent value="history">
+            <History documentId={documentId} />
+          </TabsContent>
           <TabsContent value="deliveries">
             <Deliveries documentId={documentId} />
           </TabsContent>
@@ -166,7 +180,7 @@ export function DocumentPage() {
             {pages.data.map((p) => (
               <Fragment key={p.id}>
                 <Button
-                  variant={p.form_page === shown?.page && !aligning ? "secondary" : "outline"}
+                  variant={p.form_page === shown?.page && !aligning ? "outline" : "ghost"}
                   size="sm"
                   aria-pressed={p.form_page === shown?.page && !aligning}
                   onClick={() => {
@@ -183,7 +197,7 @@ export function DocumentPage() {
                 </Button>
                 {alignable(p) ? (
                   <Button
-                    variant={p.form_page === shown?.page && aligning ? "secondary" : "outline"}
+                    variant={p.form_page === shown?.page && aligning ? "outline" : "ghost"}
                     size="sm"
                     aria-pressed={p.form_page === shown?.page && aligning}
                     onClick={() => {
@@ -232,6 +246,39 @@ export function DocumentPage() {
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** How a final value came to be, in words. */
+function decidedId(field: DocField): MessageId {
+  if (field.decided === "agreed" || field.decided === "settled") {
+    return `document.decided.${field.decided}`;
+  }
+  return `document.decided.${field.reading ?? "typed"}`;
+}
+
+function Counts({ fields }: { fields: DocField[] }) {
+  const count = (reading: DocField["reading"]) =>
+    fields.filter((f) => f.reading === reading).length;
+  const counts = [
+    ["document.stats.values", fields.length],
+    ["document.stats.right", count("right")],
+    ["document.stats.wrong", count("wrong")],
+    ["document.stats.typed", count(null)],
+  ] as const;
+  return (
+    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-4">
+      {counts.map(([id, n]) => (
+        <div key={id} className="flex flex-col-reverse justify-end gap-0.5 bg-card px-3 py-2">
+          <dt className="text-xs text-muted-foreground">
+            <Text id={id} />
+          </dt>
+          <dd className="text-lg font-semibold tabular-nums">
+            <FormattedNumber value={n} />
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -294,6 +341,11 @@ function Fields({
                 <p className="break-words">
                   <FieldValue field={field} revealed={open ? revealed[field.name] : undefined} />
                 </p>
+                {field.decided !== null ? (
+                  <p className="text-xs text-muted-foreground">
+                    <Text id={decidedId(field)} />
+                  </p>
+                ) : null}
                 {field.warnings.map((w) => (
                   <p key={w} className="text-xs text-amber-700 dark:text-amber-300">
                     <Text id={messageId(`review.warning.${w}`, "review.warning.other")} />
