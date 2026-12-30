@@ -1676,6 +1676,59 @@
         "title": "FormDetail",
         "type": "object"
       },
+      "FormFieldOut": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "label_bn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Bn"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "region": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Region",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "done",
+              "skipped"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "label_bn",
+          "page",
+          "region",
+          "state"
+        ],
+        "title": "FormFieldOut",
+        "type": "object"
+      },
       "FormHintOut": {
         "properties": {
           "form_id": {
@@ -1919,6 +1972,83 @@
           "mark"
         ],
         "title": "KeyedOut",
+        "type": "object"
+      },
+      "KeyingFormOut": {
+        "properties": {
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FormFieldOut"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/KeyingPageOut"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "second": {
+            "title": "Second",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "document_id",
+          "number",
+          "second",
+          "fields",
+          "pages"
+        ],
+        "title": "KeyingFormOut",
+        "type": "object"
+      },
+      "KeyingPageOut": {
+        "properties": {
+          "height_px": {
+            "title": "Height Px",
+            "type": "integer"
+          },
+          "homography": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Homography"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "width_px": {
+            "title": "Width Px",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "width_px",
+          "height_px",
+          "homography"
+        ],
+        "title": "KeyingPageOut",
         "type": "object"
       },
       "LeaseOut": {
@@ -3064,6 +3194,10 @@
               }
             ]
           },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
           "field_name": {
             "title": "Field Name",
             "type": "string"
@@ -3144,6 +3278,7 @@
         "required": [
           "id",
           "kind",
+          "document_id",
           "field_name",
           "field_type",
           "lease_expires_at",
@@ -3162,6 +3297,10 @@
       },
       "TaskOut": {
         "properties": {
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
           "field_name": {
             "title": "Field Name",
             "type": "string"
@@ -3191,6 +3330,7 @@
         "required": [
           "id",
           "kind",
+          "document_id",
           "field_name",
           "field_type",
           "lease_expires_at"
@@ -13444,6 +13584,211 @@
           }
         },
         "summary": "Task Document",
+        "tags": [
+          "review"
+        ]
+      }
+    },
+    "/api/v1/review/tasks/{task_id}/form": {
+      "get": {
+        "description": "The form around a key task you hold: its fields and pages, never a value (audited).",
+        "operationId": "get_form_api_v1_review_tasks__task_id__form_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyingFormOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Missing permission"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Invalid request (field paths and error types only, never values)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Rate limited; see Retry-After"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Internal error; quote the request ID"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Query timeout or dependency unavailable"
+          }
+        },
+        "summary": "Get Form",
+        "tags": [
+          "review"
+        ]
+      }
+    },
+    "/api/v1/review/tasks/{task_id}/form/pages/{number}": {
+      "get": {
+        "description": "One page of the form around a key task you hold (audited).",
+        "operationId": "get_form_page_api_v1_review_tasks__task_id__form_pages__number__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "A page of the form"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not authenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Missing permission"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Invalid request (field paths and error types only, never values)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Rate limited; see Retry-After"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Internal error; quote the request ID"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Query timeout or dependency unavailable"
+          }
+        },
+        "summary": "Get Form Page",
         "tags": [
           "review"
         ]

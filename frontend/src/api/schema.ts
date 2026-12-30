@@ -1036,6 +1036,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/review/tasks/{task_id}/form": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get: operations["get_form_api_v1_review_tasks__task_id__form_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/review/tasks/{task_id}/form/pages/{number}": {
+    parameters: { query?: never; header?: never; path?: never; cookie?: never };
+    get: operations["get_form_page_api_v1_review_tasks__task_id__form_pages__number__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/review/tasks/{task_id}/page": {
     parameters: { query?: never; header?: never; path?: never; cookie?: never };
     get: operations["task_page_api_v1_review_tasks__task_id__page_get"];
@@ -1516,6 +1538,14 @@ export interface components {
       submitted_by: string;
       version: string;
     };
+    FormFieldOut: {
+      label: string;
+      label_bn: string | null;
+      name: string;
+      page: number;
+      region: number[];
+      state: "open" | "done" | "skipped";
+    };
     FormHintOut: {
       form_id: string;
       title: string;
@@ -1552,6 +1582,19 @@ export interface components {
     KeyedOut: {
       mark: components["schemas"]["Mark"] | null;
       value: string | boolean | null;
+    };
+    KeyingFormOut: {
+      document_id: string;
+      fields: components["schemas"]["FormFieldOut"][];
+      number: number;
+      pages: components["schemas"]["KeyingPageOut"][];
+      second: boolean;
+    };
+    KeyingPageOut: {
+      height_px: number;
+      homography: number[] | null;
+      number: number;
+      width_px: number;
     };
     LeaseOut: {
       document_id: string;
@@ -1736,6 +1779,7 @@ export interface components {
     };
     TaskDetailOut: {
       card: components["schemas"]["CardOut"] | null;
+      document_id: string;
       field_name: string;
       field_type: string;
       form_id: string;
@@ -1751,6 +1795,7 @@ export interface components {
       rules: components["schemas"]["RulesOut"];
     };
     TaskOut: {
+      document_id: string;
       field_name: string;
       field_type: string;
       id: string;
@@ -4106,6 +4151,129 @@ export interface operations {
         headers: { [name: string]: unknown };
         content: {
           "application/json": components["schemas"]["FormDetail"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  get_form_api_v1_review_tasks__task_id__form_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        task_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["KeyingFormOut"];
+        };
+      };
+      401: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      403: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      422: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      429: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      500: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+      503: {
+        headers: { [name: string]: unknown };
+        content: {
+          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": unknown;
+        };
+      };
+    };
+  };
+  get_form_page_api_v1_review_tasks__task_id__form_pages__number__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: number;
+        task_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: { [name: string]: unknown };
+        content: {
+          "image/png": unknown;
         };
       };
       401: {

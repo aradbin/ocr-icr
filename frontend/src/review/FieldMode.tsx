@@ -2,6 +2,7 @@ import { ArrowLeftIcon, EllipsisIcon, FileTextIcon, ZoomInIcon, ZoomOutIcon } fr
 import {
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
   useEffect,
   useMemo,
   useRef,
@@ -38,6 +39,7 @@ import { ActiveTimer } from "./activeTime";
 import { DocumentPanel } from "./DocumentPanel";
 import { differences } from "./differences";
 import { FieldInput } from "./FieldInput";
+import { FormPanel } from "./FormPanel";
 import { complete, type Value } from "./input";
 import { type Prepared, ReviewQueue, type TaskKind } from "./queue";
 
@@ -52,7 +54,8 @@ const RETRY_MS = 20_000;
 const LOST = new Set(["task_not_held", "lease_expired", "not_found"]);
 
 /**
- * Field mode (Phase 1 plan §5.14): one field at a time, from its crop, keyboard only.
+ * Field mode (Phase 1 plan §5.14): one field at a time, from its crop, keyboard only. Keyers work
+ * through one form at a time and see it beside the entry box (ADR 0048).
  * Enter submits; the next field is already loaded. Shortcuts are listed on screen.
  */
 export function FieldMode({ kind }: { kind: TaskKind }) {
@@ -81,34 +84,56 @@ export function FieldMode({ kind }: { kind: TaskKind }) {
     setCorrecting(recent);
   }
 
-  if (correcting !== null) {
-    return (
-      <Entry
-        key={`correct:${correcting.task.id}`}
-        item={correcting}
-        queue={queue}
-        mode="correct"
-        onDone={() => setCorrecting(null)}
-      />
-    );
-  }
+  const giveFocus = useRef<() => void>(() => {});
   const current = queue.current();
-  if (current !== null) {
+  const item = correcting ?? current;
+  if (item !== null) {
+    const entry =
+      correcting !== null ? (
+        <Entry
+          key={`correct:${correcting.task.id}`}
+          item={correcting}
+          queue={queue}
+          mode="correct"
+          giveFocus={giveFocus}
+          onDone={() => setCorrecting(null)}
+        />
+      ) : (
+        <Entry
+          key={item.task.id}
+          item={item}
+          queue={queue}
+          giveFocus={giveFocus}
+          onUndo={kind === "key" ? undo : undefined}
+          nothingToUndo={nothingToUndo}
+          showDocument={kind === "adjudicate" && shownFor === item.task.id}
+          // document mode is for adjudicators (ADR 0030)
+          onDocument={
+            kind === "adjudicate"
+              ? () => setShownFor((id) => (id === item.task.id ? null : item.task.id))
+              : undefined
+          }
+        />
+      );
+    // The form is open while a task on it is held; a correction may be on the form before.
+    const { document_id: open } = current?.task ?? {};
+    if (kind !== "key" || current === null || open !== item.task.document_id) {
+      return entry;
+    }
     return (
-      <Entry
-        key={current.task.id}
-        item={current}
-        queue={queue}
-        onUndo={kind === "key" ? undo : undefined}
-        nothingToUndo={nothingToUndo}
-        showDocument={kind === "adjudicate" && shownFor === current.task.id}
-        // document mode is for adjudicators (ADR 0030)
-        onDocument={
-          kind === "adjudicate"
-            ? () => setShownFor((id) => (id === current.task.id ? null : current.task.id))
-            : undefined
-        }
-      />
+      <div className="flex flex-1 flex-col lg:grid lg:h-[calc(100svh-3rem)] lg:flex-none lg:grid-cols-[13rem_minmax(0,1fr)_25rem] lg:grid-rows-[minmax(0,1fr)]">
+        <FormPanel
+          key={open}
+          documentId={open}
+          taskId={current.task.id}
+          fieldName={item.detail.field_name}
+          outcomeOf={(field) => queue.outcomeOf(item.task.document_id, field)}
+          onUsed={() => giveFocus.current()}
+        />
+        <div className="order-first flex min-w-0 flex-col max-lg:order-0 lg:order-last lg:overflow-y-auto lg:border-l">
+          {entry}
+        </div>
+      </div>
     );
   }
   if (status === "empty" || status === "error") {
@@ -141,6 +166,8 @@ interface EntryProps {
   queue: ReviewQueue;
   /** ``correct``: replace the key just submitted (undo, 30 s; plan §5.11). */
   mode?: "submit" | "correct";
+  /** Set to what puts the keyboard back in this entry box. */
+  giveFocus: RefObject<() => void>;
   onUndo?: () => void;
   nothingToUndo?: boolean;
   onDone?: () => void;
@@ -152,6 +179,7 @@ function Entry({
   item,
   queue,
   mode = "submit",
+  giveFocus,
   onUndo,
   nothingToUndo = false,
   onDone,
@@ -183,6 +211,10 @@ function Entry({
     (input.current ?? surface.current)?.focus();
   }
 
+  useEffect(() => {
+    giveFocus.current = focus;
+  });
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: when the input appears, not each render
   useEffect(() => {
     focus();
@@ -205,7 +237,10 @@ function Entry({
       if (mode === "correct") {
         onDone?.();
       } else {
-        queue.advance(item.task.id, path === "submit");
+        queue.advance(
+          item.task.id,
+          path === "submit" ? "done" : path === "skip" ? "skipped" : undefined,
+        );
       }
       return;
     }

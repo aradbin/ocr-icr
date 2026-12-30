@@ -114,6 +114,8 @@ CROSS_TENANT_CASES: dict[tuple[str, str], str] = {
             ("POST", "/api/v1/supervision/documents/{document_id}/reveal"),
             ("GET", "/api/v1/review/tasks/{task_id}/document"),
             ("GET", "/api/v1/review/tasks/{task_id}/page"),
+            ("GET", "/api/v1/review/tasks/{task_id}/form"),
+            ("GET", "/api/v1/review/tasks/{task_id}/form/pages/{number}"),
             ("POST", "/api/v1/review/tasks/{task_id}/correct"),
         )
     },

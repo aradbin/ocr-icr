@@ -420,5 +420,13 @@
   "stage.settle": "নিষ্পত্তি বাকি",
   "stage.stopped": "থেমে আছে",
   "stage.finished": "সম্পন্ন",
-  "stage.rejected": "বাতিল"
+  "stage.rejected": "বাতিল",
+  "review.form.progress": "{total, number}টির মধ্যে {done, number}টি",
+  "review.form.second": "দ্বিতীয় ব্যক্তি: যা দেখছেন তা টাইপ করুন। প্রথম ব্যক্তি কী লিখেছেন তা কখনও দেখানো হয় না।",
+  "review.form.page": "পৃষ্ঠা {number, number}",
+  "review.form.zoom": "ফর্ম বড় করুন",
+  "review.form.leave": "ফর্ম থেকে বের হন",
+  "review.form.state.open": "বাকি",
+  "review.form.state.done": "সম্পন্ন",
+  "review.form.state.skipped": "এড়িয়ে গেছেন, অন্যজনের জন্য রাখা হয়েছে"
 }

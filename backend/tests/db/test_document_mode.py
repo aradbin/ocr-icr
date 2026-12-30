@@ -264,12 +264,80 @@ def test_a_blind_key_is_corrected_until_the_other_key_arrives(api: Api) -> None:
 # ---------------------------------------------------------------- tenants
 
 
+# ---------------------------------------------------------------- the form around a key (ADR 0048)
+
+
+def test_keyers_see_the_form_around_their_task(api: Api, migrated: PgDatabase) -> None:
+    document_id = api.env.document({"applicant_name": "READING"})
+    with_page(api, document_id)
+    task = api.next(api.env.alice)[0]
+    alice = api.as_(api.env.alice)
+    form = alice.get(f"/api/v1/review/tasks/{task['id']}/form").json()
+    assert (form["document_id"], form["number"], form["second"]) == (str(document_id), 1, False)
+    assert [f["name"] for f in form["fields"]] == [f.name for f in FORM.fields]
+    assert {f["state"] for f in form["fields"]} == {"open"}
+    assert form["pages"] == [
+        {"number": 1, "width_px": 2480, "height_px": 3508, "homography": list(HOMOGRAPHY)}
+    ]
+    page = alice.get(f"/api/v1/review/tasks/{task['id']}/form/pages/1")
+    assert (page.status_code, page.content) == (200, PAGE_PNG)
+    assert page.headers["cache-control"] == "no-store"
+    seen = [e for e, _ in events(migrated, api.env.tenant)]
+    assert seen.count("review.document_viewed") == 1
+    assert seen.count("supervision.page_viewed") == 1
+    missing = alice.get(f"/api/v1/review/tasks/{task['id']}/form/pages/2")
+    assert (missing.status_code, missing.json()["code"]) == (404, "not_found")
+
+
+def test_the_second_keyer_learns_nothing_of_the_first(api: Api) -> None:
+    document_id = api.env.document({"nid_number": "1990123456789"})
+    with_page(api, document_id)
+    api.key_all(api.env.alice)
+    task = api.next(api.env.bob)[0]
+    response = api.as_(api.env.bob).get(f"/api/v1/review/tasks/{task['id']}/form")
+    form = response.json()
+    assert form["second"] is True
+    assert len(form["fields"]) == 11
+    assert set(form["fields"][0]) == {"name", "label", "label_bn", "page", "region", "state"}
+    assert {f["state"] for f in form["fields"]} == {"open"}  # his own work, not hers
+    for typed in (GOOD["nid_number"], "RAHIM", "05031990"):
+        assert str(typed) not in response.text
+
+
+def test_the_form_is_only_for_the_holder_of_a_live_key_task(api: Api) -> None:
+    document_id = api.env.document()
+    with_page(api, document_id)
+    task = api.next(api.env.alice)[0]
+    urls = [f"/api/v1/review/tasks/{task['id']}/form{rest}" for rest in ("", "/pages/1")]
+
+    def refused(user: UserId, role: Role, status: int, code: str) -> None:
+        for url in urls:
+            response = api.as_(user, role).get(url)
+            assert (response.status_code, response.json()["code"]) == (status, code)
+
+    refused(api.env.bob, Role.OPERATOR, 409, "task_not_held")
+    refused(api.env.alice, Role.SUPERVISOR, 403, "forbidden")
+    api.env.clock.advance(timedelta(minutes=11))
+    refused(api.env.alice, Role.OPERATOR, 409, "lease_expired")
+
+
+def test_the_form_says_what_is_done_and_skipped(api: Api) -> None:
+    with_page(api, api.env.document())
+    first, second, third = api.next(api.env.alice)
+    alice = api.as_(api.env.alice)
+    alice.post(f"/api/v1/review/tasks/{first['id']}", json={"mark": "illegible"})
+    alice.post(f"/api/v1/review/tasks/{second['id']}/skip")
+    form = alice.get(f"/api/v1/review/tasks/{third['id']}/form").json()
+    assert [f["state"] for f in form["fields"][:3]] == ["done", "skipped", "open"]
+
+
 def test_another_tenant_reaches_nothing(api: Api) -> None:
     document_id, task = adjudicating(api)
     covered = {k for k, v in CROSS_TENANT_CASES.items() if v == MODULE}
-    assert len(covered) == 5
+    assert len(covered) == 7
     for method, path in sorted(covered):
         url = path.replace("{document_id}", str(document_id)).replace("{task_id}", task["id"])
+        url = url.replace("{number}", "1")
         body = {"field": "nid_number"} if path.endswith("reveal") else {"value": "X"}
         role = BOSS if "/supervision/" in path else SENIOR
         response = api.as_(UserId.new(), role, tenant=TenantId.new()).request(

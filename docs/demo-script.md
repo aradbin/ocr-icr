@@ -53,7 +53,8 @@ about 10 seconds of "Every file is accounted for."
 
 ### 3. Check what the computer read (6 minutes, `operator1`)
 
-Open Check. Each screen shows the piece of the form and, under it, the value the computer read.
+Open Check. The values to check are listed on the left, the form is in the middle with the current value outlined, and
+the value the computer read is on the right, under its piece of the form.
 
 - **A right value:** press Enter. Do a few quickly, so that they see the pace.
 - **Monthly income:** the applicant crossed out the second digit and wrote a 1 above it. The computer read 125000.
@@ -73,7 +74,7 @@ Go on until no fields are waiting. The form has 34 fields.
 
 ### 4. The second person (3 minutes, `operator2`)
 
-Open Check. Only the 11 important fields are here. For the NID number, **type one digit wrong on purpose** and
+Open Check. Only the 11 important fields are listed, and nothing the first person entered is shown. For the NID number, **type one digit wrong on purpose** and
 tell them so.
 
 > "The second person can't see what the first one entered."

@@ -420,5 +420,13 @@
   "stage.settle": "To settle",
   "stage.stopped": "Stopped",
   "stage.finished": "Finished",
-  "stage.rejected": "Rejected"
+  "stage.rejected": "Rejected",
+  "review.form.progress": "{done, number} of {total, number}",
+  "review.form.second": "Second person: type what you see. What the first person entered is never shown.",
+  "review.form.page": "Page {number, number}",
+  "review.form.zoom": "Zoom the form",
+  "review.form.leave": "Leave form",
+  "review.form.state.open": "To do",
+  "review.form.state.done": "Done",
+  "review.form.state.skipped": "Skipped, left for someone else"
 }

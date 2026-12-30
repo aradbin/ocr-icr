@@ -1,9 +1,9 @@
 """The review workflow: leases, keying, blind double keying, adjudication (ADR 0030).
 
 - **Leases and pre-fetch.** ``next_tasks`` leases up to ``prefetch`` tasks (3) to a person, renewing
-  the ones they hold, ordered by priority, field type (field mode groups like fields across
-  documents) and age. An expired lease is free for anyone; a skipped task is not offered again to
-  the person who skipped it.
+  the ones they hold: one document at a time, in form order, and one person at a time in each role
+  on it (first key, second key, adjudication; ADR 0048). An expired lease is free for anyone; a
+  skipped task is not offered again to the person who skipped it.
 - **Blind keys.** A person never gets the second key of a field whose other key they hold or
   submitted, and never sees the other key's value.
 - **Submitting** checks the lease, the keying constraints (hard) and the validators (warnings the
@@ -29,10 +29,11 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Final
 
 from sqlalchemy import (
+    ColumnElement,
     Connection,
     Engine,
     Uuid,
@@ -85,6 +86,8 @@ log = get_logger(__name__)
 
 PREFETCH: Final = 3
 LEASE: Final = timedelta(minutes=10)
+RESUME: Final = timedelta(hours=12)
+"""A document someone keyed part of this recently is theirs first when they come back."""
 UNDO: Final = timedelta(seconds=30)
 """An operator may correct their own submitted value this long after (plan §5.11)."""
 CARD_DIFFERS: Final = "card_differs"
@@ -191,79 +194,158 @@ class ReviewService:
     # ---------------------------------------------------------------- leasing
 
     def next_tasks(self, tenant: TenantId, user: UserId, kind: str) -> list[TaskView]:
-        """The tasks leased to ``user`` (renewed), topped up to ``prefetch``."""
+        """The tasks leased to ``user`` (renewed), topped up to ``prefetch``, in form order.
+
+        One form at a time: a person gets every field of one document that is theirs to key in
+        one role (first or second key, or adjudication) before another document, and nobody else
+        is given that role on it while they hold a lease there.
+        """
         now = self.clock.now()
-        until = now + self.lease
-        t = review_tasks
         with tenant_scope(tenant), tenant_transaction(self.engine) as conn:
+            t = review_tasks
             conn.execute(
                 update(t)
                 .where(t.c.holder == user, t.c.state == "leased", t.c.kind == kind)
                 .where(t.c.lease_expires_at > now)
-                .values(lease_expires_at=until)
+                .values(lease_expires_at=now + self.lease)
             )
-            held = conn.execute(
-                select(func.count())
-                .select_from(t)
-                .where(t.c.holder == user, t.c.state == "leased", t.c.kind == kind)
-                .where(t.c.lease_expires_at > now)
-            ).scalar_one()
-            wanted = self.prefetch - held
-            if wanted > 0:
-                other = t.alias("other")
-                same_field = and_(
-                    other.c.document_id == t.c.document_id,
-                    other.c.field_name == t.c.field_name,
-                    other.c.kind == "key",
-                    other.c.round == t.c.round,
-                    other.c.id != t.c.id,
+            held = self._leased(conn, user, kind, now)
+            if len(held) < self.prefetch:
+                work = (
+                    (held[0].document_id, held[0].slot)
+                    if held
+                    else self._pick(conn, tenant, user, kind, now)
                 )
-                if kind == "key":
-                    blind = ~exists().where(
-                        same_field,
-                        or_(
-                            and_(other.c.holder == user, other.c.state == "leased"),
-                            other.c.done_by == user,
-                        ),
-                    )
-                else:
-                    blind = ~exists().where(same_field, other.c.done_by == user)
-                free = or_(
-                    t.c.state == "open", and_(t.c.state == "leased", t.c.lease_expires_at <= now)
-                )
-                candidates = conn.execute(
-                    select(t.c.id, t.c.document_id, t.c.field_name)
-                    .where(t.c.kind == kind, free, blind)
-                    .where(~(literal(user.uuid, Uuid()) == any_(t.c.skipped_by)))
-                    .order_by(t.c.priority.desc(), t.c.field_type, t.c.created_at, t.c.id)
-                    .limit(wanted * 2)  # both slots of a field may be among them
-                    .with_for_update(of=t, skip_locked=True)
-                ).all()
-                chosen: list[TaskId] = []
-                fields: set[tuple[DocumentId, str]] = set()
-                for c in candidates:  # one slot per field: the blind check can't see this claim
-                    if (c.document_id, c.field_name) not in fields and len(chosen) < wanted:
-                        fields.add((c.document_id, c.field_name))
-                        chosen.append(c.id)
-                if chosen:
-                    conn.execute(
-                        update(t)
-                        .where(t.c.id.in_(chosen))
-                        .values(
-                            state="leased",
-                            holder=user,
-                            leased_at=now,
-                            served_at=None,
-                            lease_expires_at=until,
-                        )
-                    )
-            rows = conn.execute(
+                if work is not None:
+                    self._claim(conn, tenant, user, kind, work, self.prefetch - len(held), now)
+                    held = self._leased(conn, user, kind, now)
+            order = self._order(conn, tenant, {r.document_id for r in held})
+        held.sort(key=lambda r: order.get((r.document_id, r.field_name), 0))
+        return [_view(r) for r in held]
+
+    @staticmethod
+    def _leased(conn: Connection, user: UserId, kind: str, now: datetime) -> list[Any]:
+        t = review_tasks
+        return list(
+            conn.execute(
                 select(t)
                 .where(t.c.holder == user, t.c.state == "leased", t.c.kind == kind)
                 .where(t.c.lease_expires_at > now)
-                .order_by(t.c.leased_at, t.c.field_type, t.c.created_at, t.c.id)
-            ).all()
-        return [_view(r) for r in rows]
+                .order_by(t.c.leased_at, t.c.document_id, t.c.id)
+            )
+        )
+
+    @staticmethod
+    def _claimable(user: UserId, kind: str, now: datetime) -> tuple[ColumnElement[bool], ...]:
+        """Tasks this person may take: free, not skipped by them, and blind."""
+        t = review_tasks
+        other = t.alias("other")
+        same_field = and_(
+            other.c.document_id == t.c.document_id,
+            other.c.field_name == t.c.field_name,
+            other.c.kind == "key",
+            other.c.round == t.c.round,
+            other.c.id != t.c.id,
+        )
+        keyed = other.c.done_by == user
+        if kind == "key":
+            keyed = or_(and_(other.c.holder == user, other.c.state == "leased"), keyed)
+        return (
+            t.c.kind == kind,
+            or_(t.c.state == "open", and_(t.c.state == "leased", t.c.lease_expires_at <= now)),
+            ~exists().where(same_field, keyed),
+            ~(literal(user.uuid, Uuid()) == any_(t.c.skipped_by)),
+        )
+
+    def _pick(
+        self, conn: Connection, tenant: TenantId, user: UserId, kind: str, now: datetime
+    ) -> tuple[DocumentId, int] | None:
+        """The next document and role for someone who holds nothing: what they left unfinished
+        today, else by priority and age. Picking takes turns per tenant, so that two people
+        never start the same document in the same role at once."""
+        conn.execute(
+            select(func.pg_advisory_xact_lock(func.hashtextextended(f"review.pick:{tenant}", 0)))
+        )
+        t = review_tasks
+        busy, mine = t.alias("busy"), t.alias("mine")
+
+        def same_work(x: Any) -> ColumnElement[bool]:
+            return and_(
+                x.c.document_id == t.c.document_id, x.c.kind == t.c.kind, x.c.slot == t.c.slot
+            )
+
+        query = (
+            select(t.c.document_id, t.c.slot)
+            .where(*self._claimable(user, kind, now))
+            .where(
+                ~exists().where(
+                    same_work(busy),
+                    busy.c.state == "leased",
+                    busy.c.holder != user,
+                    busy.c.lease_expires_at > now,
+                )
+            )
+            .order_by(t.c.priority.desc(), t.c.created_at, t.c.document_id, t.c.slot)
+            .limit(1)
+        )
+        a = review_actions
+        today = select(a.c.document_id).where(a.c.actor == user, a.c.at > now - RESUME)
+        started = query.where(
+            t.c.document_id.in_(today), exists().where(same_work(mine), mine.c.done_by == user)
+        )
+        row = conn.execute(started).first() or conn.execute(query).first()
+        return None if row is None else (row.document_id, row.slot)
+
+    def _claim(
+        self,
+        conn: Connection,
+        tenant: TenantId,
+        user: UserId,
+        kind: str,
+        work: tuple[DocumentId, int],
+        wanted: int,
+        now: datetime,
+    ) -> None:
+        t = review_tasks
+        document_id, slot = work
+        rows = conn.execute(
+            select(t.c.id, t.c.field_name)
+            .where(t.c.document_id == document_id, t.c.slot == slot)
+            .where(*self._claimable(user, kind, now))
+            .with_for_update(of=t, skip_locked=True)
+        ).all()
+        order = self._order(conn, tenant, {document_id})
+        rows = sorted(rows, key=lambda r: order.get((document_id, r.field_name), 0))
+        if rows:
+            conn.execute(
+                update(t)
+                .where(t.c.id.in_([r.id for r in rows[:wanted]]))
+                .values(
+                    state="leased",
+                    holder=user,
+                    leased_at=now,
+                    served_at=None,
+                    lease_expires_at=now + self.lease,
+                )
+            )
+
+    def _order(
+        self, conn: Connection, tenant: TenantId, documents: set[DocumentId]
+    ) -> dict[tuple[DocumentId, str], int]:
+        """Each field's place on its form (none for a form no longer available: opening its task
+        says so)."""
+        order = {}
+        for d in documents:
+            try:
+                fields = self._definition(tenant, conn, d).fields
+            except ReviewError:
+                continue
+            order.update({(d, field.name): i for i, field in enumerate(fields)})
+        return order
+
+    def held(self, conn: Connection, task_id: TaskId, user: UserId) -> Any:
+        """The task's row, if ``user`` holds it with a live lease."""
+        return self._held(conn, task_id, user, lock=False)
 
     def _held(self, conn: Connection, task_id: TaskId, user: UserId, *, lock: bool) -> Any:
         query = select(review_tasks).where(review_tasks.c.id == task_id)
