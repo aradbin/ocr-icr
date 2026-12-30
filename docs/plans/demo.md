@@ -19,7 +19,8 @@
    radio groups. Empty and Bangla fields are left blank for a person.
 4. Proposals pre-filled in the verification screen and marked as machine-read. **A person confirms every
    value: nothing is auto-accepted.** For double-keyed fields the second person still types blind, without
-   seeing the proposal or the first value.
+   seeing the proposal or the first value. (Changed for the demo kit by ADR 0050: one account, one check, unless
+   it is set to two people.)
 5. Reports: how often the proposal was right, per field type and critical field, and handling time with and
    without proposals.
 

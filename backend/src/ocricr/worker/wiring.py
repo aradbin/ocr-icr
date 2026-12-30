@@ -75,6 +75,7 @@ class Services:
     exporters: tuple[Exporter, ...] = field(default=())
     cards: CardStage | None = None
     qa: QaThresholds = field(default=QaThresholds())
+    one_person: bool = False
 
 
 def build_decoder(settings: Settings) -> Decoder:
@@ -138,6 +139,7 @@ def build_services(settings: Settings, engine: Engine, clock: Clock) -> Services
         build_exporters(settings, clock),
         cards,
         QaThresholds(accept_bitonal=settings.pipeline.accept_bitonal_scans),
+        settings.review.one_person,
     )
 
 
@@ -183,7 +185,7 @@ def handlers(
             services.recognizers,
             services.cards,
         ),
-        RouteHandler(engine, lifecycle, clock, definitions),
+        RouteHandler(engine, lifecycle, clock, definitions, one_person=services.one_person),
         ExportHandler(
             engine,
             lifecycle,

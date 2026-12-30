@@ -5,6 +5,7 @@
 #   sudo ./demo.sh status             # the address, the users and their password
 #   sudo ./demo.sh stop | start       # keeps all data
 #   sudo ./demo.sh results [DIR]      # copy the finished forms' JSON and CSV files to DIR
+#   sudo ./demo.sh people one|two     # who checks a form: one account does it all, or a second person too
 #   sudo ./demo.sh add-form FILE      # publish another form (made by ocricr-admin formdef bundle)
 #   sudo ./demo.sh reset [--yes]      # delete all forms and start again with the samples
 #   sudo ./demo.sh wipe [--yes]       # delete everything this kit put on the server
@@ -29,12 +30,13 @@ roles=(
 
 say() { echo "==> $*"; }
 die() { echo "error: $*" >&2; exit 1; }
-usage() { sed -n '2,15p' "$0"; exit 2; }
+usage() { sed -n '2,16p' "$0"; exit 2; }
 
 read_state() { cat "${state}/$1" 2>/dev/null || true; }
 
 compose() {
-  local host keycloak bind
+  local host keycloak bind one_person=true
+  if [[ -f "${state}/two-people" ]]; then one_person=false; fi
   host="$(read_state host)"
   if [[ -z "${host}" || "${host}" == localhost ]]; then
     host=localhost keycloak=keycloak.localhost bind=127.0.0.1:  # this computer only
@@ -46,7 +48,7 @@ compose() {
     OCRICR_CLAMAV_IMAGE="ocricr-clamav:${tag}" \
     OCRICR_KEYCLOAK_IMAGE="ocricr-keycloak:${tag}" \
     OCRICR_HTTPS_PORT="${bind}8443" OCRICR_KEYCLOAK_PORT="${bind}8444" \
-    OCRICR_DEMO_HOST="${host}" OCRICR_DEMO_KEYCLOAK_HOST="${keycloak}" \
+    OCRICR_DEMO_ONE_PERSON="${one_person}" OCRICR_DEMO_HOST="${host}" OCRICR_DEMO_KEYCLOAK_HOST="${keycloak}" \
     OCRICR_DEV_TENANT="$(cat "${state}/tenant" 2>/dev/null || echo ten_00000000000000000000000000000000)" \
     docker compose -p "${project}" -f "${compose_dir}/compose.yaml" -f "${compose_dir}/dev.yaml" \
     -f "${compose_dir}/demo.yaml" "$@"
@@ -187,14 +189,18 @@ start_stack() {
 }
 
 show_status() {
-  local host
+  local host who
   host="$(read_state host)"
+  who="demo1: does everything, from upload to export"
+  if [[ -f "${state}/two-people" ]]; then
+    who="operator1, operator2, senior1 and supervisor1: the important fields are checked twice"
+  fi
   compose ps -a --format 'table {{.Service}}\t{{.Status}}'
   cat <<TEXT
 
 Open       https://${host}:8443
-Users      operator1, operator2, senior1, supervisor1, supervisor2,
-           config1, config2, sysadmin1, auditor1
+Sign in    ${who}
+           (others: supervisor2, config1, config2, sysadmin1, auditor1)
 Password   $(cat "${secrets}/dev_password")   (the same for all)
 Trust      ${kit}/ca.crt
            import it into the browser as an authority, or accept its warning
@@ -207,7 +213,7 @@ TEXT
 
 command="${1:-}"
 [[ $# -eq 0 ]] || shift
-case "${command}" in install|start|stop|status|results|add-form|reset|wipe) ;; *) usage ;; esac
+case "${command}" in install|start|stop|status|results|people|add-form|reset|wipe) ;; *) usage ;; esac
 [[ "$(id -u)" == 0 ]] || die "run it as root: sudo ./demo.sh ${command}"
 
 case "${command}" in
@@ -265,6 +271,17 @@ case "${command}" in
       die "no finished forms yet"
     fi
     say "$(find "${target}" -type f | wc -l) files in ${target}"
+    ;;
+  people)
+    require_installed
+    case "${1:-}" in
+      one) rm -f "${state}/two-people" ;;
+      two) touch "${state}/two-people" ;;
+      *) usage ;;
+    esac
+    start_stack
+    say "Changed for forms uploaded from now on"
+    show_status
     ;;
   add-form)
     require_installed

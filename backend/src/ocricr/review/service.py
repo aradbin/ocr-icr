@@ -3,7 +3,8 @@
 - **Leases and pre-fetch.** ``next_tasks`` leases up to ``prefetch`` tasks (3) to a person, renewing
   the ones they hold: one document at a time, in form order, and one person at a time in each role
   on it (first key, second key, adjudication; ADR 0048). An expired lease is free for anyone; a
-  skipped task is not offered again to the person who skipped it.
+  skipped task is not offered again to the person who skipped it, except with ``one_person``
+  (ADR 0050): then it comes back after everything else.
 - **Blind keys.** A person never gets the second key of a field whose other key they hold or
   submitted, and never sees the other key's value.
 - **Submitting** checks the lease, the keying constraints (hard) and the validators (warnings the
@@ -185,11 +186,14 @@ class ReviewService:
         lifecycle: DocumentLifecycle,
         prefetch: int = PREFETCH,
         lease: timedelta = LEASE,
+        *,
+        one_person: bool = False,
     ) -> None:
         self.engine, self.store, self.cipher, self.clock = engine, store, cipher, clock
         self.definitions, self.audit, self.lifecycle = definitions, audit, lifecycle
         self.crops, self.cards = FieldCrops(cipher), CardValues(cipher)
         self.prefetch, self.lease = prefetch, lease
+        self.one_person = one_person
 
     # ---------------------------------------------------------------- leasing
 
@@ -220,7 +224,9 @@ class ReviewService:
                     self._claim(conn, tenant, user, kind, work, self.prefetch - len(held), now)
                     held = self._leased(conn, user, kind, now)
             order = self._order(conn, tenant, {r.document_id for r in held})
-        held.sort(key=lambda r: order.get((r.document_id, r.field_name), 0))
+        held.sort(
+            key=lambda r: (user.uuid in r.skipped_by, order.get((r.document_id, r.field_name), 0))
+        )
         return [_view(r) for r in held]
 
     @staticmethod
@@ -236,8 +242,12 @@ class ReviewService:
         )
 
     @staticmethod
-    def _claimable(user: UserId, kind: str, now: datetime) -> tuple[ColumnElement[bool], ...]:
-        """Tasks this person may take: free, not skipped by them, and blind."""
+    def _skipped(user: UserId) -> ColumnElement[bool]:
+        return literal(user.uuid, Uuid()) == any_(review_tasks.c.skipped_by)
+
+    def _claimable(self, user: UserId, kind: str, now: datetime) -> tuple[ColumnElement[bool], ...]:
+        """Tasks this person may take: free, blind, and not skipped by them (if there is anyone
+        else to take those)."""
         t = review_tasks
         other = t.alias("other")
         same_field = and_(
@@ -250,12 +260,12 @@ class ReviewService:
         keyed = other.c.done_by == user
         if kind == "key":
             keyed = or_(and_(other.c.holder == user, other.c.state == "leased"), keyed)
-        return (
+        free = (
             t.c.kind == kind,
             or_(t.c.state == "open", and_(t.c.state == "leased", t.c.lease_expires_at <= now)),
             ~exists().where(same_field, keyed),
-            ~(literal(user.uuid, Uuid()) == any_(t.c.skipped_by)),
         )
+        return free if self.one_person else (*free, ~self._skipped(user))
 
     def _pick(
         self, conn: Connection, tenant: TenantId, user: UserId, kind: str, now: datetime
@@ -285,13 +295,21 @@ class ReviewService:
                     busy.c.lease_expires_at > now,
                 )
             )
-            .order_by(t.c.priority.desc(), t.c.created_at, t.c.document_id, t.c.slot)
+            .order_by(
+                self._skipped(user),  # what they skipped comes last
+                t.c.priority.desc(),
+                t.c.created_at,
+                t.c.document_id,
+                t.c.slot,
+            )
             .limit(1)
         )
         a = review_actions
         today = select(a.c.document_id).where(a.c.actor == user, a.c.at > now - RESUME)
         started = query.where(
-            t.c.document_id.in_(today), exists().where(same_work(mine), mine.c.done_by == user)
+            t.c.document_id.in_(today),
+            exists().where(same_work(mine), mine.c.done_by == user),
+            ~self._skipped(user),
         )
         row = conn.execute(started).first() or conn.execute(query).first()
         return None if row is None else (row.document_id, row.slot)
@@ -309,13 +327,16 @@ class ReviewService:
         t = review_tasks
         document_id, slot = work
         rows = conn.execute(
-            select(t.c.id, t.c.field_name)
+            select(t.c.id, t.c.field_name, t.c.skipped_by)
             .where(t.c.document_id == document_id, t.c.slot == slot)
             .where(*self._claimable(user, kind, now))
             .with_for_update(of=t, skip_locked=True)
         ).all()
         order = self._order(conn, tenant, {document_id})
-        rows = sorted(rows, key=lambda r: order.get((document_id, r.field_name), 0))
+        rows = sorted(
+            rows,
+            key=lambda r: (user.uuid in r.skipped_by, order.get((document_id, r.field_name), 0)),
+        )
         if rows:
             conn.execute(
                 update(t)

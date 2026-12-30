@@ -32,6 +32,26 @@
   ],
   "users": [
     {
+      "username": "demo1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Synthetic",
+      "email": "demo1@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "@PASSWORD@",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/ocr-operators",
+        "/ocr-supervisors"
+      ],
+      "requiredActions": []
+    },
+    {
       "username": "operator1",
       "enabled": true,
       "emailVerified": true,

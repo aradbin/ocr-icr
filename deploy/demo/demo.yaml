@@ -33,12 +33,15 @@ services:
     environment:
       OCRICR_OIDC__ISSUER: https://${OCRICR_DEMO_KEYCLOAK_HOST}:8444/realms/ocricr
       OCRICR_OIDC__REDIRECT_URI: https://${OCRICR_DEMO_HOST:?run demo.sh}:8443/api/v1/auth/callback
+      # One account takes a form from upload to export (ADR 0050). Refused in production.
+      OCRICR_REVIEW__ONE_PERSON: ${OCRICR_DEMO_ONE_PERSON:?run demo.sh}
 
   worker:
     <<: *from-bundle
     environment:
       # Customers and testers bring the scans they have (ADR 0035 addendum). Off everywhere else.
       OCRICR_PIPELINE__ACCEPT_BITONAL_SCANS: "true"
+      OCRICR_REVIEW__ONE_PERSON: ${OCRICR_DEMO_ONE_PERSON}
     # The signed models and, apart from them, the public key they are verified with. models.env names
     # the model to use; without it the worker has no model and people key every field.
     env_file:

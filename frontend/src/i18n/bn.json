@@ -458,7 +458,7 @@
   "review.form.leave": "ফর্ম থেকে বের হন",
   "review.form.state.open": "বাকি",
   "review.form.state.done": "সম্পন্ন",
-  "review.form.state.skipped": "এড়িয়ে গেছেন, অন্যজনের জন্য রাখা হয়েছে",
+  "review.form.state.skipped": "আপাতত বাদ দেওয়া হয়েছে",
   "reading.title": "কম্পিউটার কেমন পড়েছে",
   "reading.about": "সম্পন্ন ফর্মে কম্পিউটারের পড়া, মানুষের অনুমোদিত চূড়ান্ত মানের সঙ্গে তুলনা করে।",
   "reading.days": "{days, plural, one {গত ২৪ ঘণ্টা} other {গত # দিন}}",
