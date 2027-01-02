@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, func, insert, select, text
+from sqlalchemy import Engine, func, insert, select, text, update
 
 from ocricr.admin import cli
 from ocricr.core.audit import AuditLog
@@ -546,30 +546,90 @@ def test_what_one_person_skipped_comes_back_last(alone: Env) -> None:
         assert alone.state(document_id)[0] == "verified"
 
 
-def test_a_form_sent_back_returns_to_the_same_person(alone: Env) -> None:
-    """A supervisor's re-key excludes whoever keyed the value: here there is nobody else."""
-    document_id = alone.document()
-    required = next(f.name for f in FORM.fields if f.required)
-    alone.key_all(
-        alone.alice,
-        lambda f: (
-            Submission(mark=Mark.ILLEGIBLE) if f.name == required else Submission(value=good(f))
-        ),
-    )
-    assert alone.state(document_id)[1] == "exception"
+REQUIRED = next(f.name for f in FORM.fields if f.required)
+
+
+def key_form(env: Env, user: UserId, document_id: DocumentId) -> None:
+    """Key the form ``user`` is given, which must be ``document_id``; a required field is
+    illegible, so the form waits for a supervisor's decision."""
+    for _ in FORM.fields:
+        task = env.review.next_tasks(env.tenant, user, "key")[0]
+        assert task.document_id == document_id
+        value = (
+            Submission(mark=Mark.ILLEGIBLE)
+            if task.field_name == REQUIRED
+            else Submission(value=good(FORM.field(task.field_name)))
+        )
+        env.review.submit(env.tenant, user, task.task_id, value)
+    assert env.state(document_id)[1] == "exception"
+
+
+def send_back(env: Env, user: UserId, document_id: DocumentId) -> None:
     supervision = Supervision(
-        alone.engine,
-        alone.clock,
-        alone.audit,
-        alone.lifecycle,
-        alone.review,
+        env.engine,
+        env.clock,
+        env.audit,
+        env.lifecycle,
+        env.review,
         Fixed(FORM),
-        alone.store,
-        PostgresJobQueue(alone.engine, alone.clock),
+        env.store,
+        PostgresJobQueue(env.engine, env.clock),
     )
-    supervision.decide(alone.tenant, alone.alice, document_id, Decision.REKEY)
-    assert taken(alone, alone.alice) == [(required, document_id)]
-    assert alone.state(document_id)[0] == "verified"
+    supervision.decide(env.tenant, user, document_id, Decision.REKEY)
+
+
+@pytest.mark.parametrize("later", [timedelta(0), timedelta(days=1)])
+def test_a_value_sent_back_comes_first(alone: Env, later: timedelta) -> None:
+    """Before other forms, whatever their priority, and before the form the person has open."""
+    first, second = two_forms(alone)
+    key_form(alone, alone.alice, first)
+    opened = alone.review.next_tasks(alone.tenant, alone.alice, "key")[0]
+    assert opened.document_id == second
+    value = Submission(value=good(FORM.field(opened.field_name)))
+    alone.review.submit(alone.tenant, alone.alice, opened.task_id, value)
+    with tenant_scope(alone.tenant), tenant_transaction(alone.engine) as conn:
+        conn.execute(
+            update(review_tasks).where(review_tasks.c.document_id == second).values(priority=9)
+        )
+    send_back(alone, alone.alice, first)
+    alone.clock.advance(later)
+    (task, *_) = alone.review.next_tasks(alone.tenant, alone.alice, "key")
+    assert (task.document_id, task.field_name) == (first, REQUIRED)
+    # Then the form they had open goes on where they left it.
+    assert taken(alone, alone.alice) == [
+        (REQUIRED, first),
+        *((f.name, second) for f in FORM.fields[1:]),
+    ]
+    assert {alone.state(d)[0] for d in (first, second)} == {"verified"}
+
+
+def test_a_value_sent_back_and_then_skipped_comes_last(alone: Env) -> None:
+    first, second = two_forms(alone)
+    key_form(alone, alone.alice, first)
+    send_back(alone, alone.alice, first)
+    (task,) = alone.review.next_tasks(alone.tenant, alone.alice, "key")
+    alone.review.skip(alone.tenant, alone.alice, task.task_id)
+    assert taken(alone, alone.alice) == [
+        *((f.name, second) for f in FORM.fields),
+        (REQUIRED, first),
+    ]
+
+
+def test_with_two_people_a_value_sent_back_goes_to_someone_else(env: Env) -> None:
+    first, second = two_forms(env)
+
+    def illegible(f: FieldDef) -> Submission:
+        return Submission(mark=Mark.ILLEGIBLE) if f.name == REQUIRED else Submission(value=good(f))
+
+    env.key_all(env.alice, illegible)
+    env.key_all(env.bob, illegible)
+    assert env.state(first)[1] == env.state(second)[1] == "exception"
+    third = env.document()
+    held = env.review.next_tasks(env.tenant, env.alice, "key")
+    send_back(env, env.alice, first)
+    assert env.review.next_tasks(env.tenant, env.alice, "key") == held  # keeps what she has
+    assert {d for _, d in taken(env, env.alice)} == {third}
+    assert (REQUIRED, first) in taken(env, env.bob) + taken(env, env.carol)
 
 
 def test_two_blind_keys_never_come_from_one_person(app_engine: Engine, tmp_path: Path) -> None:

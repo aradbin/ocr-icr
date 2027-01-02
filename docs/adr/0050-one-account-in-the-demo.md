@@ -19,7 +19,9 @@ in and out.
 
 1. **`review.one_person`**, off by default and **refused when the environment is production**. With it:
    - every field gets one key: no blind second key, no QA sample, so nothing to settle;
-   - a skipped value, or one a supervisor sends back, returns to the same person, after everything else.
+   - a skipped value returns to the same person, after everything else;
+   - a value a supervisor sends back returns to the same person, **before everything else**, even before the
+     form they have open, which then goes on where they left it (changed 2027-01-02, see below).
 2. **`demo1`**, a synthetic user of the development and demo sign-in server, is an operator and a supervisor.
    Roles and their permissions don't change, and it can't change the configuration.
 3. **The demo kit turns it on.** `demo.sh people two` brings the second check back, for showing how a bank works.
@@ -29,12 +31,22 @@ in and out.
 
 ## Evidence
 
-- `backend/tests/db/test_review.py`: one person finishes a form alone; skipped and sent-back values return to
-  them, last; an older form keeps its second check. `backend/tests/core/test_config.py`: refused in production.
+- `backend/tests/db/test_review.py`: one person finishes a form alone; skipped values return to
+  them last, sent-back values first; an older form keeps its second check. `backend/tests/core/test_config.py`:
+  refused in production.
 - `deploy/demo/test.sh --browser`: both ways of working, in a browser, on the installed kit.
+
+## Change of 2027-01-02: sent-back values come first
+
+Sent-back values used to come last too. In the demo that meant never: one waited behind more than 300 fields of
+other forms, and raising its form's priority didn't help. The person who sends a value back is the one who types
+it again, so it is now their next one. With two people nothing changes: whoever typed a value isn't offered it
+again (ADR 0040).
 
 ## Consequences
 
+- Sending a value back puts down the form the person has open: what they typed there and hadn't saved, in another
+  browser tab, has to be typed again.
 - **Mistakes are caught less often.** A wrong reading that the person confirms goes straight into the result.
 - **Reading accuracy looks better than it is** when it is compared with values one person confirmed. Compare with
   what was meant to be written, or with a second check.

@@ -249,7 +249,7 @@ class DocumentViews:
             rows = {
                 r.field_name: r  # the latest round last
                 for r in conn.execute(
-                    select(t.c.field_name, t.c.state, t.c.skipped_by)
+                    select(t.c.field_name, t.c.state, self.review.skipped(user).label("skipped"))
                     .where(t.c.document_id == task.document_id, t.c.kind == "key")
                     .where(t.c.slot == task.slot)
                     .order_by(t.c.round)
@@ -266,7 +266,7 @@ class DocumentViews:
         def state(row: Any) -> str:
             if row.state in ("done", "cancelled"):
                 return "done"
-            return "skipped" if user.uuid in row.skipped_by else "open"
+            return "skipped" if row.skipped else "open"
 
         return KeyingForm(
             task.document_id,
