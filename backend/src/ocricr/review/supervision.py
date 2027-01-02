@@ -5,7 +5,7 @@ and pages waiting for a person with their reason, and decide:
 
 - **A required field ended illegible or empty** (``required_field_*``; human decision 2026-11-28):
   - *re-key*: the waiting fields get a new round of blind key tasks, never offered to anyone who
-    keyed them before;
+    keyed them before (except with ``review.one_person``, ADR 0050);
   - *accept*: they become final with their mark, produced by the supervisor, and the document is
     verified;
   - *reject*: the document ends ``rejected`` with a reason code.
@@ -369,6 +369,9 @@ class Supervision:
             self.review.verify(conn, tenant, document_id, definition, now)
             return "done"
         # Re-key: a new round of blind keys for each waiting field, by people who haven't keyed it.
+        # With one person it goes back to them, before the form they have open (ADR 0050).
+        if self.review.one_person:
+            self.review.release_keys(conn, user)
         for row in waiting:
             check_field_transition(FieldState.REVIEWED, FieldState.NEEDS_REVIEW)
             keyers = conn.execute(
