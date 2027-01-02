@@ -711,6 +711,39 @@ def test_a_person_comes_back_to_the_form_they_started(env: Env) -> None:
     assert (task.document_id, task.field_name) == (second, IN_ORDER[1])
 
 
+@pytest.mark.parametrize("one_person", [False, True])
+def test_a_higher_priority_goes_before_a_form_they_started(
+    app_engine: Engine, tmp_path: Path, one_person: bool
+) -> None:
+    env = Env(app_engine, tmp_path, lambda: 1.0, one_person=one_person)
+    older, started = two_forms(env)
+    env.clock.advance(timedelta(seconds=1))
+    urgent = env.document()
+
+    def prioritize(document_id: DocumentId, priority: int) -> None:
+        t = review_tasks
+        with tenant_scope(env.tenant), tenant_transaction(env.engine) as conn:
+            conn.execute(update(t).where(t.c.document_id == document_id).values(priority=priority))
+
+    def comes_back_to() -> DocumentId:
+        env.clock.advance(timedelta(minutes=11))  # every lease ran out
+        return env.review.next_tasks(env.tenant, env.alice, "key")[0].document_id
+
+    prioritize(started, 1)
+    (task, *_) = env.review.next_tasks(env.tenant, env.alice, "key")
+    assert task.document_id == started
+    value = Submission(value=good(FORM.field(task.field_name)))
+    env.review.submit(env.tenant, env.alice, task.task_id, value)
+    prioritize(started, 0)
+    assert comes_back_to() == started  # before the older form, at the same priority
+    prioritize(urgent, 5)
+    assert env.review.next_tasks(env.tenant, env.alice, "key")[0].document_id == started  # held
+    assert comes_back_to() == urgent
+    prioritize(started, 5)
+    assert comes_back_to() == started
+    assert older != started
+
+
 def test_people_starting_together_get_different_work(env: Env) -> None:
     for _ in range(4):
         env.document()
