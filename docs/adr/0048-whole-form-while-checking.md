@@ -26,8 +26,8 @@ the entry box side by side.
    key, or settling), in form order, three at a time as before, until none is left for them. While they hold a
    lease there, nobody else gets that role on that document. The other role stays open to a second person.
 2. **Which form next:** the highest priority; among forms of the same priority, first one the person keyed part
-   of in the last 12 hours and left, then the oldest (changed 2027-01-02, see below). Picking takes turns per tenant (an advisory lock held for the pick), so two people can't start
-   the same form in the same role.
+   of in the last 12 hours and left, then the oldest (changed 2027-01-02, see below). Picking takes turns per
+   tenant (an advisory lock held for the pick), so two people can't start the same form in the same role.
 3. **What a checker may open:** `GET /review/tasks/{id}/form` and `/form/pages/{n}`, only while holding a
    live lease on a key task of that document (`task.work`; otherwise 409 `task_not_held`, or 404 for another
    tenant). They get:
