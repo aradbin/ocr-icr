@@ -89,7 +89,8 @@ log = get_logger(__name__)
 PREFETCH: Final = 3
 LEASE: Final = timedelta(minutes=10)
 RESUME: Final = timedelta(hours=12)
-"""A document someone keyed part of this recently is theirs first when they come back."""
+"""A document someone keyed part of this recently is theirs first when they come back, among
+documents of the same priority."""
 UNDO: Final = timedelta(seconds=30)
 """An operator may correct their own submitted value this long after (plan §5.11)."""
 CARD_DIFFERS: Final = "card_differs"
@@ -284,10 +285,10 @@ class ReviewService:
     def _pick(
         self, conn: Connection, tenant: TenantId, user: UserId, kind: str, now: datetime
     ) -> tuple[DocumentId, int] | None:
-        """The next document and role for someone who holds nothing: what they left unfinished
-        today, else by priority and age. With ``one_person``, what was sent back goes before both
-        (ADR 0050). Picking takes turns per tenant, so that two people
-        never start the same document in the same role at once."""
+        """The next document and role for someone who holds nothing: by priority, then what they
+        left unfinished today, then by age (ADR 0048). With ``one_person``, what was sent back goes
+        before all of these (ADR 0050). Picking takes turns per tenant, so that two people never
+        start the same document in the same role at once."""
         conn.execute(
             select(func.pg_advisory_xact_lock(func.hashtextextended(f"review.pick:{tenant}", 0)))
         )
@@ -300,7 +301,7 @@ class ReviewService:
             )
 
         query = (
-            select(t.c.document_id, t.c.slot)
+            select(t.c.document_id, t.c.slot, t.c.priority, self.skipped(user).label("skipped"))
             .where(*self._claimable(user, kind, now))
             .where(
                 ~exists().where(
@@ -326,10 +327,13 @@ class ReviewService:
             exists().where(same_work(mine), mine.c.done_by == user),
             ~self.skipped(user),
         )
-        queries = [started, query]
+        # Two queries, because ordering all open work by who started it is slow.
+        row, mine_first = conn.execute(query).first(), conn.execute(started).first()
+        if mine_first and row and (row.skipped or row.priority <= mine_first.priority):
+            row = mine_first
         if self.one_person:
-            queries.insert(0, query.where(t.c.round > 1, ~self.skipped(user)))
-        row = next((r for q in queries if (r := conn.execute(q).first())), None)
+            sent_back = query.where(t.c.round > 1, ~self.skipped(user))
+            row = conn.execute(sent_back).first() or row
         return None if row is None else (row.document_id, row.slot)
 
     def _claim(

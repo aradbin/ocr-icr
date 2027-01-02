@@ -25,8 +25,8 @@ the entry box side by side.
 1. **Work is handed out by form.** A person gets the fields of one document in one role (first key, second
    key, or settling), in form order, three at a time as before, until none is left for them. While they hold a
    lease there, nobody else gets that role on that document. The other role stays open to a second person.
-2. **Which form next:** first one the person keyed part of in the last 12 hours and left, then by priority
-   and age. Picking takes turns per tenant (an advisory lock held for the pick), so two people can't start
+2. **Which form next:** the highest priority; among forms of the same priority, first one the person keyed part
+   of in the last 12 hours and left, then the oldest (changed 2027-01-02, see below). Picking takes turns per tenant (an advisory lock held for the pick), so two people can't start
    the same form in the same role.
 3. **What a checker may open:** `GET /review/tasks/{id}/form` and `/form/pages/{n}`, only while holding a
    live lease on a key task of that document (`task.work`; otherwise 409 `task_not_held`, or 404 for another
@@ -43,13 +43,24 @@ the entry box side by side.
 ## Evidence
 
 - `backend/tests/db/test_review.py`: one form at a time in form order; two people never in the same role;
-  coming back to an unfinished form; an expired lease frees it.
+  coming back to an unfinished form, unless another has a higher priority; an expired lease frees it.
 - `backend/tests/db/test_document_mode.py`, `test_review_api.py`: holder only, no values in the answer, only
   form pages, audited. `backend/tests/api/test_authorization.py`: another tenant gets 404 on both routes.
 - `frontend/src/review/FieldMode.test.tsx`: each view asked for once; the next form replaces the one before;
   turning a page keeps the keyboard in the entry box; entry works without the form.
 - With 5,000 waiting forms (220,000 tasks), picking a form took about 45 ms in a cloud session (indicative
   only), using the index of migration 0029.
+
+## Change of 2027-01-02: priority goes before an unfinished form
+
+An unfinished form used to come before any priority. In the demo, someone who had keyed part of an old scan kept
+getting it back, and never reached new forms a supervisor had moved ahead. Setting a priority is a person's
+decision, so it now wins. A form someone is keying at that moment isn't interrupted: this applies when they hold
+no work. Who may get which form or value doesn't change. With one person, a value sent back still goes before
+all of this (ADR 0050).
+
+With 5,000 waiting forms (225,000 tasks), picking a form takes about 150 ms in a cloud session, for someone coming
+back as for someone starting (indicative only).
 
 ## Consequences
 
